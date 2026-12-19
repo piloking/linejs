@@ -1,20 +1,16 @@
 // oxlint-disable no-explicit-any
-// @ts-types="thrift-types"
-import * as thrift from "thrift";
-
-import { Buffer } from "node:buffer";
+import { isBinary, utf8Decode } from "../../core/bytes.ts";
 import type { ParsedThrift } from "./declares.ts";
+import { TBinaryProtocol, TCompactProtocol, type TProtocol, ThriftType } from "./protocol.ts";
 
-/**
- * @returns {any}
- */
-function readStruct(input: thrift.TCompactProtocol | thrift.TBinaryProtocol): any {
-	const Thrift = thrift.Thrift;
+export type ProtocolClass = typeof TCompactProtocol | typeof TBinaryProtocol;
+
+function readStruct(input: TProtocol): any {
 	const returnData: Record<PropertyKey, any> = {};
 	input.readStructBegin();
 	while (true) {
 		const { ftype, fid } = input.readFieldBegin();
-		if (ftype == Thrift.Type.STOP) {
+		if (ftype == ThriftType.STOP) {
 			break;
 		}
 		returnData[fid] = readValue(input, ftype);
@@ -24,48 +20,28 @@ function readStruct(input: thrift.TCompactProtocol | thrift.TBinaryProtocol): an
 	return returnData;
 }
 
-function isBinary(bin: Buffer) {
-	try {
-		new TextDecoder("utf-8", { fatal: true }).decode(bin);
-		return false;
-	} catch {
-		return true;
-	}
-}
-
-function bigInt(bin: Buffer): number | bigint {
-	let value = BigInt("0x" + bin.toString("hex"));
-	// I64 is two's-complement; when the sign bit is set the raw hex
-	// interpretation yields 2^64 + value, so subtract it to recover
-	// the negative number the sender wrote.
-	if (bin.length === 8 && bin[0] & 0x80) {
-		value -= BigInt(1) << 64n;
-	}
+function i64ToNumberOrBigInt(value: bigint): number | bigint {
 	if (value >= BigInt(Number.MIN_SAFE_INTEGER) && value <= BigInt(Number.MAX_SAFE_INTEGER)) {
 		return Number(value);
 	}
 	return value;
 }
 
-function readValue(
-	input: thrift.TCompactProtocol | thrift.TBinaryProtocol,
-	ftype: thrift.Thrift.Type,
-): any {
-	const Thrift = thrift.Thrift;
-	if (ftype == Thrift.Type.STRUCT) {
+function readValue(input: TProtocol, ftype: number): any {
+	if (ftype == ThriftType.STRUCT) {
 		return readStruct(input);
-	} else if (ftype == Thrift.Type.I32) {
+	} else if (ftype == ThriftType.I32) {
 		return input.readI32();
-	} else if (ftype == Thrift.Type.I64) {
-		return bigInt(input.readI64().buffer);
-	} else if (ftype == Thrift.Type.STRING) {
+	} else if (ftype == ThriftType.I64) {
+		return i64ToNumberOrBigInt(input.readI64());
+	} else if (ftype == ThriftType.STRING) {
 		const bin = input.readBinary();
 		if (isBinary(bin)) {
 			return bin;
 		} else {
-			return bin.toString();
+			return utf8Decode(bin);
 		}
-	} else if (ftype == Thrift.Type.LIST) {
+	} else if (ftype == ThriftType.LIST) {
 		const returnData: any[] = [];
 		const { size, etype } = input.readListBegin();
 		for (let _i = 0; _i < size; ++_i) {
@@ -73,7 +49,7 @@ function readValue(
 		}
 		input.readListEnd();
 		return returnData;
-	} else if (ftype == Thrift.Type.MAP) {
+	} else if (ftype == ThriftType.MAP) {
 		const returnData: Record<PropertyKey, any> = {};
 		const { size, ktype, vtype } = input.readMapBegin();
 		for (let _i = 0; _i < size; ++_i) {
@@ -83,7 +59,7 @@ function readValue(
 		}
 		input.readMapEnd();
 		return returnData;
-	} else if (ftype == Thrift.Type.SET) {
+	} else if (ftype == ThriftType.SET) {
 		const returnData: any[] = [];
 		const { size, etype } = input.readSetBegin();
 		for (let _i = 0; _i < size; ++_i) {
@@ -91,34 +67,22 @@ function readValue(
 		}
 		input.readSetEnd();
 		return returnData;
-	} else if (ftype == Thrift.Type.BOOL) {
+	} else if (ftype == ThriftType.BOOL) {
 		return input.readBool();
-	} else if (ftype == Thrift.Type.BYTE) {
+	} else if (ftype == ThriftType.BYTE) {
 		return input.readByte();
-	} else if (ftype == Thrift.Type.I16) {
+	} else if (ftype == ThriftType.I16) {
 		return input.readI16();
-	} else if (ftype == Thrift.Type.DOUBLE) {
+	} else if (ftype == ThriftType.DOUBLE) {
 		return input.readDouble();
-	} else if (ftype == 16) {
-		// @ts-expect-error: TODO
-		return input.readIString();
-	} else if (ftype == 17) {
-		// @ts-expect-error: TODO
-		return input.readLineMid();
 	} else {
 		input.skip(ftype);
 		return;
 	}
 }
 
-function _readThrift(
-	data: Uint8Array | Buffer,
-	Protocol:
-		| typeof thrift.TCompactProtocol
-		| typeof thrift.TBinaryProtocol = thrift.TCompactProtocol,
-): ParsedThrift {
-	const bufTrans = new thrift.TFramedTransport(data instanceof Buffer ? data : Buffer.from(data));
-	const proto = new Protocol(bufTrans);
+function _readThrift(data: Uint8Array, Protocol: ProtocolClass = TCompactProtocol): ParsedThrift {
+	const proto = new Protocol(data);
 	const msg_info = proto.readMessageBegin();
 	const tdata = readStruct(proto);
 	proto.readMessageEnd();
@@ -126,21 +90,16 @@ function _readThrift(
 }
 
 export function readThrift(
-	data: Uint8Array | Buffer,
-	Protocol:
-		| typeof thrift.TCompactProtocol
-		| typeof thrift.TBinaryProtocol = thrift.TCompactProtocol,
+	data: Uint8Array,
+	Protocol: ProtocolClass = TCompactProtocol,
 ): ParsedThrift {
 	return _readThrift(data, Protocol);
 }
 
 export function readThriftStruct(
-	data: Uint8Array | Buffer,
-	Protocol:
-		| typeof thrift.TCompactProtocol
-		| typeof thrift.TBinaryProtocol = thrift.TCompactProtocol,
+	data: Uint8Array,
+	Protocol: ProtocolClass = TCompactProtocol,
 ): any {
-	const bufTrans = new thrift.TFramedTransport(data instanceof Buffer ? data : Buffer.from(data));
-	const proto = new Protocol(bufTrans);
+	const proto = new Protocol(data);
 	return readStruct(proto);
 }

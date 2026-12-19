@@ -1,32 +1,31 @@
-// @ts-types="thrift-types"
-import * as thrift from "thrift";
-import { Buffer } from "node:buffer";
+import { concatBytes, utf8Encode } from "../../core/bytes.ts";
 import type { LooseType } from "../../types.ts";
+import { TBinaryProtocol, TCompactProtocol, type TMessage } from "./protocol.ts";
 
 export const genHeader = {
-	3: (name: string) => {
-		const nameBuf = Buffer.from(String(name), "utf8");
+	3: (name: string): Uint8Array => {
+		const nameBuf = utf8Encode(String(name));
 		if (nameBuf.length > 0xff) {
 			throw new RangeError("genHeader v3: name too long");
 		}
-		const prefix = Buffer.from([0x80, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, nameBuf.length]);
-		const suffix = Buffer.from([0x00, 0x00, 0x00, 0x00]);
-		return Buffer.concat([prefix, nameBuf, suffix]);
+		const prefix = Uint8Array.from([0x80, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, nameBuf.length]);
+		const suffix = Uint8Array.from([0x00, 0x00, 0x00, 0x00]);
+		return concatBytes([prefix, nameBuf, suffix]);
 	},
-	4: (name: string) => {
-		const nameBuf = Buffer.from(String(name), "utf8");
+	4: (name: string): Uint8Array => {
+		const nameBuf = utf8Encode(String(name));
 		if (nameBuf.length > 0xff) {
 			throw new RangeError("genHeader v4: name too long (max 255 bytes)");
 		}
-		const header = Buffer.from([0x82, 0x21, 0x00, nameBuf.length]);
-		return Buffer.concat([header, nameBuf]);
+		const header = Uint8Array.from([0x82, 0x21, 0x00, nameBuf.length]);
+		return concatBytes([header, nameBuf]);
 	},
 };
 
 export const Protocols = {
-	4: thrift.TCompactProtocol,
+	4: TCompactProtocol,
 	//4: TMoreCompactProtocol,
-	3: thrift.TBinaryProtocol,
+	3: TBinaryProtocol,
 };
 
 export type ProtocolKey = keyof typeof Protocols;
@@ -36,6 +35,9 @@ export type ProtocolKey = keyof typeof Protocols;
  * ```
  * [thrift_type, field_id, value]
  * ```
+ *
+ * Binary (type 11) values are `Uint8Array`; Node.js `Buffer` values are
+ * still accepted because `Buffer` is a `Uint8Array` subclass.
  */
 export type NestedArray = Array<
 	| null
@@ -46,7 +48,7 @@ export type NestedArray = Array<
 	| [6, number, number?]
 	| [8, number, number?]
 	| [10, number, number | bigint | undefined]
-	| [11, number, string | Buffer | undefined]
+	| [11, number, string | Uint8Array | undefined]
 	| [12, number, NestedArray?]
 	| [
 			13,
@@ -62,5 +64,5 @@ export type NestedArray = Array<
 >;
 export interface ParsedThrift {
 	data: LooseType;
-	_info: thrift.TMessage;
+	_info: TMessage;
 }

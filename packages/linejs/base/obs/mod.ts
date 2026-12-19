@@ -2,11 +2,9 @@ import { Buffer } from "node:buffer";
 import { type BaseClient, InternalError } from "../core/mod.ts";
 import { chunkDigests } from "../e2ee/mod.ts";
 import { MimeType } from "./mime.ts";
-import crypto from "node:crypto";
 import type { Message } from "@evex-dev/linejs-types";
 import { writeStruct } from "../thrift/readwrite/write.ts";
-// @ts-types="thrift-types"
-import * as thrift from "thrift";
+import { TBinaryProtocol } from "../thrift/readwrite/protocol.ts";
 
 export type ObjType = "image" | "gif" | "video" | "audio" | "file";
 export interface ObsMetadata {
@@ -230,7 +228,7 @@ export class LineObs {
 		const obsPathFinal = `/r/${obsPath}`;
 		oType = oType.toLowerCase();
 
-		filename = filename || crypto.randomUUID();
+		filename = filename || globalThis.crypto.randomUUID();
 		const baseParams = {
 			type: oType,
 			ver: "2.0",
@@ -340,7 +338,7 @@ export class LineObs {
 			undefined,
 			oType === "video" ? { chunked: true } : {},
 		);
-		const tempId = "reqid-" + crypto.randomUUID();
+		const tempId = "reqid-" + globalThis.crypto.randomUUID();
 		const mediaName = filename || "line." + ext;
 		// @ts-expect-error: will fix cuz typescript version change
 		const edata = new Blob([encryptedData]);
@@ -469,7 +467,7 @@ export class LineObs {
 							[11, 4, id],
 							[15, 27, [12, []]],
 						],
-						thrift.TBinaryProtocol,
+						TBinaryProtocol,
 					),
 				).toString("base64"),
 			}),

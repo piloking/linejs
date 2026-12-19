@@ -1,65 +1,23 @@
-// @ts-types="thrift-types"
-import * as thrift from "thrift";
-import { Buffer } from "node:buffer";
-import { genHeader, type NestedArray, type ProtocolKey, type Protocols } from "./declares.ts";
-import Int64 from "node-int64";
+import { concatBytes } from "../../core/bytes.ts";
 import type { LooseType } from "../../types.ts";
+import { genHeader, type NestedArray, type ProtocolKey, type Protocols } from "./declares.ts";
+import { TBinaryProtocol, TCompactProtocol, type TProtocol, ThriftType } from "./protocol.ts";
 
-const Thrift = thrift.Thrift;
-export function writeThrift(
-	value: NestedArray,
-	name: string,
-	Protocol: (typeof Protocols)[ProtocolKey],
-): Uint8Array {
-	const chunks: Buffer[] = [];
-	// 初期バッファは空にして、コールバックでチャンクを集める
-	const buftra = new thrift.TBufferedTransport(Buffer.from([]), function (outBuf?: Buffer) {
-		if (!outBuf) return;
-		chunks.push(outBuf);
-	});
-	const myprot = new Protocol(buftra);
-	_writeStruct(myprot, value);
-	myprot.flush();
-	buftra.flush();
+type ProtocolClass = (typeof Protocols)[ProtocolKey];
 
-	let myBuf = chunks.length ? Buffer.concat(chunks) : Buffer.from([]);
-	if (myBuf.length === 1 && myBuf[0] === 0) {
-		myBuf = Buffer.from([]);
-	}
-
-	const header = genHeader[Protocol == thrift.TBinaryProtocol ? 3 : 4](name);
-	const totalLen = header.length + myBuf.length + 1;
-	const writedBinary = new Uint8Array(totalLen);
-	writedBinary.set(header, 0);
-	writedBinary.set(myBuf, header.length);
-	writedBinary[totalLen - 1] = 0;
-	return writedBinary;
+export function writeThrift(value: NestedArray, name: string, Protocol: ProtocolClass): Uint8Array {
+	const body = writeStruct(value, Protocol);
+	const header = genHeader[Protocol == TBinaryProtocol ? 3 : 4](name);
+	return concatBytes([header, body, Uint8Array.of(0)]);
 }
 
-export function writeStruct(
-	value: NestedArray,
-	Protocol: (typeof Protocols)[ProtocolKey],
-): Uint8Array {
-	const chunks: Buffer[] = [];
-	const buftra = new thrift.TBufferedTransport(Buffer.from([]), function (outBuf?: Buffer) {
-		if (!outBuf) return;
-		chunks.push(outBuf);
-	});
-	const myprot = new Protocol(buftra);
-	_writeStruct(myprot, value);
-	myprot.flush();
-	buftra.flush();
-	let myBuf = chunks.length ? Buffer.concat(chunks) : Buffer.from([]);
-	if (myBuf.length === 1 && myBuf[0] === 0) {
-		myBuf = Buffer.from([]);
-	}
-	return myBuf;
+export function writeStruct(value: NestedArray, Protocol: ProtocolClass): Uint8Array {
+	const output = new Protocol();
+	_writeStruct(output, value);
+	return output.flush();
 }
 
-function _writeStruct(
-	output: thrift.TCompactProtocol | thrift.TCompactProtocol,
-	value: NestedArray = [],
-): void {
+function _writeStruct(output: TProtocol, value: NestedArray = []): void {
 	if (!value.length) {
 		return;
 	}
@@ -78,214 +36,189 @@ function _writeStruct(
 	return;
 }
 
-function writeValue(
-	output: thrift.TCompactProtocol | thrift.TBinaryProtocol,
-	ftype: number,
-	fid: number,
-	val:
-		| undefined
-		| null
-		| NestedArray
-		| string
-		| boolean
-		| number
-		| bigint
-		| Buffer
-		| [number, Array<LooseType>?]
-		| [number, number, object?],
-): void {
+type WriteVal =
+	| undefined
+	| null
+	| NestedArray
+	| string
+	| boolean
+	| number
+	| bigint
+	| Uint8Array
+	| [number, Array<LooseType>?]
+	| [number, number, object?];
+
+function writeValue(output: TProtocol, ftype: number, fid: number, val: WriteVal): void {
 	if (val === undefined || val === null) {
 		return;
 	}
 	switch (ftype) {
-		case Thrift.Type.STRING:
-			if (val instanceof Buffer) {
-				output.writeFieldBegin("", Thrift.Type.STRING, fid);
+		case ThriftType.STRING:
+			if (val instanceof Uint8Array) {
+				output.writeFieldBegin("", ThriftType.STRING, fid);
 				output.writeBinary(val);
 				output.writeFieldEnd();
 			} else {
 				if (typeof val !== "string") {
 					throw new TypeError(`ftype=${ftype}: value is not string`);
 				}
-				output.writeFieldBegin("", Thrift.Type.STRING, fid);
+				output.writeFieldBegin("", ThriftType.STRING, fid);
 				output.writeString(val.toString());
 				output.writeFieldEnd();
 			}
 			break;
 
-		case Thrift.Type.BYTE:
+		case ThriftType.BYTE:
 			if (typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not number`);
 			}
-			output.writeFieldBegin("", Thrift.Type.BYTE, fid);
+			output.writeFieldBegin("", ThriftType.BYTE, fid);
 			output.writeByte(val);
 			output.writeFieldEnd();
 			break;
 
-		case Thrift.Type.I16:
+		case ThriftType.I16:
 			if (typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not number`);
 			}
-			output.writeFieldBegin("", Thrift.Type.I16, fid);
+			output.writeFieldBegin("", ThriftType.I16, fid);
 			output.writeI16(val);
 			output.writeFieldEnd();
 			break;
 
-		case Thrift.Type.DOUBLE:
+		case ThriftType.DOUBLE:
 			if (typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not number`);
 			}
-			output.writeFieldBegin("", Thrift.Type.DOUBLE, fid);
+			output.writeFieldBegin("", ThriftType.DOUBLE, fid);
 			output.writeDouble(val);
 			output.writeFieldEnd();
 			break;
 
-		case Thrift.Type.I64:
-			if (typeof val === "bigint") {
-				output.writeFieldBegin("", Thrift.Type.I64, fid);
-				// node-int64 parses a bare string argument as hex, so passing
-				// `val.toString()` (decimal) silently corrupts the value, e.g.
-				// 618946633287860670n -> "8946633287860670" on the wire, which
-				// makes the LINE server reject message IDs (MESSAGE_NOT_FOUND).
-				// Encode the full 64-bit two's-complement value as a padded hex
-				// string instead; `asUintN` keeps negative I64 values correct.
-				output.writeI64(new Int64("0x" + BigInt.asUintN(64, val).toString(16).padStart(16, "0")));
-				output.writeFieldEnd();
-			} else if (typeof val !== "number") {
+		case ThriftType.I64:
+			if (typeof val !== "bigint" && typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not number`);
-			} else {
-				output.writeFieldBegin("", Thrift.Type.I64, fid);
-				output.writeI64(val);
-				output.writeFieldEnd();
 			}
-
+			output.writeFieldBegin("", ThriftType.I64, fid);
+			output.writeI64(val);
+			output.writeFieldEnd();
 			break;
 
-		case Thrift.Type.I32:
+		case ThriftType.I32:
 			if (typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not number`);
 			}
-			output.writeFieldBegin("", Thrift.Type.I32, fid);
+			output.writeFieldBegin("", ThriftType.I32, fid);
 			output.writeI32(val);
 			output.writeFieldEnd();
 			break;
 
-		case Thrift.Type.BOOL:
+		case ThriftType.BOOL: {
 			if (typeof val !== "boolean" && typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not boolean`);
 			}
-			output.writeFieldBegin("", Thrift.Type.BOOL, fid);
-			output.writeBool(Boolean(val));
+			// Compact protocol carries the bool value in the field header.
+			if (output instanceof TCompactProtocol) {
+				output.writeBoolField(fid, Boolean(val));
+			} else {
+				output.writeFieldBegin("", ThriftType.BOOL, fid);
+				output.writeBool(Boolean(val));
+			}
 			output.writeFieldEnd();
 			break;
+		}
 
-		case Thrift.Type.STRUCT:
+		case ThriftType.STRUCT:
 			if (!Array.isArray(val)) {
 				throw new TypeError(`ftype=${ftype}: value is not struct`);
 			}
 			if (!val.length) {
 				return;
 			}
-			output.writeFieldBegin("", Thrift.Type.STRUCT, fid);
+			output.writeFieldBegin("", ThriftType.STRUCT, fid);
 			_writeStruct(output, val as NestedArray);
 			output.writeFieldEnd();
 			break;
 
-		case Thrift.Type.MAP:
-			val = val as [number, number, object];
-			if (!val[2]) {
+		case ThriftType.MAP: {
+			const mapVal = val as [number, number, object];
+			if (!mapVal[2]) {
 				return;
 			}
-			output.writeFieldBegin("", Thrift.Type.MAP, fid);
-			{
-				const obj = val[2] as Record<string, LooseType>;
-				const keys = Object.keys(obj);
-				const keyType = val[0];
-				// JS object keys are always strings, but the wire format
-				// needs the declared key type (often I32/I64).  Coerce
-				// strings → numbers for the numeric key types so callers
-				// can pass plain `Record<number, V>` ergonomically.
-				const coerceKey = (k: string): string | number => {
-					switch (keyType) {
-						case Thrift.Type.I32:
-						case Thrift.Type.I64:
-						case Thrift.Type.DOUBLE:
-						case Thrift.Type.BYTE:
-							return Number(k);
-						default:
-							return k;
-					}
-				};
-				output.writeMapBegin(keyType, val[1], keys.length);
-				for (let i = 0; i < keys.length; i++) {
-					const kiter = keys[i];
-					const viter = obj[kiter];
-					writeValue_(output, keyType, coerceKey(kiter));
-					writeValue_(output, val[1], viter);
+			output.writeFieldBegin("", ThriftType.MAP, fid);
+			const obj = mapVal[2] as Record<string, LooseType>;
+			const keys = Object.keys(obj);
+			const keyType = mapVal[0];
+			// JS object keys are always strings, but the wire format
+			// needs the declared key type (often I32/I64).  Coerce
+			// strings → numbers for the numeric key types so callers
+			// can pass plain `Record<number, V>` ergonomically.
+			const coerceKey = (k: string): string | number | bigint => {
+				switch (keyType) {
+					case ThriftType.I64:
+						return BigInt(k);
+					case ThriftType.I32:
+					case ThriftType.DOUBLE:
+					case ThriftType.BYTE:
+					case ThriftType.I16:
+						return Number(k);
+					default:
+						return k;
 				}
-				output.writeMapEnd();
+			};
+			output.writeMapBegin(keyType, mapVal[1], keys.length);
+			for (let i = 0; i < keys.length; i++) {
+				const kiter = keys[i];
+				const viter = obj[kiter];
+				writeValue_(output, keyType, coerceKey(kiter));
+				writeValue_(output, mapVal[1], viter);
 			}
+			output.writeMapEnd();
 			output.writeFieldEnd();
 			break;
-
-		case Thrift.Type.LIST:
-			val = val as [number, Array<LooseType>];
-			if (!val[1]) {
+		}
+		case ThriftType.LIST: {
+			const listVal = val as [number, Array<LooseType>];
+			if (!listVal[1]) {
 				return;
 			}
-			output.writeFieldBegin("", Thrift.Type.LIST, fid);
-			{
-				const arr = val[1] as LooseType[];
-				output.writeListBegin(val[0], arr.length);
-				for (let i = 0, L = arr.length; i < L; i++) {
-					writeValue_(output, val[0], arr[i]);
-				}
-				output.writeListEnd();
+			output.writeFieldBegin("", ThriftType.LIST, fid);
+			const arr = listVal[1] as LooseType[];
+			output.writeListBegin(listVal[0], arr.length);
+			for (let i = 0, L = arr.length; i < L; i++) {
+				writeValue_(output, listVal[0], arr[i]);
 			}
+			output.writeListEnd();
 			output.writeFieldEnd();
 			break;
-		case Thrift.Type.SET:
-			val = val as [number, Array<LooseType>];
-			if (!val[1]) {
+		}
+		case ThriftType.SET: {
+			const setVal = val as [number, Array<LooseType>];
+			if (!setVal[1]) {
 				return;
 			}
-			output.writeFieldBegin("", Thrift.Type.SET, fid);
-			{
-				const arr = val[1] as LooseType[];
-				output.writeSetBegin(val[0], arr.length);
-				for (let i = 0, L = arr.length; i < L; i++) {
-					writeValue_(output, val[0], arr[i]);
-				}
-				output.writeSetEnd();
+			output.writeFieldBegin("", ThriftType.SET, fid);
+			const arr = setVal[1] as LooseType[];
+			output.writeSetBegin(setVal[0], arr.length);
+			for (let i = 0, L = arr.length; i < L; i++) {
+				writeValue_(output, setVal[0], arr[i]);
 			}
+			output.writeSetEnd();
 			output.writeFieldEnd();
 			break;
+		}
 		default:
 			break;
 	}
 }
 
-function writeValue_(
-	output: thrift.TCompactProtocol | thrift.TCompactProtocol,
-	ftype: number,
-	val:
-		| undefined
-		| null
-		| NestedArray
-		| string
-		| boolean
-		| number
-		| bigint
-		| Buffer
-		| [number, Array<LooseType>]
-		| [number, number, object],
-): void {
+function writeValue_(output: TProtocol, ftype: number, val: WriteVal): void {
 	if (val === undefined || val === null) {
 		return;
 	}
 	switch (ftype) {
-		case Thrift.Type.STRING:
-			if (val instanceof Buffer) {
+		case ThriftType.STRING:
+			if (val instanceof Uint8Array) {
 				output.writeBinary(val);
 			} else {
 				if (typeof val !== "string") {
@@ -295,61 +228,86 @@ function writeValue_(
 			}
 			break;
 
-		case Thrift.Type.DOUBLE:
+		case ThriftType.DOUBLE:
 			if (typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not number`);
 			}
 			output.writeDouble(val);
 			break;
 
-		case Thrift.Type.I64:
-			if (typeof val === "bigint") {
-				// Mirror the field-level encoding: node-int64 parses a bare
-				// string as hex, so pass the full 64-bit two's-complement
-				// value as a padded hex string (`asUintN` keeps negatives
-				// correct).
-				output.writeI64(new Int64("0x" + BigInt.asUintN(64, val).toString(16).padStart(16, "0")));
-			} else if (typeof val !== "number") {
+		case ThriftType.I64:
+			if (typeof val !== "bigint" && typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not number`);
-			} else {
-				output.writeI64(val);
 			}
+			output.writeI64(val);
 			break;
 
-		case Thrift.Type.I32:
+		case ThriftType.I32:
 			if (typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not number`);
 			}
 			output.writeI32(val);
 			break;
 
-		case Thrift.Type.BOOL:
+		case ThriftType.BOOL:
 			if (typeof val !== "boolean" && typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not boolean`);
 			}
 			output.writeBool(Boolean(val));
 			break;
 
-		case Thrift.Type.BYTE:
+		case ThriftType.BYTE:
 			if (typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not number`);
 			}
 			output.writeByte(val);
 			break;
 
-		case Thrift.Type.I16:
+		case ThriftType.I16:
 			if (typeof val !== "number") {
 				throw new TypeError(`ftype=${ftype}: value is not number`);
 			}
 			output.writeI16(val);
 			break;
 
-		case Thrift.Type.STRUCT:
+		case ThriftType.STRUCT:
 			if (!Array.isArray(val)) {
 				throw new TypeError(`ftype=${ftype}: value is not struct`);
 			}
 			_writeStruct(output, val as NestedArray);
 			break;
+
+		case ThriftType.MAP: {
+			const mapVal = val as [number, number, object];
+			if (!mapVal[2]) {
+				return;
+			}
+			const obj = mapVal[2] as Record<string, LooseType>;
+			const keys = Object.keys(obj);
+			output.writeMapBegin(mapVal[0], mapVal[1], keys.length);
+			for (const kiter of keys) {
+				writeValue_(output, mapVal[0], kiter);
+				writeValue_(output, mapVal[1], obj[kiter]);
+			}
+			output.writeMapEnd();
+			break;
+		}
+
+		case ThriftType.LIST:
+		case ThriftType.SET: {
+			const listVal = val as [number, Array<LooseType>];
+			if (!listVal[1]) {
+				return;
+			}
+			if (ftype === ThriftType.LIST) output.writeListBegin(listVal[0], listVal[1].length);
+			else output.writeSetBegin(listVal[0], listVal[1].length);
+			for (const item of listVal[1]) {
+				writeValue_(output, listVal[0], item);
+			}
+			if (ftype === ThriftType.LIST) output.writeListEnd();
+			else output.writeSetEnd();
+			break;
+		}
 
 		default:
 			break;

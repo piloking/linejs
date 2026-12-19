@@ -5,6 +5,13 @@ export {
 	Protocols,
 } from "./readwrite/declares.ts";
 export * as LINEStruct from "./readwrite/struct.ts";
+export {
+	TBinaryProtocol,
+	TCompactProtocol,
+	ThriftType,
+	type TField,
+	type TMessage,
+} from "./readwrite/protocol.ts";
 import { ThriftRenameParser } from "./rename/parser.ts";
 import { readThrift, readThriftStruct } from "./readwrite/read.ts";
 import { writeThrift } from "./readwrite/write.ts";
