@@ -1,6 +1,6 @@
 // oxlint-disable no-explicit-any
-import { Buffer } from "node:buffer";
-import crypto from "node:crypto";
+import { bytesToBase64, bytesToHex, utf8Encode } from "../core/bytes.ts";
+import { md5 } from "../crypto/md5.ts";
 import type { BaseClient } from "../mod.ts";
 import type { LooseType } from "../types.ts";
 
@@ -558,10 +558,7 @@ export class Timeline {
 		data: Blob,
 	): Promise<{ objId: string; objHash: string }> {
 		await this.initTimeline();
-		const objId = crypto
-			.createHash("md5")
-			.update(`${this.client.profile!.mid}-${Date.now()}`)
-			.digest("hex");
+		const objId = bytesToHex(md5(utf8Encode(`${this.client.profile!.mid}-${Date.now()}`)));
 		const res = await this.#uploadObjNhn("myhome/h", objId, type, data);
 		return { objId, objHash: res.headers.get("x-obs-hash") ?? "" };
 	}
@@ -578,10 +575,7 @@ export class Timeline {
 	 */
 	public async uploadNoteCommentImage(data: Blob): Promise<{ objId: string; objHash: string }> {
 		await this.initTimeline();
-		const seed = crypto
-			.createHash("md5")
-			.update(`${this.client.profile!.mid}-${Date.now()}`)
-			.digest("hex");
+		const seed = bytesToHex(md5(utf8Encode(`${this.client.profile!.mid}-${Date.now()}`)));
 		const res = await this.#uploadObjNhn("myhome/cmt", seed, "image", data);
 		return {
 			objId: res.headers.get("x-obs-oid") ?? seed,
@@ -611,7 +605,7 @@ export class Timeline {
 					...this.timelineHeaders,
 					"content-type": contentType,
 					"content-length": String(body.size),
-					"x-obs-params": Buffer.from(JSON.stringify(params)).toString("base64"),
+					"x-obs-params": bytesToBase64(utf8Encode(JSON.stringify(params))),
 				},
 				body,
 			},

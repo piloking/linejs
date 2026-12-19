@@ -1,0 +1,173 @@
+import { assert, test } from "vite-plus/test";
+import { bytesToHex, hexToBytes, utf8Encode } from "../core/bytes.ts";
+import {
+	Aes,
+	aesCbcDecrypt,
+	aesCbcEncrypt,
+	aesCtrCrypt,
+	aesEcbDecrypt,
+	aesEcbEncrypt,
+} from "./aes.ts";
+import { md5 } from "./md5.ts";
+import { x25519PublicKey, x25519SharedSecret } from "./x25519.ts";
+import { hmacSha1, sha1 } from "./sha1.ts";
+import { parseRsaPublicKeyPem, rsaOaepSha1Encrypt, rsaPkcs1V15Encrypt } from "./rsa.ts";
+
+// FIPS-197 Appendix B / C vectors.
+test("AES block cipher known vectors", () => {
+	const plaintext = hexToBytes("00112233445566778899aabbccddeeff");
+	const cases: Array<[string, string]> = [
+		["000102030405060708090a0b0c0d0e0f", "69c4e0d86a7b0430d8cdb78070b4c55a"],
+		["000102030405060708090a0b0c0d0e0f1011121314151617", "dda97ca4864cdfe06eaf70a0ec0d7191"],
+		[
+			"000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+			"8ea2b7ca516745bfeafc49904b496089",
+		],
+	];
+	for (const [keyHex, cipherHex] of cases) {
+		const aes = new Aes(hexToBytes(keyHex));
+		assert.equal(bytesToHex(aes.encryptBlock(plaintext)), cipherHex);
+		assert.deepEqual(aes.decryptBlock(hexToBytes(cipherHex)), plaintext);
+	}
+});
+
+// NIST SP 800-38A F.1 / F.2 / F.5 vectors (AES-128).
+test("AES ECB/CBC/CTR modes match SP 800-38A and node:crypto", async () => {
+	const { createCipheriv, createDecipheriv } = await import("node:crypto");
+	const key = hexToBytes("2b7e151628aed2a6abf7158809cf4f3c");
+	const iv = hexToBytes("000102030405060708090a0b0c0d0e0f");
+	const plaintext = hexToBytes(
+		"6bc1bee22e409f96e93d7e117393172a" +
+			"ae2d8a571e03ac9c9eb76fac45af8e51" +
+			"30c81c46a35ce411e5fbc1191a0a52ef" +
+			"f69f2445df4f9b17ad2b417be66c3710",
+	);
+
+	const ecb = aesEcbEncrypt(key, plaintext, { padding: false });
+	assert.equal(bytesToHex(ecb.subarray(0, 16)), "3ad77bb40d7a3660a89ecaf32466ef97");
+	assert.deepEqual(aesEcbDecrypt(key, ecb, { padding: false }), plaintext);
+
+	const cbc = aesCbcEncrypt(key, iv, plaintext, { padding: false });
+	assert.equal(bytesToHex(cbc.subarray(0, 16)), "7649abac8119b246cee98e9b12e9197d");
+	assert.deepEqual(aesCbcDecrypt(key, iv, cbc, { padding: false }), plaintext);
+
+	const ctrIv = hexToBytes("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff");
+	const ctr = aesCtrCrypt(key, ctrIv, plaintext);
+	assert.equal(bytesToHex(ctr.subarray(0, 16)), "874d6191b620e3261bef6864990db6ce");
+	assert.deepEqual(aesCtrCrypt(key, ctrIv, ctr), plaintext);
+
+	// Cross-check padded CBC/ECB against node:crypto (the current impl).
+	for (const algorithm of ["aes-256-cbc", "aes-256-ecb"] as const) {
+		const key256 = hexToBytes("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+		const data = utf8Encode("letter sealing v1 sign chunk test");
+		const cipher = createCipheriv(algorithm, key256, algorithm.endsWith("cbc") ? iv : null);
+		const expected = Buffer.concat([cipher.update(data), cipher.final()]);
+		const actual =
+			algorithm === "aes-256-cbc" ? aesCbcEncrypt(key256, iv, data) : aesEcbEncrypt(key256, data);
+		assert.deepEqual(actual, new Uint8Array(expected));
+		const decipher = createDecipheriv(algorithm, key256, algorithm.endsWith("cbc") ? iv : null);
+		assert.deepEqual(Buffer.concat([decipher.update(actual), decipher.final()]), Buffer.from(data));
+	}
+});
+
+// RFC 1321 test suite.
+test("MD5 known vectors", () => {
+	const cases: Array<[string, string]> = [
+		["", "d41d8cd98f00b204e9800998ecf8427e"],
+		["a", "0cc175b9c0f1b6a831c399e269772661"],
+		["abc", "900150983cd24fb0d6963f7d28e17f72"],
+		["message digest", "f96b697d7cb7938d525a2f31aaf161d0"],
+		["abcdefghijklmnopqrstuvwxyz", "c3fcd3d76192e4007dfb496cca67e13b"],
+		[
+			"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+			"d174ab98d277d9f5a5611c2c9f419d9f",
+		],
+		["1234567890".repeat(8), "57edf4a22be3c955ac49da2e2107b67a"],
+	];
+	for (const [input, expected] of cases) {
+		assert.equal(bytesToHex(md5(utf8Encode(input))), expected);
+	}
+});
+
+// RFC 7748 section 6.1 Alice keypair, plus cross-checks against
+// node:crypto X25519 (the implementation curve25519-js replaces).
+test("X25519 known vector and node:crypto agreement", async () => {
+	const { createPrivateKey, createPublicKey, diffieHellman } = await import("node:crypto");
+	const alicePrivate = hexToBytes(
+		"77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+	);
+	const alicePublic = hexToBytes(
+		"8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+	);
+	assert.deepEqual(x25519PublicKey(alicePrivate), alicePublic);
+
+	const otherPrivate = hexToBytes(
+		"0123456789abcdeffedcba98765432100123456789abcdeffedcba9876543210",
+	);
+	const otherPublic = x25519PublicKey(otherPrivate);
+	assert.deepEqual(
+		x25519SharedSecret(alicePrivate, otherPublic),
+		x25519SharedSecret(otherPrivate, alicePublic),
+	);
+
+	const pkcs8Prefix = hexToBytes("302e020100300506032b656e04220420");
+	const spkiPrefix = hexToBytes("302a300506032b656e032100");
+	const nodePrivate = createPrivateKey({
+		key: Buffer.concat([pkcs8Prefix, alicePrivate]),
+		format: "der",
+		type: "pkcs8",
+	});
+	const nodePublic = createPublicKey({
+		key: Buffer.concat([spkiPrefix, otherPublic]),
+		format: "der",
+		type: "spki",
+	});
+	assert.deepEqual(
+		x25519SharedSecret(alicePrivate, otherPublic),
+		new Uint8Array(diffieHellman({ privateKey: nodePrivate, publicKey: nodePublic })),
+	);
+	assert.throws(() => x25519SharedSecret(alicePrivate, new Uint8Array(32)));
+});
+
+// FIPS 180-1 / RFC 2202 vectors.
+test("SHA-1 and HMAC-SHA1 known vectors", async () => {
+	const { createHash, createHmac } = await import("node:crypto");
+	assert.equal(bytesToHex(sha1(utf8Encode("abc"))), "a9993e364706816aba3e25717850c26c9cd0d89d");
+	assert.equal(
+		bytesToHex(sha1(utf8Encode("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))),
+		"84983e441c3bd26ebaae4aa1f95129e5e54670f1",
+	);
+	const data = utf8Encode("legy x-lcs label");
+	assert.deepEqual(sha1(data), new Uint8Array(createHash("sha1").update(data).digest()));
+	const key = utf8Encode("primary-token-key");
+	assert.deepEqual(
+		hmacSha1(key, data),
+		new Uint8Array(createHmac("sha1", key).update(data).digest()),
+	);
+});
+
+test("RSA-OAEP-SHA1 and PKCS1-v1.5 encrypt decrypt under node:crypto", async () => {
+	const { constants, generateKeyPairSync, privateDecrypt } = await import("node:crypto");
+	const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+	const pem = publicKey.export({ format: "pem", type: "spki" }).toString();
+	const parsed = parseRsaPublicKeyPem(pem);
+	assert.equal(parsed.size, 256);
+	assert.equal(parsed.exponent, 65537n);
+
+	const message = hexToBytes("000102030405060708090a0b0c0d0e0f");
+	const oaep = rsaOaepSha1Encrypt(parsed, message);
+	assert.equal(oaep.length, 256);
+	assert.deepEqual(
+		privateDecrypt(
+			{ key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha1" },
+			oaep,
+		),
+		Buffer.from(message),
+	);
+
+	const pkcs1 = rsaPkcs1V15Encrypt(parsed, message);
+	assert.deepEqual(
+		privateDecrypt({ key: privateKey, padding: constants.RSA_PKCS1_PADDING }, pkcs1),
+		Buffer.from(message),
+	);
+});

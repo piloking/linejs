@@ -1,5 +1,5 @@
-import { Buffer } from "node:buffer";
-import { createHmac } from "node:crypto";
+import { base64ToBytes, bytesToBase64, utf8Decode, utf8Encode } from "../core/bytes.ts";
+import { hmacSha1 } from "../crypto/sha1.ts";
 
 export interface AuthTokenCredential {
 	accessToken: string;
@@ -73,13 +73,10 @@ export function isJwt(value: string): boolean {
 	const parts = value.split(".");
 	if (parts.length !== 3) return false;
 	try {
-		const header = JSON.parse(base64UrlDecode(parts[0]).toString("utf-8")) as {
+		const header = JSON.parse(utf8Decode(base64UrlDecode(parts[0]))) as {
 			alg?: unknown;
 		};
-		const payload = JSON.parse(base64UrlDecode(parts[1]).toString("utf-8")) as Record<
-			string,
-			unknown
-		>;
+		const payload = JSON.parse(utf8Decode(base64UrlDecode(parts[1]))) as Record<string, unknown>;
 		return (
 			typeof header.alg === "string" &&
 			(typeof payload.ver !== "undefined" ||
@@ -101,7 +98,7 @@ export function isPrimaryAccessToken(value: string): boolean {
 	const payload = value.slice(colon + 1);
 	const first = payload.split(".")[0];
 	try {
-		return Buffer.from(first, "base64").toString("utf-8").startsWith("iat:");
+		return utf8Decode(base64ToBytes(first)).startsWith("iat:");
 	} catch {
 		return false;
 	}
@@ -111,10 +108,9 @@ export function createPrimaryAccessToken(authKey: string, now = Date.now()): str
 	const colon = authKey.indexOf(":");
 	if (colon === -1) return authKey;
 	const mid = authKey.slice(0, colon);
-	const key = Buffer.from(authKey.slice(colon + 1), "base64");
-	const iat =
-		Buffer.from(`iat: ${Math.floor(now / 1000) * 60}\n`, "utf-8").toString("base64") + ".";
-	const digest = createHmac("sha1", key).update(iat).digest("base64");
+	const key = base64ToBytes(authKey.slice(colon + 1));
+	const iat = bytesToBase64(utf8Encode(`iat: ${Math.floor(now / 1000) * 60}\n`)) + ".";
+	const digest = bytesToBase64(hmacSha1(key, utf8Encode(iat)));
 	return `${mid}:${iat}.${digest}`;
 }
 
@@ -125,7 +121,7 @@ function looksLikeAuthKey(value: string): boolean {
 	const payload = value.slice(colon + 1);
 	if (!/^[a-z][0-9a-f]{32}$/i.test(mid)) return false;
 	try {
-		return Buffer.from(payload, "base64").length > 0;
+		return base64ToBytes(payload).length > 0;
 	} catch {
 		return false;
 	}
@@ -139,8 +135,6 @@ function numberField(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
-function base64UrlDecode(value: string): Buffer {
-	const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
-	const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
-	return Buffer.from(padded, "base64");
+function base64UrlDecode(value: string): Uint8Array {
+	return base64ToBytes(value);
 }

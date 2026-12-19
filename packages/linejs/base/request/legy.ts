@@ -1,11 +1,13 @@
-import { Buffer } from "node:buffer";
 import {
-	constants,
-	createCipheriv,
-	createDecipheriv,
-	publicEncrypt,
+	bytesToBase64,
+	concatBytes,
+	hexToBytes,
 	randomBytes,
-} from "node:crypto";
+	utf8Decode,
+	utf8Encode,
+} from "../core/bytes.ts";
+import { aesCbcDecrypt, aesCbcEncrypt } from "../crypto/aes.ts";
+import { parseRsaPublicKeyPem, rsaOaepSha1Encrypt } from "../crypto/rsa.ts";
 import { resolveLineAccessToken } from "./auth_token.ts";
 
 export interface LegyEncryptedFetchOptions {
@@ -18,7 +20,9 @@ const LEGY_ENDPOINT = "https://gf.line.naver.jp/enc";
 const LEGY_LE = "7";
 const LEGY_LAP = "5";
 const LEGY_LCS_PREFIX = "0008";
-const LEGY_IV = Buffer.from([78, 9, 72, 62, 56, 245, 255, 114, 128, 18, 123, 158, 251, 92, 45, 51]);
+const LEGY_IV = Uint8Array.from([
+	78, 9, 72, 62, 56, 245, 255, 114, 128, 18, 123, 158, 251, 92, 45, 51,
+]);
 const LINE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsMC6HAYeMq4R59e2yRw6
 W1OWT2t9aepiAp4fbSCXzRj7A29BOAFAvKlzAub4oxN13Nt8dbcB+ICAufyDnN5N
@@ -44,20 +48,19 @@ export class LegyEncryptedTransport {
 		options: LegyEncryptedFetchOptions,
 	): Promise<Response> {
 		const url = new URL(request.url);
-		const body = Buffer.from(await request.arrayBuffer());
+		const body = new Uint8Array(await request.arrayBuffer());
 		const path = `${url.pathname}${url.search}`;
 		const access = request.headers.get("x-line-access");
 		const innerHeaders: Record<string, string> = { "x-lpqs": path };
 		if (access) {
 			innerHeaders["x-lt"] = resolveLineAccessToken(access);
 		}
-		const plaintext = Buffer.concat([encodeLegyHeaders(innerHeaders), body]);
+		const plaintext = concatBytes([encodeLegyHeaders(innerHeaders), body]);
 		const leInt = Number.parseInt(LEGY_LE, 10);
-		const payload =
-			(leInt & 4) === 4 ? Buffer.concat([Buffer.from([leInt]), plaintext]) : plaintext;
+		const payload = (leInt & 4) === 4 ? concatBytes([Uint8Array.of(leInt), plaintext]) : plaintext;
 		let encrypted = this.#encrypt(payload);
 		if ((leInt & 2) === 2) {
-			encrypted = Buffer.concat([encrypted, legyHmac(this.#aesKey, encrypted)]);
+			encrypted = concatBytes([encrypted, legyHmac(this.#aesKey, encrypted)]);
 		}
 
 		const response = await fetcher(
@@ -71,12 +74,12 @@ export class LegyEncryptedTransport {
 				// died while the host was suspended hung the call for the whole TCP
 				// retry window.
 				signal: request.signal,
-				body: new Uint8Array(encrypted),
+				body: encrypted.slice().buffer,
 			}),
 		);
-		const responseBody = Buffer.from(await response.arrayBuffer());
+		const responseBody = new Uint8Array(await response.arrayBuffer());
 		if (!responseBody.length) {
-			return new Response(new Uint8Array(responseBody), {
+			return new Response(responseBody.slice().buffer, {
 				status: response.status,
 				statusText: response.statusText,
 				headers: response.headers,
@@ -95,7 +98,7 @@ export class LegyEncryptedTransport {
 			headers.set(key, value);
 		}
 		headers.set("content-type", "application/x-thrift");
-		return new Response(new Uint8Array(decoded.data), {
+		return new Response(decoded.data.slice().buffer, {
 			status: Number.isFinite(status) ? status : response.status,
 			headers,
 		});
@@ -120,55 +123,46 @@ export class LegyEncryptedTransport {
 
 	#getXLcs(): string {
 		if (!this.#xLcs) {
+			// Synchronous RSA-OAEP-SHA1 via the in-house implementation;
+			// WebCrypto would force this header path async.
 			this.#xLcs =
 				LEGY_LCS_PREFIX +
-				publicEncrypt(
-					{
-						key: LINE_PUBLIC_KEY,
-						padding: constants.RSA_PKCS1_OAEP_PADDING,
-						oaepHash: "sha1",
-					},
-					this.#aesKey,
-				).toString("base64");
+				bytesToBase64(rsaOaepSha1Encrypt(parseRsaPublicKeyPem(LINE_PUBLIC_KEY), this.#aesKey));
 		}
 		return this.#xLcs;
 	}
 
-	#encrypt(plaintext: Buffer): Buffer {
-		const cipher = createCipheriv("aes-128-cbc", this.#aesKey, LEGY_IV);
-		cipher.setAutoPadding(true);
-		return Buffer.concat([cipher.update(plaintext), cipher.final()]);
+	#encrypt(plaintext: Uint8Array): Uint8Array {
+		return aesCbcEncrypt(this.#aesKey, LEGY_IV, plaintext);
 	}
 
-	#decrypt(ciphertext: Buffer): Buffer {
+	#decrypt(ciphertext: Uint8Array): Uint8Array {
 		const padded = pkcs7Pad(ciphertext, 16);
-		const decipher = createDecipheriv("aes-128-cbc", this.#aesKey, LEGY_IV);
-		decipher.setAutoPadding(false);
-		const decrypted = Buffer.concat([decipher.update(padded), decipher.final()]);
+		const decrypted = aesCbcDecrypt(this.#aesKey, LEGY_IV, padded, { padding: false });
 		return pkcs7Unpad(decrypted.subarray(0, decrypted.length - 16));
 	}
 }
 
-export function encodeLegyHeaders(headers: Record<string, string>): Buffer {
-	const parts: Buffer[] = [];
+export function encodeLegyHeaders(headers: Record<string, string>): Uint8Array {
+	const parts: Uint8Array[] = [];
 	const entries = Object.entries(headers);
 	parts.push(u16be(entries.length));
 	for (const [key, value] of entries) {
-		const keyBuf = Buffer.from(key, "ascii");
-		const valueBuf = Buffer.from(value, "utf-8");
+		const keyBuf = utf8Encode(key);
+		const valueBuf = utf8Encode(value);
 		parts.push(u16be(keyBuf.length), keyBuf, u16be(valueBuf.length), valueBuf);
 	}
-	const body = Buffer.concat(parts);
-	return Buffer.concat([u16be(body.length), body]);
+	const body = concatBytes(parts);
+	return concatBytes([u16be(body.length), body]);
 }
 
-export function decodeLegyHeaders(data: Buffer): {
+export function decodeLegyHeaders(data: Uint8Array): {
 	headers: Record<string, string>;
-	data: Buffer;
+	data: Uint8Array;
 } {
 	let offset = 0;
 	const readU16 = () => {
-		const value = data.readUInt16BE(offset);
+		const value = (data[offset] << 8) | data[offset + 1];
 		offset += 2;
 		return value;
 	};
@@ -177,10 +171,10 @@ export function decodeLegyHeaders(data: Buffer): {
 	const headers: Record<string, string> = {};
 	for (let i = 0; i < count; i++) {
 		const keyLength = readU16();
-		const key = data.subarray(offset, offset + keyLength).toString("ascii");
+		const key = utf8Decode(data.subarray(offset, offset + keyLength));
 		offset += keyLength;
 		const valueLength = readU16();
-		const value = data.subarray(offset, offset + valueLength).toString("utf-8");
+		const value = utf8Decode(data.subarray(offset, offset + valueLength));
 		offset += valueLength;
 		headers[key] = value;
 	}
@@ -234,20 +228,20 @@ export function xxhash32(data: Uint8Array, seed = 0): number {
 	return h32 >>> 0;
 }
 
-function legyHmac(key: Buffer, data: Buffer): Buffer {
-	const opad = Buffer.alloc(16);
-	const ipad = Buffer.alloc(16);
+function legyHmac(key: Uint8Array, data: Uint8Array): Uint8Array {
+	const opad = new Uint8Array(16);
+	const ipad = new Uint8Array(16);
 	for (let i = 0; i < 16; i++) {
 		opad[i] = 0x5c ^ key[i];
 		ipad[i] = 0x36 ^ key[i];
 	}
-	const innerHex = xxhash32(Buffer.concat([ipad, data]))
+	const innerHex = xxhash32(concatBytes([ipad, data]))
 		.toString(16)
 		.padStart(8, "0");
-	const outerHex = xxhash32(Buffer.concat([opad, Buffer.from(innerHex, "hex")]))
+	const outerHex = xxhash32(concatBytes([opad, hexToBytes(innerHex)]))
 		.toString(16)
 		.padStart(8, "0");
-	return Buffer.from(outerHex, "hex");
+	return hexToBytes(outerHex);
 }
 
 function xxhRound(acc: number, input: number): number {
@@ -268,18 +262,16 @@ function rotl(value: number, bits: number): number {
 	return ((value << bits) | (value >>> (32 - bits))) >>> 0;
 }
 
-function pkcs7Pad(buf: Buffer, blockSize: number): Buffer {
+function pkcs7Pad(buf: Uint8Array, blockSize: number): Uint8Array {
 	const size = blockSize - (buf.length % blockSize);
-	return Buffer.concat([buf, Buffer.alloc(size, size)]);
+	return concatBytes([buf, new Uint8Array(size).fill(size)]);
 }
 
-function pkcs7Unpad(buf: Buffer): Buffer {
+function pkcs7Unpad(buf: Uint8Array): Uint8Array {
 	const size = buf[buf.length - 1];
 	return size > 0 && size <= 16 ? buf.subarray(0, buf.length - size) : buf;
 }
 
-function u16be(value: number): Buffer {
-	const out = Buffer.alloc(2);
-	out.writeUInt16BE(value);
-	return out;
+function u16be(value: number): Uint8Array {
+	return Uint8Array.of((value >> 8) & 0xff, value & 0xff);
 }
