@@ -1402,7 +1402,7 @@ export class Timeline {
 		data: Blob,
 	): Promise<{ objId: string; objHash: string }> {
 		await this.initTimeline();
-		const objId = bytesToHex(md5(utf8Encode(`${this.client.profile!.mid}-${Date.now()}`)));
+		const objId = bytesToHex(await md5(utf8Encode(`${this.client.profile!.mid}-${Date.now()}`)));
 		const res = await this.#uploadObjNhn("myhome/h", objId, type, data);
 		return { objId, objHash: res.headers.get("x-obs-hash") ?? "" };
 	}
@@ -1419,7 +1419,7 @@ export class Timeline {
 	 */
 	public async uploadNoteCommentImage(data: Blob): Promise<{ objId: string; objHash: string }> {
 		await this.initTimeline();
-		const seed = bytesToHex(md5(utf8Encode(`${this.client.profile!.mid}-${Date.now()}`)));
+		const seed = bytesToHex(await md5(utf8Encode(`${this.client.profile!.mid}-${Date.now()}`)));
 		const res = await this.#uploadObjNhn("myhome/cmt", seed, "image", data);
 		return {
 			objId: res.headers.get("x-obs-oid") ?? seed,

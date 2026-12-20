@@ -55,12 +55,12 @@ export class LegyEncryptedTransport {
 		const access = request.headers.get("x-line-access");
 		const innerHeaders: Record<string, string> = { "x-lpqs": path };
 		if (access) {
-			innerHeaders["x-lt"] = resolveLineAccessToken(access);
+			innerHeaders["x-lt"] = await resolveLineAccessToken(access);
 		}
 		const plaintext = concatBytes([encodeLegyHeaders(innerHeaders), body]);
 		const leInt = Number.parseInt(LEGY_LE, 10);
 		const payload = (leInt & 4) === 4 ? concatBytes([Uint8Array.of(leInt), plaintext]) : plaintext;
-		let encrypted = this.#encrypt(payload);
+		let encrypted = await this.#encrypt(payload);
 		if ((leInt & 2) === 2) {
 			encrypted = concatBytes([encrypted, legyHmac(this.#aesKey, encrypted)]);
 		}
@@ -68,7 +68,7 @@ export class LegyEncryptedTransport {
 		const response = await fetcher(
 			new Request(options.endpoint ?? this.endpoint ?? `${url.origin}/enc`, {
 				method: "POST",
-				headers: this.#outerHeaders(request, options),
+				headers: await this.#outerHeaders(request, options),
 				// The outer request is the one that reaches the network, so it has
 				// to carry the caller's signal. Without it the
 				// `AbortSignal.timeout()` set in packages/linejs/base/request/mod.ts
@@ -88,7 +88,7 @@ export class LegyEncryptedTransport {
 			});
 		}
 
-		let decrypted = this.#decrypt(responseBody);
+		let decrypted = await this.#decrypt(responseBody);
 		if ((leInt & 4) === 4) decrypted = decrypted.subarray(1);
 		const decoded = decodeLegyHeaders(decrypted);
 		const status =
@@ -106,13 +106,13 @@ export class LegyEncryptedTransport {
 		});
 	}
 
-	#outerHeaders(request: Request, options: LegyEncryptedFetchOptions): Headers {
+	async #outerHeaders(request: Request, options: LegyEncryptedFetchOptions): Promise<Headers> {
 		const headers = new Headers();
 		headers.set("x-line-application", options.application);
 		headers.set("x-le", LEGY_LE);
 		headers.set("x-lap", LEGY_LAP);
 		headers.set("x-lpv", request.headers.get("x-lpv") ?? "1");
-		headers.set("x-lcs", this.#getXLcs());
+		headers.set("x-lcs", await this.#getXLcs());
 		headers.set("user-agent", options.userAgent);
 		headers.set("content-type", request.headers.get("content-type") ?? "application/x-thrift");
 		headers.set("x-lal", request.headers.get("x-lal") ?? "ja_JP");
@@ -123,24 +123,27 @@ export class LegyEncryptedTransport {
 		return headers;
 	}
 
-	#getXLcs(): string {
+	async #getXLcs(): Promise<string> {
 		if (!this.#xLcs) {
-			// Synchronous RSA-OAEP-SHA1 via the in-house implementation;
-			// WebCrypto would force this header path async.
+			// RSA-OAEP-SHA1 via WebCrypto.
 			this.#xLcs =
 				LEGY_LCS_PREFIX +
-				bytesToBase64(rsaOaepSha1Encrypt(parseRsaPublicKeyPem(LINE_PUBLIC_KEY), this.#aesKey));
+				bytesToBase64(
+					await rsaOaepSha1Encrypt(parseRsaPublicKeyPem(LINE_PUBLIC_KEY), this.#aesKey),
+				);
 		}
 		return this.#xLcs;
 	}
 
-	#encrypt(plaintext: Uint8Array): Uint8Array {
-		return aesCbcEncrypt(this.#aesKey, LEGY_IV, plaintext);
+	async #encrypt(plaintext: Uint8Array): Promise<Uint8Array> {
+		return await aesCbcEncrypt(this.#aesKey, LEGY_IV, plaintext);
 	}
 
-	#decrypt(ciphertext: Uint8Array): Uint8Array {
+	async #decrypt(ciphertext: Uint8Array): Promise<Uint8Array> {
 		const padded = pkcs7Pad(ciphertext, 16);
-		const decrypted = aesCbcDecrypt(this.#aesKey, LEGY_IV, padded, { padding: false });
+		const decrypted = await aesCbcDecrypt(this.#aesKey, LEGY_IV, padded, {
+			padding: false,
+		});
 		return pkcs7Unpad(decrypted.subarray(0, decrypted.length - 16));
 	}
 }

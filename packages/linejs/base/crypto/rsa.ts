@@ -1,17 +1,16 @@
 /**
- * Synchronous RSA public-key encryption with BigInt modexp:
- * RSAES-OAEP (SHA-1 / MGF1-SHA1) and RSAES-PKCS1-v1_5.
+ * RSA public-key encryption: RSAES-OAEP (SHA-1 / MGF1-SHA1) via
+ * WebCrypto, and RSAES-PKCS1-v1_5 in-house.
  *
- * Why in-house: WebCrypto RSA-OAEP is async-only and has no
- * PKCS1-v1_5 encryption at all.  linejs needs both synchronously
- * (LEGY `x-lcs` header generation, email-login RSA verification
- * payload), and `node:crypto` / `node-bignumber` are Node-only.
- *
- * Only public-key operations are implemented (no private keys), so
- * the classic padding-oracle concerns of private-key decryption do
- * not apply.  BigInt modexp is not constant-time; with a public
- * exponent and public modulus that leaks nothing secret beyond the
- * padded plaintext length class, same as other pure-JS RSA.
+ * WebCrypto has RSA-OAEP but no PKCS1-v1_5 encryption at all, and
+ * email login still needs PKCS1-v1_5, so that one stays in-house
+ * (BigInt modexp) behind an async interface matching the
+ * WebCrypto-backed operation.  Only public-key operations are
+ * implemented (no private keys), so the classic padding-oracle
+ * concerns of private-key decryption do not apply.  BigInt modexp is
+ * not constant-time; with a public exponent and public modulus that
+ * leaks nothing secret beyond the padded plaintext length class, same
+ * as other pure-JS RSA.
  */
 import {
 	base64ToBytes,
@@ -20,7 +19,7 @@ import {
 	concatBytes,
 	randomBytes,
 } from "../core/bytes.ts";
-import { sha1 } from "./sha1.ts";
+import { bufferSource, subtleCrypto } from "./webcrypto.ts";
 
 export interface RsaPublicKey {
 	modulus: bigint;
@@ -94,51 +93,77 @@ export function parseRsaPublicKeyDer(der: Uint8Array): RsaPublicKey {
 	return { modulus, exponent, size };
 }
 
-function mgf1Sha1(seed: Uint8Array, length: number): Uint8Array {
-	const out = new Uint8Array(length);
-	let generated = 0;
-	for (let counter = 0; generated < length; counter++) {
-		const counterBytes = new Uint8Array(4);
-		new DataView(counterBytes.buffer).setUint32(0, counter);
-		const hash = sha1(concatBytes([seed, counterBytes]));
-		const take = Math.min(hash.length, length - generated);
-		out.set(hash.subarray(0, take), generated);
-		generated += take;
-	}
-	return out;
+function derLength(length: number): Uint8Array {
+	if (length < 0x80) return Uint8Array.of(length);
+	const bytes: number[] = [];
+	for (let value = length; value > 0; value >>= 8) bytes.unshift(value & 0xff);
+	return Uint8Array.of(0x80 | bytes.length, ...bytes);
 }
 
-function xor(a: Uint8Array, b: Uint8Array): Uint8Array {
-	const out = new Uint8Array(a.length);
-	for (let i = 0; i < a.length; i++) out[i] = a[i] ^ b[i];
-	return out;
+function derTlv(tag: number, contents: Uint8Array): Uint8Array {
+	return concatBytes([Uint8Array.of(tag), derLength(contents.length), contents]);
+}
+
+function derInteger(value: bigint): Uint8Array {
+	let bytes = bigIntToBytes(value, Math.max(1, Math.ceil(value.toString(16).length / 2)));
+	if (bytes[0] & 0x80) bytes = concatBytes([Uint8Array.of(0), bytes]);
+	return derTlv(0x02, bytes);
+}
+
+/**
+ * SubjectPublicKeyInfo DER for `key`, the form WebCrypto `importKey`
+ * takes.  Rebuilt from modulus/exponent so callers that only have
+ * those (email login's hex `nvalue` / `evalue`) work unchanged.
+ */
+function rsaPublicKeySpkiDer(key: RsaPublicKey): Uint8Array {
+	// AlgorithmIdentifier: rsaEncryption OID 1.2.840.113549.1.1.1, NULL.
+	const algorithm = derTlv(
+		0x30,
+		concatBytes([
+			Uint8Array.of(0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01),
+			Uint8Array.of(0x05, 0x00),
+		]),
+	);
+	const pkcs1 = derTlv(0x30, concatBytes([derInteger(key.modulus), derInteger(key.exponent)]));
+	const bitString = derTlv(0x03, concatBytes([Uint8Array.of(0), pkcs1]));
+	return derTlv(0x30, concatBytes([algorithm, bitString]));
 }
 
 /**
  * RSAES-OAEP encrypt with SHA-1 and MGF1-SHA1, empty label
- * (Node `publicEncrypt` with RSA_PKCS1_OAEP_PADDING + oaepHash sha1).
+ * (Node `publicEncrypt` with RSA_PKCS1_OAEP_PADDING + oaepHash sha1),
+ * via WebCrypto.
  */
-export function rsaOaepSha1Encrypt(key: RsaPublicKey, message: Uint8Array): Uint8Array {
+export async function rsaOaepSha1Encrypt(
+	key: RsaPublicKey,
+	message: Uint8Array,
+): Promise<Uint8Array> {
 	const hashLength = 20;
 	if (message.length > key.size - 2 * hashLength - 2) {
 		throw new RangeError("message too long for RSA-OAEP");
 	}
-	const labelHash = sha1(new Uint8Array(0));
-	const paddingLength = key.size - message.length - 2 * hashLength - 2;
-	const db = concatBytes([labelHash, new Uint8Array(paddingLength), Uint8Array.of(1), message]);
-	const seed = randomBytes(hashLength);
-	const maskedDb = xor(db, mgf1Sha1(seed, key.size - hashLength - 1));
-	const maskedSeed = xor(seed, mgf1Sha1(maskedDb, hashLength));
-	const encoded = concatBytes([Uint8Array.of(0), maskedSeed, maskedDb]);
-	return bigIntToBytes(modPow(bytesToBigInt(encoded), key.exponent, key.modulus), key.size);
+	const cryptoKey = await subtleCrypto().importKey(
+		"spki",
+		bufferSource(rsaPublicKeySpkiDer(key)),
+		{ name: "RSA-OAEP", hash: "SHA-1" },
+		false,
+		["encrypt"],
+	);
+	return new Uint8Array(
+		await subtleCrypto().encrypt({ name: "RSA-OAEP" }, cryptoKey, bufferSource(message)),
+	);
 }
 
 /**
  * RSAES-PKCS1-v1_5 encrypt
  * (Node `publicEncrypt` with RSA_PKCS1_PADDING).  WebCrypto cannot do
- * this at all; email login still needs it.
+ * this at all; email login still needs it, so it stays in-house
+ * behind an async interface.
  */
-export function rsaPkcs1V15Encrypt(key: RsaPublicKey, message: Uint8Array): Uint8Array {
+export async function rsaPkcs1V15Encrypt(
+	key: RsaPublicKey,
+	message: Uint8Array,
+): Promise<Uint8Array> {
 	if (message.length > key.size - 11) {
 		throw new RangeError("message too long for RSA PKCS#1 v1.5");
 	}

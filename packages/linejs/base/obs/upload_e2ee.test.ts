@@ -447,6 +447,6 @@ test("uploadMediaByE2EE — __ud-hash carries 128 KiB ciphertext chunk SHA-256 d
 	assert.deepEqual(uploaded[1].obsPath, "talk/emv/OBJ-HASH__ud-hash");
 	assert.deepEqual(uploaded[1].oType, "file");
 	assert.deepEqual(uploaded[1].filename, "hash");
-	assert.deepEqual(uploaded[1].bytes, chunkDigests(Buffer.from(ciphertext)));
+	assert.deepEqual(uploaded[1].bytes, await chunkDigests(Buffer.from(ciphertext)));
 	assert.deepEqual(uploaded[1].bytes.length, 64);
 });

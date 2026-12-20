@@ -47,7 +47,7 @@ export function parseAuthTokenInput(input: AuthTokenInput): AuthTokenCredential 
 	return { accessToken: value };
 }
 
-export function resolveLineAccessToken(token: string): string {
+export async function resolveLineAccessToken(token: string): Promise<string> {
 	const value = token.trim();
 	const colon = value.indexOf(":");
 	if (colon === -1) return value;
@@ -55,7 +55,7 @@ export function resolveLineAccessToken(token: string): string {
 	const payload = value.slice(colon + 1);
 	if (isJwt(payload)) return payload;
 	if (isPrimaryAccessToken(value)) return value;
-	if (looksLikeAuthKey(value)) return createPrimaryAccessToken(value);
+	if (looksLikeAuthKey(value)) return await createPrimaryAccessToken(value);
 	return value;
 }
 
@@ -104,13 +104,13 @@ export function isPrimaryAccessToken(value: string): boolean {
 	}
 }
 
-export function createPrimaryAccessToken(authKey: string, now = Date.now()): string {
+export async function createPrimaryAccessToken(authKey: string, now = Date.now()): Promise<string> {
 	const colon = authKey.indexOf(":");
 	if (colon === -1) return authKey;
 	const mid = authKey.slice(0, colon);
 	const key = base64ToBytes(authKey.slice(colon + 1));
 	const iat = bytesToBase64(utf8Encode(`iat: ${Math.floor(now / 1000) * 60}\n`)) + ".";
-	const digest = bytesToBase64(hmacSha1(key, utf8Encode(iat)));
+	const digest = bytesToBase64(await hmacSha1(key, utf8Encode(iat)));
 	return `${mid}:${iat}.${digest}`;
 }
 

@@ -1,7 +1,9 @@
 /**
  * Pure-TypeScript AES-GCM-SIV (RFC 8452) on top of the in-house AES.
  *
- * WebCrypto has no AES-GCM-SIV at all.  In linejs it is used only by
+ * WebCrypto has no AES-GCM-SIV at all, so it stays in-house behind an
+ * async interface matching the WebCrypto-backed modes.  In linejs it
+ * is used only by
  * `E2EE.decryptAESGCMSIV` / `decryptEncryptedQrIdentifier`, the
  * secure-login / QR-identity flow, where the wire format is fixed by
  * the LINE servers — there is no other algorithm to substitute, so a
@@ -150,7 +152,7 @@ function ctrCrypt(encAes: Aes, tag: Uint8Array, data: Uint8Array): Uint8Array {
  * AES-GCM-SIV encrypt. Returns ciphertext concatenated with the
  * 16-byte tag.
  */
-export function aesGcmSivEncrypt(
+function aesGcmSivEncryptSync(
 	key: Uint8Array,
 	nonce: Uint8Array,
 	plaintext: Uint8Array,
@@ -170,7 +172,7 @@ export function aesGcmSivEncrypt(
  * AES-GCM-SIV decrypt of ciphertext concatenated with the 16-byte
  * tag. Throws when the tag does not verify.
  */
-export function aesGcmSivDecrypt(
+function aesGcmSivDecryptSync(
 	key: Uint8Array,
 	nonce: Uint8Array,
 	data: Uint8Array,
@@ -189,4 +191,30 @@ export function aesGcmSivDecrypt(
 		throw new Error("AES-GCM-SIV authentication failed");
 	}
 	return plaintext;
+}
+
+/**
+ * AES-GCM-SIV encrypt. Returns ciphertext concatenated with the
+ * 16-byte tag.
+ */
+export async function aesGcmSivEncrypt(
+	key: Uint8Array,
+	nonce: Uint8Array,
+	plaintext: Uint8Array,
+	aad: Uint8Array = new Uint8Array(0),
+): Promise<Uint8Array> {
+	return aesGcmSivEncryptSync(key, nonce, plaintext, aad);
+}
+
+/**
+ * AES-GCM-SIV decrypt of ciphertext concatenated with the 16-byte
+ * tag. Throws when the tag does not verify.
+ */
+export async function aesGcmSivDecrypt(
+	key: Uint8Array,
+	nonce: Uint8Array,
+	data: Uint8Array,
+	aad: Uint8Array = new Uint8Array(0),
+): Promise<Uint8Array> {
+	return aesGcmSivDecryptSync(key, nonce, data, aad);
 }

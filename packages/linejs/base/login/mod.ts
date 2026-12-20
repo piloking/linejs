@@ -216,7 +216,7 @@ export class Login {
 	public async requestSQR(): Promise<string> {
 		const { 1: sqr } = await this.createSession();
 		let { 1: url } = await this.createQrCode(sqr);
-		const [secret, secretUrl] = this.client.e2ee.createSqrSecret();
+		const [secret, secretUrl] = await this.client.e2ee.createSqrSecret();
 		url = url + secretUrl;
 		this.client.emit("qrcall", url);
 		if (await this.checkQrCodeVerified(sqr)) {
@@ -264,7 +264,7 @@ export class Login {
 			longPollingIntervalSec,
 			nonceLength: nonce.length,
 		});
-		const [secret, secretUrl] = this.client.e2ee.createSqrSecret();
+		const [secret, secretUrl] = await this.client.e2ee.createSqrSecret();
 		url = url + secretUrl;
 		this.client.emit("qrcall", url);
 		// The ForSecure flow expects us to long-poll: the server holds
@@ -413,14 +413,14 @@ export class Login {
 			secretPK: string | undefined;
 
 		if (enableE2EE) {
-			[secret, secretPK] = this.client.e2ee.createSqrSecret(true);
-			e2eeData = this.client.e2ee.encryptAESECB(
-				this.client.e2ee.getSHA256Sum(constantPincode),
+			[secret, secretPK] = await this.client.e2ee.createSqrSecret(true);
+			e2eeData = await this.client.e2ee.encryptAESECB(
+				await this.client.e2ee.getSHA256Sum(constantPincode),
 				base64ToBytes(secretPK),
 			);
 		}
 
-		const encryptedMessage = getRSACrypto(message, rsaKey).credentials;
+		const encryptedMessage = (await getRSACrypto(message, rsaKey)).credentials;
 
 		const cert = (await this.getCert(email)) || undefined;
 
@@ -455,7 +455,7 @@ export class Login {
 				).result;
 				this.client.log("response", e2eeInfo);
 				await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo.metadata, secret);
-				const deviceSecret = this.client.e2ee.encryptDeviceSecret(
+				const deviceSecret = await this.client.e2ee.encryptDeviceSecret(
 					base64ToBytes(e2eeInfo.metadata.publicKey),
 					secret,
 					base64ToBytes(e2eeInfo.metadata.encryptedKeyChain),
@@ -535,13 +535,13 @@ export class Login {
 			String.fromCharCode(password.length) +
 			password;
 
-		const [secret, secretPK] = this.client.e2ee.createSqrSecret(true);
-		const e2eeData = this.client.e2ee.encryptAESECB(
-			this.client.e2ee.getSHA256Sum(constantPincode),
+		const [secret, secretPK] = await this.client.e2ee.createSqrSecret(true);
+		const e2eeData = await this.client.e2ee.encryptAESECB(
+			await this.client.e2ee.getSHA256Sum(constantPincode),
 			base64ToBytes(secretPK),
 		);
 
-		const encryptedMessage = getRSACrypto(message, rsaKey).credentials;
+		const encryptedMessage = (await getRSACrypto(message, rsaKey)).credentials;
 
 		const cert = (await this.getCert(email)) || undefined;
 
@@ -576,7 +576,7 @@ export class Login {
 			).result;
 			this.client.log("response", e2eeInfo);
 			await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo.metadata, secret);
-			const deviceSecret = this.client.e2ee.encryptDeviceSecret(
+			const deviceSecret = await this.client.e2ee.encryptDeviceSecret(
 				base64ToBytes(e2eeInfo.metadata.publicKey),
 				secret,
 				base64ToBytes(e2eeInfo.metadata.encryptedKeyChain),

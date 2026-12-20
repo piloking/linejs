@@ -3,11 +3,10 @@
  *
  * WebCrypto X25519 support is recent and uneven across browsers
  * (Chrome 133+, Safari 17+ partial, Firefox behind the same
- * `deriveBits` name), and `crypto.subtle` is async-only, while LINE
- * Letter Sealing key agreement in linejs is synchronous.  This module
- * replaces `curve25519-js` / the X25519 parts of `tweetnacl` for a
- * browser-standard-only build.  Prefer WebCrypto where available and
- * the call site can be async; keep this as the portable fallback.
+ * `deriveBits` name), so the implementation stays in-house for now,
+ * behind an async interface matching `crypto.subtle` so it can be
+ * swapped for WebCrypto once support is uniform.  This module
+ * replaces `curve25519-js` / the X25519 parts of `tweetnacl`.
  *
  * Note: BigInt arithmetic is not constant-time.  The Montgomery ladder
  * below uses conditional swaps to avoid secret-dependent branches, but
@@ -68,7 +67,7 @@ function clampScalar(scalar: Uint8Array): bigint {
  * Returns the 32-byte little-endian result.  An all-zero result means
  * the peer public key was a low-order point; callers must reject it.
  */
-export function x25519(scalar: Uint8Array, u: Uint8Array): Uint8Array {
+function x25519Sync(scalar: Uint8Array, u: Uint8Array): Uint8Array {
 	if (scalar.length !== 32 || u.length !== 32) {
 		throw new RangeError("X25519 scalar and u-coordinate must be 32 bytes");
 	}
@@ -114,17 +113,28 @@ export function x25519(scalar: Uint8Array, u: Uint8Array): Uint8Array {
 }
 
 /** X25519 public key for a 32-byte private key (base point u = 9). */
-export function x25519PublicKey(privateKey: Uint8Array): Uint8Array {
+export async function x25519PublicKey(privateKey: Uint8Array): Promise<Uint8Array> {
 	const base = new Uint8Array(32);
 	base[0] = 9;
-	return x25519(privateKey, base);
+	return x25519Sync(privateKey, base);
 }
 
 /** X25519 shared secret; throws on low-order peer public keys. */
-export function x25519SharedSecret(privateKey: Uint8Array, publicKey: Uint8Array): Uint8Array {
-	const secret = x25519(privateKey, publicKey);
+export async function x25519SharedSecret(
+	privateKey: Uint8Array,
+	publicKey: Uint8Array,
+): Promise<Uint8Array> {
+	const secret = x25519Sync(privateKey, publicKey);
 	if (secret.every((byte) => byte === 0)) {
 		throw new Error("X25519 shared secret is all zero (low-order public key)");
 	}
 	return secret;
+}
+
+/**
+ * X25519 scalar multiplication; see the module header for why this is
+ * in-house behind an async interface.
+ */
+export async function x25519(scalar: Uint8Array, u: Uint8Array): Promise<Uint8Array> {
+	return x25519Sync(scalar, u);
 }

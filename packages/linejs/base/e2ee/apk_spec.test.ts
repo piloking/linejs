@@ -20,9 +20,9 @@ const SELF_MID = "u" + "a".repeat(32);
 const PEER_MID = "u" + "b".repeat(32);
 const GROUP_MID = "c" + "c".repeat(32);
 
-function keyPair(): { privKey: Uint8Array; pubKey: Uint8Array } {
+async function keyPair(): Promise<{ privKey: Uint8Array; pubKey: Uint8Array }> {
 	const privKey = clampX25519(randomBytes(32));
-	return { privKey, pubKey: x25519PublicKey(privKey) };
+	return { privKey, pubKey: await x25519PublicKey(privKey) };
 }
 
 function memoryStorage(store = new Map<string, any>()) {
@@ -50,7 +50,7 @@ function nonceSequence(nonce: Uint8Array): bigint {
 	return new DataView(nonce.buffer, nonce.byteOffset, nonce.byteLength).getBigInt64(0);
 }
 
-test("V2 nonce is int64BE sequenceNumber || 4 random bytes (#26)", () => {
+test("V2 nonce is int64BE sequenceNumber || 4 random bytes (#26)", async () => {
 	const nonce = buildE2EEV2Nonce(1n);
 	assert.equal(nonce.length, 12);
 	assert.deepEqual([...nonce.subarray(0, 8)], [0, 0, 0, 0, 0, 0, 0, 1]);
@@ -59,14 +59,14 @@ test("V2 nonce is int64BE sequenceNumber || 4 random bytes (#26)", () => {
 	assert.throws(() => buildE2EEV2Nonce(-1n));
 });
 
-test("sync V2 encrypt bumps a per-destination sequence number (#26)", () => {
+test("V2 encrypt bumps a per-destination sequence number (#26)", async () => {
 	const e2ee = new E2EE({ log: () => {} } as never);
-	const alice = keyPair();
-	const bob = keyPair();
-	const shared = e2ee.generateSharedSecret(alice.privKey, bob.pubKey);
-	const first = e2ee.encryptE2EETextMessage(3, 7, shared, 2, "one", PEER_MID, SELF_MID);
-	const second = e2ee.encryptE2EETextMessage(3, 7, shared, 2, "two", PEER_MID, SELF_MID);
-	const other = e2ee.encryptE2EETextMessage(3, 7, shared, 2, "x", GROUP_MID, SELF_MID);
+	const alice = await keyPair();
+	const bob = await keyPair();
+	const shared = await e2ee.generateSharedSecret(alice.privKey, bob.pubKey);
+	const first = await e2ee.encryptE2EETextMessage(3, 7, shared, 2, "one", PEER_MID, SELF_MID);
+	const second = await e2ee.encryptE2EETextMessage(3, 7, shared, 2, "two", PEER_MID, SELF_MID);
+	const other = await e2ee.encryptE2EETextMessage(3, 7, shared, 2, "x", GROUP_MID, SELF_MID);
 	assert.equal(nonceSequence(first[2]), 1n);
 	assert.equal(nonceSequence(second[2]), 2n);
 	assert.equal(nonceSequence(other[2]), 1n);
@@ -95,7 +95,7 @@ test("sequence number persists via storage, pre-increments and wraps (#26)", asy
 	assert.deepEqual([...concurrent].sort(), [1n, 2n, 3n, 4n, 5n]);
 });
 
-test("generateAAD builds the fixed 82-byte buffer (#27)", () => {
+test("generateAAD builds the fixed 82-byte buffer (#27)", async () => {
 	const e2ee = new E2EE({ log: () => {} } as never);
 	// Real 33-byte MIDs: identical to the old variable-length concatenation.
 	const aad = e2ee.generateAAD(PEER_MID, SELF_MID, 3, 7, 2, 0);
@@ -122,14 +122,14 @@ test("generateAAD builds the fixed 82-byte buffer (#27)", () => {
 	assert.throws(() => e2ee.generateAAD("u" + "x".repeat(40), SELF_MID, 3, 7, 2, 0));
 });
 
-test("V2 decrypt still reads legacy variable-length AAD messages (#27)", () => {
+test("V2 decrypt still reads legacy variable-length AAD messages (#27)", async () => {
 	const e2ee = new E2EE({ log: () => {} } as never);
-	const alice = keyPair();
-	const bob = keyPair();
-	const shared = e2ee.generateSharedSecret(alice.privKey, bob.pubKey);
+	const alice = await keyPair();
+	const bob = await keyPair();
+	const shared = await e2ee.generateSharedSecret(alice.privKey, bob.pubKey);
 	// Craft a message the pre-82-byte linejs way, with short MIDs.
 	const salt = randomBytes(16);
-	const gcmKey = e2ee.getSHA256Sum(shared, salt, "Key");
+	const gcmKey = await e2ee.getSHA256Sum(shared, salt, "Key");
 	const nonce = randomBytes(12);
 	const legacyAad = concatBytes([
 		utf8Encode("u-bob"),
@@ -139,14 +139,14 @@ test("V2 decrypt still reads legacy variable-length AAD messages (#27)", () => {
 		e2ee.getIntBytes(2),
 		e2ee.getIntBytes(0),
 	]);
-	const body = e2ee.encryptE2EEMessageV2(
+	const body = await e2ee.encryptE2EEMessageV2(
 		utf8Encode(JSON.stringify({ text: "legacy aad" })),
 		gcmKey,
 		nonce,
 		legacyAad,
 	);
 	const chunks = [salt, body, nonce, e2ee.getIntBytes(3), e2ee.getIntBytes(7)];
-	const decrypted = e2ee.decryptE2EEMessageV2(
+	const decrypted = await e2ee.decryptE2EEMessageV2(
 		"u-bob",
 		"u-alice",
 		chunks,
@@ -158,35 +158,35 @@ test("V2 decrypt still reads legacy variable-length AAD messages (#27)", () => {
 	assert.equal(decrypted.text, "legacy aad");
 });
 
-test("V1 decrypt verifies the ECB signature before decrypting (#28)", () => {
+test("V1 decrypt verifies the ECB signature before decrypting (#28)", async () => {
 	const e2ee = new E2EE({ log: () => {} } as never);
-	const alice = keyPair();
-	const bob = keyPair();
-	const shared = e2ee.generateSharedSecret(alice.privKey, bob.pubKey);
-	const chunks = e2ee.encryptE2EETextMessageV1(3, 7, shared, "signed");
+	const alice = await keyPair();
+	const bob = await keyPair();
+	const shared = await e2ee.generateSharedSecret(alice.privKey, bob.pubKey);
+	const chunks = await e2ee.encryptE2EETextMessageV1(3, 7, shared, "signed");
 
 	const badSign = chunks.map((chunk) => Uint8Array.from(chunk));
 	badSign[2][0] ^= 1;
-	assert.throws(
+	await assertRejectsWith(
 		() => e2ee.decryptE2EEMessageV1(badSign, bob.privKey, alice.pubKey),
 		/signature verification failed/,
 	);
 
 	const badBody = chunks.map((chunk) => Uint8Array.from(chunk));
 	badBody[1][0] ^= 1;
-	assert.throws(
+	await assertRejectsWith(
 		() => e2ee.decryptE2EEMessageV1(badBody, bob.privKey, alice.pubKey),
 		/signature verification failed/,
 	);
 
 	const shortSign = [...chunks];
 	shortSign[2] = new Uint8Array(8);
-	assert.throws(() => e2ee.decryptE2EEMessageV1(shortSign, bob.privKey, alice.pubKey));
+	await assertRejectsWith(() => e2ee.decryptE2EEMessageV1(shortSign, bob.privKey, alice.pubKey));
 
-	assert.equal(e2ee.decryptE2EEMessageV1(chunks, bob.privKey, alice.pubKey).text, "signed");
+	assert.equal((await e2ee.decryptE2EEMessageV1(chunks, bob.privKey, alice.pubKey)).text, "signed");
 });
 
-test("e2eeVersion parsing: only decimal 1/2 are known (#29)", () => {
+test("e2eeVersion parsing: only decimal 1/2 are known (#29)", async () => {
 	assert.equal(e2eeSpecVersionFromMetadata({ e2eeVersion: "1" }), 1);
 	assert.equal(e2eeSpecVersionFromMetadata({ e2eeVersion: "2" }), 2);
 	assert.equal(e2eeSpecVersionFromMetadata({ e2eeVersion: "02" }), 2);
@@ -241,26 +241,20 @@ interface StubOptions {
 	groupSharedKey?: unknown;
 }
 
-function makeClientE2EE(options: StubOptions = {}) {
-	const alice = keyPair();
-	const bob = keyPair();
+async function makeClientE2EE(options: StubOptions = {}) {
+	const alice = await keyPair();
+	const bob = await keyPair();
 	const storage = memoryStorage();
-	storage.store.set(
-		`e2eeKeys:${SELF_MID}`,
-		{
-			keyId: 3,
-			privKey: bytesToBase64(alice.privKey),
-			pubKey: bytesToBase64(alice.pubKey),
-		},
-	);
-	storage.store.set(
-		"e2eeKeys:3",
-		{
-			keyId: 3,
-			privKey: bytesToBase64(alice.privKey),
-			pubKey: bytesToBase64(alice.pubKey),
-		},
-	);
+	storage.store.set(`e2eeKeys:${SELF_MID}`, {
+		keyId: 3,
+		privKey: bytesToBase64(alice.privKey),
+		pubKey: bytesToBase64(alice.pubKey),
+	});
+	storage.store.set("e2eeKeys:3", {
+		keyId: 3,
+		privKey: bytesToBase64(alice.privKey),
+		pubKey: bytesToBase64(alice.pubKey),
+	});
 	const e2ee = new E2EE({
 		profile: { mid: SELF_MID },
 		storage,
@@ -283,7 +277,7 @@ function makeClientE2EE(options: StubOptions = {}) {
 }
 
 test("encryptE2EEMessage 1:1 uses negotiated spec, persists sequence + usable info (#26/#30)", async () => {
-	const { e2ee, alice, bob, storage } = makeClientE2EE();
+	const { e2ee, alice, bob, storage } = await makeClientE2EE();
 	const chunks = await e2ee.encryptE2EEMessage(PEER_MID, "hello");
 	assert.equal(nonceSequence(chunks[2]), 1n);
 	assert.equal(storage.store.get(`e2eeSequenceNumbers:${PEER_MID}`), "1");
@@ -294,7 +288,7 @@ test("encryptE2EEMessage 1:1 uses negotiated spec, persists sequence + usable in
 	});
 	const second = await e2ee.encryptE2EEMessage(PEER_MID, "again");
 	assert.equal(nonceSequence(second[2]), 2n);
-	const decrypted = e2ee.decryptE2EEMessageV2(
+	const decrypted = await e2ee.decryptE2EEMessageV2(
 		PEER_MID,
 		SELF_MID,
 		chunks,
@@ -307,8 +301,8 @@ test("encryptE2EEMessage 1:1 uses negotiated spec, persists sequence + usable in
 });
 
 test("negotiated V1 produces V1 chunks for 1:1 text (#30)", async () => {
-	const bob = keyPair();
-	const { e2ee, alice } = makeClientE2EE({
+	const bob = await keyPair();
+	const { e2ee, alice } = await makeClientE2EE({
 		negotiation: {
 			allowedTypes: [0],
 			publicKey: { keyId: 7, keyData: bob.pubKey },
@@ -318,11 +312,14 @@ test("negotiated V1 produces V1 chunks for 1:1 text (#30)", async () => {
 	const chunks = await e2ee.encryptE2EEMessage(PEER_MID, "v1 peer");
 	assert.equal(chunks[0].length, 8);
 	assert.equal(chunks[2].length, 16);
-	assert.equal(e2ee.decryptE2EEMessageV1(chunks, bob.privKey, alice.pubKey).text, "v1 peer");
+	assert.equal(
+		(await e2ee.decryptE2EEMessageV1(chunks, bob.privKey, alice.pubKey)).text,
+		"v1 peer",
+	);
 });
 
 test("unusable negotiation throws instead of plaintext fallback (#30/#31)", async () => {
-	const bob = keyPair();
+	const bob = await keyPair();
 	for (const negotiation of [
 		{ allowedTypes: [], specVersion: -1 },
 		{ allowedTypes: [0], publicKey: { keyId: 7, keyData: bob.pubKey }, specVersion: 3 },
@@ -330,12 +327,12 @@ test("unusable negotiation throws instead of plaintext fallback (#30/#31)", asyn
 		// Text (NONE) not in the allowed set.
 		{ allowedTypes: [1], publicKey: { keyId: 7, keyData: bob.pubKey }, specVersion: 2 },
 	]) {
-		const { e2ee } = makeClientE2EE({ negotiation });
+		const { e2ee } = await makeClientE2EE({ negotiation });
 		await assertRejectsWith(() => e2ee.encryptE2EEMessage(PEER_MID, "secret"));
 	}
 	// Empty allowedTypes means "not recorded" (mocks/old storages), not
 	// "nothing allowed", and does not block encryption.
-	const { e2ee } = makeClientE2EE({
+	const { e2ee } = await makeClientE2EE({
 		negotiation: {
 			allowedTypes: [],
 			publicKey: { keyId: 7, keyData: bob.pubKey },
@@ -345,17 +342,17 @@ test("unusable negotiation throws instead of plaintext fallback (#30/#31)", asyn
 	assert.equal((await e2ee.encryptE2EEMessage(PEER_MID, "ok")).length, 5);
 });
 
-function groupSharedKeyFixture(
+async function groupSharedKeyFixture(
 	e2ee: E2EE,
 	alice: { privKey: Uint8Array; pubKey: Uint8Array },
 	specVersion: number,
 	allowedTypes: number[],
 ) {
 	const groupPrivKey = clampX25519(randomBytes(32));
-	const wrapSecret = e2ee.generateSharedSecret(alice.privKey, alice.pubKey);
-	const encryptedSharedKey = aesCbcEncrypt(
-		e2ee.getSHA256Sum(wrapSecret, "Key"),
-		e2ee.xor(e2ee.getSHA256Sum(wrapSecret, "IV")),
+	const wrapSecret = await e2ee.generateSharedSecret(alice.privKey, alice.pubKey);
+	const encryptedSharedKey = await aesCbcEncrypt(
+		await e2ee.getSHA256Sum(wrapSecret, "Key"),
+		e2ee.xor(await e2ee.getSHA256Sum(wrapSecret, "IV")),
 		groupPrivKey,
 	);
 	return {
@@ -379,8 +376,8 @@ test("group spec/allowedTypes come from the shared-key response (#30)", async ()
 	const seedCreatorCache = (storage: ReturnType<typeof memoryStorage>, alicePub: Uint8Array) =>
 		storage.store.set(`e2eePublicKeys:${SELF_MID}:3`, bytesToBase64(alicePub));
 
-	const v1 = makeClientE2EE();
-	const fixture = groupSharedKeyFixture(v1.e2ee, v1.alice, 1, [0]);
+	const v1 = await makeClientE2EE();
+	const fixture = await groupSharedKeyFixture(v1.e2ee, v1.alice, 1, [0]);
 	seedCreatorCache(v1.storage, v1.alice.pubKey);
 	(v1.e2ee.client.talk as { getLastE2EEGroupSharedKey: unknown }).getLastE2EEGroupSharedKey = () =>
 		Promise.resolve(fixture.response);
@@ -389,7 +386,7 @@ test("group spec/allowedTypes come from the shared-key response (#30)", async ()
 	assert.equal(chunks[0].length, 8);
 	assert.equal(chunks[2].length, 16);
 	assert.equal(
-		v1.e2ee.decryptE2EEMessageV1(chunks, fixture.groupPrivKey, v1.alice.pubKey, true).text,
+		(await v1.e2ee.decryptE2EEMessageV1(chunks, fixture.groupPrivKey, v1.alice.pubKey, true)).text,
 		"group v1",
 	);
 	assert.deepEqual(await v1.e2ee.getE2EEUsableInfo(GROUP_MID), {
@@ -402,8 +399,8 @@ test("group spec/allowedTypes come from the shared-key response (#30)", async ()
 		[-1, [0]],
 		[2, [1]],
 	] as const) {
-		const ctx = makeClientE2EE();
-		const bad = groupSharedKeyFixture(ctx.e2ee, ctx.alice, specVersion, [...allowedTypes]);
+		const ctx = await makeClientE2EE();
+		const bad = await groupSharedKeyFixture(ctx.e2ee, ctx.alice, specVersion, [...allowedTypes]);
 		seedCreatorCache(ctx.storage, ctx.alice.pubKey);
 		(ctx.e2ee.client.talk as { getLastE2EEGroupSharedKey: unknown }).getLastE2EEGroupSharedKey =
 			() => Promise.resolve(bad.response);
@@ -411,13 +408,13 @@ test("group spec/allowedTypes come from the shared-key response (#30)", async ()
 	}
 });
 
-test("sync helpers dispatch on specVersion and reject unknown specs (#30/#31)", () => {
+test("helpers dispatch on specVersion and reject unknown specs (#30/#31)", async () => {
 	const e2ee = new E2EE({ log: () => {} } as never);
-	const alice = keyPair();
-	const bob = keyPair();
-	const shared = e2ee.generateSharedSecret(alice.privKey, bob.pubKey);
+	const alice = await keyPair();
+	const bob = await keyPair();
+	const shared = await e2ee.generateSharedSecret(alice.privKey, bob.pubKey);
 
-	const dataChunks = e2ee.encryptE2EEMessageByData(
+	const dataChunks = await e2ee.encryptE2EEMessageByData(
 		3,
 		7,
 		shared,
@@ -428,9 +425,12 @@ test("sync helpers dispatch on specVersion and reject unknown specs (#30/#31)", 
 		1,
 	);
 	assert.equal(dataChunks[0].length, 8);
-	assert.equal(e2ee.decryptE2EEMessageV1(dataChunks, bob.privKey, alice.pubKey).keyMaterial, "km");
+	assert.equal(
+		(await e2ee.decryptE2EEMessageV1(dataChunks, bob.privKey, alice.pubKey)).keyMaterial,
+		"km",
+	);
 
-	const locationChunks = e2ee.encryptE2EELocationMessage(
+	const locationChunks = await e2ee.encryptE2EELocationMessage(
 		3,
 		7,
 		shared,
@@ -440,15 +440,19 @@ test("sync helpers dispatch on specVersion and reject unknown specs (#30/#31)", 
 		SELF_MID,
 	);
 	assert.equal(
-		e2ee.decryptE2EEMessageV1(locationChunks, bob.privKey, alice.pubKey).location.latitude,
+		(await e2ee.decryptE2EEMessageV1(locationChunks, bob.privKey, alice.pubKey)).location.latitude,
 		35,
 	);
 
-	assert.throws(() => e2ee.encryptE2EETextMessage(3, 7, shared, 3, "x", PEER_MID, SELF_MID));
-	assert.throws(() => e2ee.encryptE2EEMessageByData(3, 7, shared, -1, {}, PEER_MID, SELF_MID, 0));
+	await assertRejectsWith(() =>
+		e2ee.encryptE2EETextMessage(3, 7, shared, 3, "x", PEER_MID, SELF_MID),
+	);
+	await assertRejectsWith(() =>
+		e2ee.encryptE2EEMessageByData(3, 7, shared, -1, {}, PEER_MID, SELF_MID, 0),
+	);
 });
 
-test("strict plaintext JSON validation (#32)", () => {
+test("strict plaintext JSON validation (#32)", async () => {
 	// Ordinary plaintext, including /, # and ' inside strings, is fine.
 	validateE2EEPlaintextJson(JSON.stringify({ text: 'a/b # it\'s "fine" \\ ok' }));
 	validateE2EEPlaintextJson('{"a": "b", "c": [1, {"d": "e"}], "f": null}');
@@ -462,27 +466,27 @@ test("strict plaintext JSON validation (#32)", () => {
 	assert.throws(() => validateE2EEPlaintextJson('{"a": 1 "b"}'), /quote outside/);
 });
 
-test("decrypt rejects non-standard plaintext JSON before parsing (#32)", () => {
+test("decrypt rejects non-standard plaintext JSON before parsing (#32)", async () => {
 	const e2ee = new E2EE({ log: () => {} } as never);
-	const alice = keyPair();
-	const bob = keyPair();
-	const shared = e2ee.generateSharedSecret(alice.privKey, bob.pubKey);
+	const alice = await keyPair();
+	const bob = await keyPair();
+	const shared = await e2ee.generateSharedSecret(alice.privKey, bob.pubKey);
 	const salt = randomBytes(16);
-	const gcmKey = e2ee.getSHA256Sum(shared, salt, "Key");
+	const gcmKey = await e2ee.getSHA256Sum(shared, salt, "Key");
 	const nonce = buildE2EEV2Nonce(1n);
 	const aad = e2ee.generateAAD(PEER_MID, SELF_MID, 3, 7, 2, 0);
 	// Valid GCM, but the plaintext uses single quotes org.json would accept.
-	const body = e2ee.encryptE2EEMessageV2(utf8Encode("{'text': 'x'}"), gcmKey, nonce, aad);
+	const body = await e2ee.encryptE2EEMessageV2(utf8Encode("{'text': 'x'}"), gcmKey, nonce, aad);
 	const chunks = [salt, body, nonce, e2ee.getIntBytes(3), e2ee.getIntBytes(7)];
-	assert.throws(
+	await assertRejectsWith(
 		() => e2ee.decryptE2EEMessageV2(PEER_MID, SELF_MID, chunks, bob.privKey, alice.pubKey, 2, 0),
 		/non-standard JSON/,
 	);
 
 	// The same characters inside a proper JSON string round-trip fine.
-	const ok = e2ee.encryptE2EETextMessage(3, 7, shared, 2, "a/b # 'x'", PEER_MID, SELF_MID);
+	const ok = await e2ee.encryptE2EETextMessage(3, 7, shared, 2, "a/b # 'x'", PEER_MID, SELF_MID);
 	assert.equal(
-		e2ee.decryptE2EEMessageV2(PEER_MID, SELF_MID, ok, bob.privKey, alice.pubKey, 2, 0).text,
+		(await e2ee.decryptE2EEMessageV2(PEER_MID, SELF_MID, ok, bob.privKey, alice.pubKey, 2, 0)).text,
 		"a/b # 'x'",
 	);
 });

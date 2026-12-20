@@ -1,16 +1,19 @@
 /**
- * Pure-TypeScript AES (FIPS-197) block cipher with ECB / CBC / CTR modes.
+ * AES (FIPS-197) modes: ECB, CBC and CTR, all asynchronous.
  *
- * Why in-house: WebCrypto (`crypto.subtle`) has no AES-ECB at all, and
- * every operation is asynchronous.  LINE Letter Sealing v1 uses
- * AES-256-ECB for the sign chunk and several call sites are synchronous,
- * so a browser-standard-only build still needs a synchronous AES.
- * AES-GCM / AES-CBC / AES-CTR should prefer WebCrypto where the call
- * site can be async; this module is the fallback for ECB and sync paths.
+ * AES-CBC and AES-CTR run on WebCrypto (`crypto.subtle`); there is no
+ * in-house fallback for them.  WebCrypto has no AES-ECB at all, and
+ * LINE Letter Sealing v1 uses AES-256-ECB for the sign chunk, so ECB
+ * keeps the in-house pure-TypeScript block cipher below behind an
+ * async interface — if WebCrypto ever gains ECB, only the ECB
+ * functions change.  The block cipher is also what AES-GCM-SIV
+ * (aes_gcm_siv.ts) builds on.
  *
  * S-boxes are generated from the GF(2^8) definition instead of embedding
  * 512 bytes of tables, which keeps the code auditable.
  */
+import { concatBytes } from "../core/bytes.ts";
+import { bufferSource, importRawKey, subtleCrypto } from "./webcrypto.ts";
 
 function gfMul(a: number, b: number): number {
 	let result = 0;
@@ -192,8 +195,7 @@ export interface AesModeOptions {
 	padding?: boolean;
 }
 
-/** AES-ECB encrypt. WebCrypto has no ECB; Letter Sealing v1 needs it. */
-export function aesEcbEncrypt(
+function aesEcbEncryptSync(
 	key: Uint8Array,
 	data: Uint8Array,
 	options: AesModeOptions = {},
@@ -208,7 +210,7 @@ export function aesEcbEncrypt(
 	return out;
 }
 
-export function aesEcbDecrypt(
+function aesEcbDecryptSync(
 	key: Uint8Array,
 	data: Uint8Array,
 	options: AesModeOptions = {},
@@ -222,58 +224,114 @@ export function aesEcbDecrypt(
 	return options.padding === false ? out : pkcs7Unpad(out);
 }
 
-export function aesCbcEncrypt(
+/**
+ * AES-ECB encrypt. WebCrypto has no ECB; Letter Sealing v1 needs it.
+ * Asynchronous so the interface matches the WebCrypto-backed modes
+ * and can be swapped if WebCrypto gains ECB.
+ */
+export async function aesEcbEncrypt(
+	key: Uint8Array,
+	data: Uint8Array,
+	options: AesModeOptions = {},
+): Promise<Uint8Array> {
+	return aesEcbEncryptSync(key, data, options);
+}
+
+/** AES-ECB decrypt; see {@link aesEcbEncrypt}. */
+export async function aesEcbDecrypt(
+	key: Uint8Array,
+	data: Uint8Array,
+	options: AesModeOptions = {},
+): Promise<Uint8Array> {
+	return aesEcbDecryptSync(key, data, options);
+}
+
+function assertAesKey(key: Uint8Array): void {
+	if (![16, 24, 32].includes(key.length)) {
+		throw new RangeError(`AES key must be 16, 24 or 32 bytes, got ${key.length}`);
+	}
+}
+
+/**
+ * AES-CBC encrypt via WebCrypto.  With `padding: false` the input must
+ * be a multiple of 16 bytes; WebCrypto always applies PKCS#7 padding,
+ * so the padded ciphertext is truncated to the input length — CBC
+ * encryption of a prefix does not depend on later blocks, so the
+ * result is exactly the unpadded ciphertext.
+ */
+export async function aesCbcEncrypt(
 	key: Uint8Array,
 	iv: Uint8Array,
 	data: Uint8Array,
 	options: AesModeOptions = {},
-): Uint8Array {
-	const aes = new Aes(key);
-	const input = options.padding === false ? data : pkcs7Pad(data);
-	if (input.length % 16 !== 0) throw new RangeError("CBC input must be a multiple of 16");
-	const out = new Uint8Array(input.length);
-	let previous = iv;
-	for (let i = 0; i < input.length; i += 16) {
-		const block = aes.encryptBlock(xor(input.subarray(i, i + 16), previous));
-		out.set(block, i);
-		previous = block;
+): Promise<Uint8Array> {
+	assertAesKey(key);
+	if (options.padding === false && data.length % 16 !== 0) {
+		throw new RangeError("CBC input must be a multiple of 16");
 	}
-	return out;
+	const cryptoKey = await importRawKey({ name: "AES-CBC" }, key, ["encrypt"]);
+	const encrypted = new Uint8Array(
+		await subtleCrypto().encrypt(
+			{ name: "AES-CBC", iv: bufferSource(iv) },
+			cryptoKey,
+			bufferSource(data),
+		),
+	);
+	return options.padding === false ? encrypted.subarray(0, data.length) : encrypted;
 }
 
-export function aesCbcDecrypt(
+/**
+ * AES-CBC decrypt via WebCrypto.  With `padding: false` the input must
+ * be a multiple of 16 bytes; WebCrypto always strips PKCS#7 padding,
+ * so a crafted final block whose plaintext is a full padding block is
+ * appended first (via the in-house ECB block operation) and the
+ * padding WebCrypto strips is exactly that block.
+ */
+export async function aesCbcDecrypt(
 	key: Uint8Array,
 	iv: Uint8Array,
 	data: Uint8Array,
 	options: AesModeOptions = {},
-): Uint8Array {
-	const aes = new Aes(key);
-	if (data.length % 16 !== 0) throw new RangeError("CBC input must be a multiple of 16");
-	const out = new Uint8Array(data.length);
-	let previous = iv;
-	for (let i = 0; i < data.length; i += 16) {
-		const block = data.subarray(i, i + 16);
-		out.set(xor(aes.decryptBlock(block), previous), i);
-		previous = block;
+): Promise<Uint8Array> {
+	assertAesKey(key);
+	if (options.padding === false) {
+		if (data.length % 16 !== 0) {
+			throw new RangeError("CBC input must be a multiple of 16");
+		}
+		if (data.length === 0) return new Uint8Array(0);
+		const lastBlock = data.subarray(data.length - 16);
+		const paddingBlock = new Uint8Array(16).fill(16);
+		const extraBlock = aesEcbEncryptSync(key, xor(lastBlock, paddingBlock), {
+			padding: false,
+		});
+		data = concatBytes([data, extraBlock]);
 	}
-	return options.padding === false ? out : pkcs7Unpad(out);
+	const cryptoKey = await importRawKey({ name: "AES-CBC" }, key, ["decrypt"]);
+	return new Uint8Array(
+		await subtleCrypto().decrypt(
+			{ name: "AES-CBC", iv: bufferSource(iv) },
+			cryptoKey,
+			bufferSource(data),
+		),
+	);
 }
 
-/** AES-CTR with a full 128-bit big-endian counter (Node aes-*-ctr). */
-export function aesCtrCrypt(key: Uint8Array, iv: Uint8Array, data: Uint8Array): Uint8Array {
-	const aes = new Aes(key);
-	const out = new Uint8Array(data.length);
-	const counter = Uint8Array.from(iv);
-	for (let i = 0; i < data.length; i += 16) {
-		const keystream = aes.encryptBlock(counter);
-		const length = Math.min(16, data.length - i);
-		for (let j = 0; j < length; j++) {
-			out[i + j] = data[i + j] ^ keystream[j];
-		}
-		for (let j = 15; j >= 0; j--) {
-			counter[j] = (counter[j] + 1) & 0xff;
-			if (counter[j] !== 0) break;
-		}
-	}
-	return out;
+/**
+ * AES-CTR with a full 128-bit big-endian counter (Node aes-*-ctr),
+ * via WebCrypto with `length: 128`.
+ */
+export async function aesCtrCrypt(
+	key: Uint8Array,
+	iv: Uint8Array,
+	data: Uint8Array,
+): Promise<Uint8Array> {
+	assertAesKey(key);
+	const cryptoKey = await importRawKey({ name: "AES-CTR" }, key, ["encrypt"]);
+	return new Uint8Array(
+		await subtleCrypto().encrypt(
+			{ name: "AES-CTR", counter: bufferSource(iv), length: 128 },
+			cryptoKey,
+			bufferSource(data),
+		),
+	);
 }

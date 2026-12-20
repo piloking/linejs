@@ -7,7 +7,7 @@ import { E2EE } from "./mod.ts";
 import { type NestedArray, Protocols, Thrift } from "../thrift/mod.ts";
 import { writeStruct } from "../thrift/readwrite/write.ts";
 
-function fixture(ids = [10, 20, 30, 40, 50, 60, 70, 80], corrupt = false) {
+async function fixture(ids = [10, 20, 30, 40, 50, 60, 70, 80], corrupt = false) {
 	const saved = new Map<string, any>();
 	const e2ee = new E2EE({
 		thrift: new Thrift(),
@@ -20,11 +20,12 @@ function fixture(ids = [10, 20, 30, 40, 50, 60, 70, 80], corrupt = false) {
 		log() {},
 		emit() {},
 	} as never);
-	const keys = ids.map((keyId, i) => {
+	const keys: Array<{ keyId: number; privKey: Buffer; pubKey: Buffer }> = [];
+	for (const [i, keyId] of ids.entries()) {
 		const privKey = Buffer.alloc(32, i + 1);
-		const pubKey = Buffer.from(x25519PublicKey(privKey));
-		return { keyId, privKey, pubKey };
-	});
+		const pubKey = Buffer.from(await x25519PublicKey(privKey));
+		keys.push({ keyId, privKey, pubKey });
+	}
 	const entries: NestedArray[] = keys.map((key, i) => [
 		[8, 1, 1],
 		[8, 2, key.keyId],
@@ -33,12 +34,12 @@ function fixture(ids = [10, 20, 30, 40, 50, 60, 70, 80], corrupt = false) {
 	]);
 	const plain = Buffer.from(writeStruct([[15, 1, [12, entries]]], Protocols[4]));
 	const secret = Buffer.alloc(32, 99);
-	const publicKey = Buffer.from(x25519PublicKey(Buffer.alloc(32, 100)));
-	const shared = Buffer.from(e2ee.generateSharedSecret(secret, publicKey));
+	const publicKey = Buffer.from(await x25519PublicKey(Buffer.alloc(32, 100)));
+	const shared = Buffer.from(await e2ee.generateSharedSecret(secret, publicKey));
 	const cipher = crypto.createCipheriv(
 		"aes-256-cbc",
-		e2ee.getSHA256Sum(shared, "Key"),
-		e2ee.xor(e2ee.getSHA256Sum(shared, "IV")),
+		await e2ee.getSHA256Sum(shared, "Key"),
+		e2ee.xor(await e2ee.getSHA256Sum(shared, "IV")),
 	);
 	const encrypted = Buffer.concat([cipher.update(plain), cipher.final()]);
 	const data = {
@@ -51,7 +52,7 @@ function fixture(ids = [10, 20, 30, 40, 50, 60, 70, 80], corrupt = false) {
 }
 
 test("login keychain selects the requested eighth entry and preserves every generation", async () => {
-	const f = fixture();
+	const f = await fixture();
 	const result = await f.e2ee.decodeE2EEKeyV1(f.data, f.secret);
 	assert.deepEqual(result?.privKey, new Uint8Array(f.keys[7].privKey));
 	assert.deepEqual(result?.pubKey, new Uint8Array(f.keys[7].pubKey));
@@ -64,7 +65,7 @@ test("login keychain selects the requested eighth entry and preserves every gene
 });
 
 test("login keychain missing ID fails without saving a wrong key", async () => {
-	const f = fixture();
+	const f = await fixture();
 	await assertRejects(
 		() => f.e2ee.decodeE2EEKeyV1({ ...f.data, keyId: 999 }, f.secret),
 		Error,
@@ -74,19 +75,19 @@ test("login keychain missing ID fails without saving a wrong key", async () => {
 });
 
 test("login keychain validates historical pairs before any writes", async () => {
-	const f = fixture(undefined, true);
+	const f = await fixture(undefined, true);
 	await assertRejects(() => f.e2ee.decodeE2EEKeyV1(f.data, f.secret), Error, "invalid key pair");
 	assert.deepEqual(f.saved.size, 0);
 });
 
 test("login keychain rejects duplicate IDs", async () => {
-	const f = fixture([80, 80]);
+	const f = await fixture([80, 80]);
 	await assertRejects(() => f.e2ee.decodeE2EEKeyV1(f.data, f.secret), Error, "duplicate keyId");
 	assert.deepEqual(f.saved.size, 0);
 });
 
 test("server verification is deferred and mismatch does not rotate keys", async () => {
-	const f = fixture();
+	const f = await fixture();
 	let calls = 0;
 	f.e2ee.client.talk.getE2EEPublicKeys = () => {
 		calls++;
@@ -101,37 +102,34 @@ test("server verification is deferred and mismatch does not rotate keys", async 
 });
 
 test("unavailable server verification is unknown, not a verified match", async () => {
-	const f = fixture();
+	const f = await fixture();
 	f.e2ee.client.talk.getE2EEPublicKeys = () => Promise.reject(new Error("offline"));
 	assert.deepEqual(await f.e2ee.verifyStoredKeyAgainstServer(80, f.keys[7].privKey), false);
 });
 
 test("re-login repairs stale mid alias through its corrected per-ID key", async () => {
-	const f = fixture();
+	const f = await fixture();
 	f.e2ee.client.storage.get = (key) => Promise.resolve(f.saved.get(key) ?? null);
-	f.saved.set(
-		"e2eeKeys:u-self",
-		{
-			keyId: 80,
-			privKey: f.keys[0].privKey.toString("base64"),
-			pubKey: f.keys[0].pubKey.toString("base64"),
-		},
-	);
+	f.saved.set("e2eeKeys:u-self", {
+		keyId: 80,
+		privKey: f.keys[0].privKey.toString("base64"),
+		pubKey: f.keys[0].pubKey.toString("base64"),
+	});
 	await f.e2ee.decodeE2EEKeyV1(f.data, f.secret);
 	const selfKey = await f.e2ee.getE2EESelfKeyData("u-self");
 	assert.deepEqual(selfKey.privKey, f.keys[7].privKey.toString("base64"));
 });
 
-test("decryptKeyChain accepts explicit ID but rejects ambiguous legacy calls", () => {
-	const f = fixture();
+test("decryptKeyChain accepts explicit ID but rejects ambiguous legacy calls", async () => {
+	const f = await fixture();
 	assert.deepEqual(
-		f.e2ee.decryptKeyChain(f.publicKey, f.secret, f.encrypted, 80)[0],
+		(await f.e2ee.decryptKeyChain(f.publicKey, f.secret, f.encrypted, 80))[0],
 		f.keys[7].privKey,
 	);
-	assert.throws(() => f.e2ee.decryptKeyChain(f.publicKey, f.secret, f.encrypted));
-	const single = fixture([80]);
+	await assertRejects(() => f.e2ee.decryptKeyChain(f.publicKey, f.secret, f.encrypted));
+	const single = await fixture([80]);
 	assert.deepEqual(
-		single.e2ee.decryptKeyChain(single.publicKey, single.secret, single.encrypted)[0],
+		(await single.e2ee.decryptKeyChain(single.publicKey, single.secret, single.encrypted))[0],
 		single.keys[0].privKey,
 	);
 });

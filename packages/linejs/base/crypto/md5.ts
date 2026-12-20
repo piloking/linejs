@@ -2,9 +2,9 @@
  * Pure-TypeScript MD5 (RFC 1321).
  *
  * WebCrypto intentionally has no MD5, but LINE timeline / VOOM request
- * signing uses it (`base/timeline/mod.ts`), so a browser-standard-only
- * build needs an in-house implementation.  MD5 is used here only for
- * protocol compatibility, not for security.
+ * signing uses it (`base/timeline/mod.ts`), so it stays in-house
+ * behind an async interface matching the WebCrypto-backed digests.
+ * MD5 is used here only for protocol compatibility, not for security.
  */
 
 const S = [
@@ -21,7 +21,7 @@ function leftRotate(value: number, amount: number): number {
 }
 
 /** MD5 digest of `data` as 16 bytes. */
-export function md5(data: Uint8Array): Uint8Array {
+function md5Sync(data: Uint8Array): Uint8Array {
 	let a0 = 0x67452301;
 	let b0 = 0xefcdab89;
 	let c0 = 0x98badcfe;
@@ -76,4 +76,9 @@ export function md5(data: Uint8Array): Uint8Array {
 	outView.setUint32(8, c0, true);
 	outView.setUint32(12, d0, true);
 	return out;
+}
+
+/** MD5 digest of `data` as 16 bytes. */
+export async function md5(data: Uint8Array): Promise<Uint8Array> {
+	return md5Sync(data);
 }

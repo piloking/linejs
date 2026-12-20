@@ -30,7 +30,7 @@ function sharedKeyMaterial(keyId: number): Buffer {
 	return Buffer.alloc(32, keyId);
 }
 
-function makeFixture(opts: { served: number[]; lastKeyId: number }) {
+async function makeFixture(opts: { served: number[]; lastKeyId: number }) {
 	const store = new Map<string, any>();
 	const calls: Call[] = [];
 	const sharedKeys = new Map<number, Record<string, unknown>>();
@@ -68,19 +68,16 @@ function makeFixture(opts: { served: number[]; lastKeyId: number }) {
 	};
 	const e2ee = new E2EE(fakeBase as never);
 
-	const keyPair = () => {
+	const keyPair = async () => {
 		const secretKey = clampX25519(randomBytes(32));
-		return { secretKey, publicKey: x25519PublicKey(secretKey) };
+		return { secretKey, publicKey: await x25519PublicKey(secretKey) };
 	};
-	const self = keyPair();
-	const creator = keyPair();
-	store.set(
-		`e2eeKeys:${RECEIVER_KEY_ID}`,
-		{
-			privKey: Buffer.from(self.secretKey).toString("base64"),
-			pubKey: Buffer.from(self.publicKey).toString("base64"),
-		},
-	);
+	const self = await keyPair();
+	const creator = await keyPair();
+	store.set(`e2eeKeys:${RECEIVER_KEY_ID}`, {
+		privKey: Buffer.from(self.secretKey).toString("base64"),
+		pubKey: Buffer.from(self.publicKey).toString("base64"),
+	});
 	// Pre-seed the creator's public key so the unwrap needs no extra RPC.
 	store.set(
 		`e2eePublicKeys:${CREATOR}:${CREATOR_KEY_ID}`,
@@ -88,12 +85,12 @@ function makeFixture(opts: { served: number[]; lastKeyId: number }) {
 	);
 
 	// Wrap each generation exactly the way `tryRegisterE2EEGroupKey` does.
-	const secret = e2ee.generateSharedSecret(
+	const secret = await e2ee.generateSharedSecret(
 		Buffer.from(self.secretKey),
 		Buffer.from(creator.publicKey),
 	);
-	const aesKey = e2ee.getSHA256Sum(Buffer.from(secret), "Key");
-	const aesIv = e2ee.xor(e2ee.getSHA256Sum(Buffer.from(secret), "IV"));
+	const aesKey = await e2ee.getSHA256Sum(Buffer.from(secret), "Key");
+	const aesIv = e2ee.xor(await e2ee.getSHA256Sum(Buffer.from(secret), "IV"));
 	for (const groupKeyId of opts.served) {
 		const cipher = crypto.createCipheriv("aes-256-cbc", aesKey, aesIv);
 		sharedKeys.set(groupKeyId, {
@@ -124,14 +121,11 @@ function cachedAt(store: Map<string, unknown>, key: string) {
 }
 
 test("group key — a cached generation is returned without any RPC", async () => {
-	const { e2ee, store, calls } = makeFixture({
+	const { e2ee, store, calls } = await makeFixture({
 		served: [7],
 		lastKeyId: 7,
 	});
-	store.set(
-		`e2eeGroupKeys:${GROUP_MID}:7`,
-		{ privKey: expectedPrivKey(7), keyId: 7 },
-	);
+	store.set(`e2eeGroupKeys:${GROUP_MID}:7`, { privKey: expectedPrivKey(7), keyId: 7 });
 
 	const key = await e2ee.getE2EELocalPublicKey(GROUP_MID, 7);
 
@@ -140,15 +134,12 @@ test("group key — a cached generation is returned without any RPC", async () =
 });
 
 test("group key — the legacy single slot is still honoured when it matches", async () => {
-	const { e2ee, store, calls } = makeFixture({
+	const { e2ee, store, calls } = await makeFixture({
 		served: [7],
 		lastKeyId: 7,
 	});
 	// A storage written before the per-keyId slot existed.
-	store.set(
-		`e2eeGroupKeys:${GROUP_MID}`,
-		{ privKey: expectedPrivKey(7), keyId: 7 },
-	);
+	store.set(`e2eeGroupKeys:${GROUP_MID}`, { privKey: expectedPrivKey(7), keyId: 7 });
 
 	const key = await e2ee.getE2EELocalPublicKey(GROUP_MID, 7);
 
@@ -157,15 +148,12 @@ test("group key — the legacy single slot is still honoured when it matches", a
 });
 
 test("group key — a requested generation is fetched by id, not as the last key", async () => {
-	const { e2ee, store, calls } = makeFixture({
+	const { e2ee, store, calls } = await makeFixture({
 		served: [7, 9],
 		lastKeyId: 9,
 	});
 	// The cache holds the current generation; the message needs the older one.
-	store.set(
-		`e2eeGroupKeys:${GROUP_MID}`,
-		{ privKey: expectedPrivKey(9), keyId: 9 },
-	);
+	store.set(`e2eeGroupKeys:${GROUP_MID}`, { privKey: expectedPrivKey(9), keyId: 9 });
 
 	const key = await e2ee.getE2EELocalPublicKey(GROUP_MID, 7);
 
@@ -181,7 +169,7 @@ test("group key — a requested generation is fetched by id, not as the last key
 });
 
 test("group key — an omitted key id still asks for the last key", async () => {
-	const { e2ee, store, calls } = makeFixture({
+	const { e2ee, store, calls } = await makeFixture({
 		served: [9],
 		lastKeyId: 9,
 	});
@@ -199,7 +187,7 @@ test("group key — an omitted key id still asks for the last key", async () => 
 });
 
 test("group key — two generations of one group stay cached side by side", async () => {
-	const { e2ee, store, calls } = makeFixture({
+	const { e2ee, store, calls } = await makeFixture({
 		served: [7, 9],
 		lastKeyId: 9,
 	});
@@ -220,7 +208,7 @@ test("group key — two generations of one group stay cached side by side", asyn
 test("group key — generation 0 is fetched by id like any other", async () => {
 	// The key id used to be tested for truthiness, so generation 0 silently
 	// took the last-key path.
-	const { e2ee, store, calls } = makeFixture({
+	const { e2ee, store, calls } = await makeFixture({
 		served: [0, 9],
 		lastKeyId: 9,
 	});
@@ -238,7 +226,7 @@ test("group key — generation 0 is fetched by id like any other", async () => {
 });
 
 test("group key — generation 0 falls back to the last key when unserved", async () => {
-	const { e2ee, calls } = makeFixture({
+	const { e2ee, calls } = await makeFixture({
 		served: [9], // generation 0 is not served
 		lastKeyId: 9,
 	});
@@ -259,7 +247,7 @@ test("group key — generation 0 falls back to the last key when unserved", asyn
 });
 
 test("group key — a key id that is not a number never reaches the wire", async () => {
-	const { e2ee, calls } = makeFixture({
+	const { e2ee, calls } = await makeFixture({
 		served: [9],
 		lastKeyId: 9,
 	});
@@ -277,7 +265,7 @@ test("group key — a key id that is not a number never reaches the wire", async
 });
 
 test("group key — a generation the server dropped falls back to the last key", async () => {
-	const { e2ee, store, calls } = makeFixture({
+	const { e2ee, store, calls } = await makeFixture({
 		served: [9], // generation 7 is no longer served
 		lastKeyId: 9,
 	});

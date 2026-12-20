@@ -1,14 +1,20 @@
 /**
- * In-house synchronous crypto primitives for browser-standard builds.
- * See docs/browser-standard.md for when to prefer WebCrypto instead.
+ * Crypto primitives for browser-standard builds, all asynchronous.
+ *
+ * AES-CBC / AES-CTR / AES-GCM, SHA-1 / SHA-256, HMAC, HKDF and
+ * RSA-OAEP run on WebCrypto (`crypto.subtle`) with no fallback.
+ * AES-ECB, AES-GCM-SIV, X25519, MD5 and RSA PKCS1-v1_5 encryption
+ * have no (or no uniform) WebCrypto equivalent, so they stay
+ * in-house behind the same async interface and can be swapped if
+ * WebCrypto gains them.  See docs/browser-standard.md.
  */
 export {
-	Aes,
 	aesCbcDecrypt,
 	aesCbcEncrypt,
 	aesCtrCrypt,
 	aesEcbDecrypt,
 	aesEcbEncrypt,
+	type AesModeOptions,
 } from "./aes.ts";
 export { aesGcmDecrypt, aesGcmEncrypt } from "./aes_gcm.ts";
 export { aesGcmSivDecrypt, aesGcmSivEncrypt } from "./aes_gcm_siv.ts";

@@ -183,12 +183,12 @@ function normalizeAllowedTypes(raw: unknown): number[] | undefined {
 export const MEDIA_TAG_CHUNK = 128 * 1024;
 
 /** SHA-256 of each {@link MEDIA_TAG_CHUNK}-byte ciphertext chunk, concatenated. */
-export function chunkDigests(encData: Uint8Array): Uint8Array {
-	const digests: Uint8Array[] = [];
+export async function chunkDigests(encData: Uint8Array): Promise<Uint8Array> {
+	const chunks: Uint8Array[] = [];
 	for (let at = 0; at < encData.length; at += MEDIA_TAG_CHUNK) {
-		digests.push(sha256(encData.subarray(at, at + MEDIA_TAG_CHUNK)));
+		chunks.push(encData.subarray(at, at + MEDIA_TAG_CHUNK));
 	}
-	return concatBytes(digests);
+	return concatBytes(await Promise.all(chunks.map((chunk) => sha256(chunk))));
 }
 
 /** Clamps an X25519 private key in place (RFC 7748) and returns it. */
@@ -233,7 +233,10 @@ function leToBigInt(bytes: Uint8Array): bigint {
  * compute ECDH (#301). Not constant time; it is only used for group keys that
  * linejs created unclamped before #301.
  */
-export function x25519Unclamped(privateKey: Uint8Array, publicKey: Uint8Array): Uint8Array {
+export async function x25519Unclamped(
+	privateKey: Uint8Array,
+	publicKey: Uint8Array,
+): Promise<Uint8Array> {
 	const k = leToBigInt(privateKey);
 	const u = leToBigInt(publicKey) & ((1n << 255n) - 1n);
 	const x1 = modP(u);
@@ -391,8 +394,11 @@ export class E2EE {
 			);
 		}
 	}
-	public verifyE2EEKeyPair(privKey: Uint8Array, registeredPubKey: Uint8Array): boolean {
-		return timingSafeEqualBytes(x25519PublicKey(privKey), registeredPubKey);
+	public async verifyE2EEKeyPair(
+		privKey: Uint8Array,
+		registeredPubKey: Uint8Array,
+	): Promise<boolean> {
+		return timingSafeEqualBytes(await x25519PublicKey(privKey), registeredPubKey);
 	}
 
 	public async verifyStoredKeyAgainstServer(
@@ -414,7 +420,7 @@ export class E2EE {
 					const regKeyData = key.keyData ?? (key as unknown as { "4"?: string })[4];
 					if (!regKeyData) continue;
 					const registeredPubKey = toBytes(regKeyData);
-					return this.verifyE2EEKeyPair(privKey, registeredPubKey);
+					return await this.verifyE2EEKeyPair(privKey, registeredPubKey);
 				}
 			}
 		} catch (_e) {
@@ -622,16 +628,16 @@ export class E2EE {
 		const selfKey = base64ToBytes((await this.getE2EESelfKeyDataByKeyId(receiverKeyId))["privKey"]);
 		const creatorKey = await this.getE2EELocalPublicKey(creator, creatorKeyId);
 
-		const aesKey = this.generateSharedSecret(selfKey, creatorKey as Uint8Array);
-		const aes_key = this.getSHA256Sum(aesKey, "Key");
-		const aes_iv = this.xor(this.getSHA256Sum(aesKey, "IV"));
+		const aesKey = await this.generateSharedSecret(selfKey, creatorKey as Uint8Array);
+		const aes_key = await this.getSHA256Sum(aesKey, "Key");
+		const aes_iv = this.xor(await this.getSHA256Sum(aesKey, "IV"));
 
 		this.e2eeLog("getE2EELocalPublicKeyAESInfo", {
 			aes_key,
 			aes_iv,
 			encryptedSharedKey,
 		});
-		const plainText = aesCbcDecrypt(aes_key, aes_iv, encryptedSharedKey);
+		const plainText = await aesCbcDecrypt(aes_key, aes_iv, encryptedSharedKey);
 		this.e2eeLog("getE2EELocalPublicKeyDecryptedLength", plainText.length);
 		const decrypted = bytesToBase64(plainText);
 		this.e2eeLog("getE2EELocalPublicKeyDecrypted", decrypted);
@@ -679,10 +685,10 @@ export class E2EE {
 				const { keyId, keyData } = key;
 				keyIds.push(keyId);
 
-				const aesKey = this.generateSharedSecret(selfKey, toBytes(keyData));
-				const aes_key = this.getSHA256Sum(aesKey, "Key");
-				const aes_iv = this.xor(this.getSHA256Sum(aesKey, "IV"));
-				const encryptedSharedKey = aesCbcEncrypt(aes_key, aes_iv, private_key);
+				const aesKey = await this.generateSharedSecret(selfKey, toBytes(keyData));
+				const aes_key = await this.getSHA256Sum(aesKey, "Key");
+				const aes_iv = this.xor(await this.getSHA256Sum(aesKey, "IV"));
+				const encryptedSharedKey = await aesCbcEncrypt(aes_key, aes_iv, private_key);
 				encryptedSharedKeys.push(encryptedSharedKey);
 			}
 		}
@@ -694,7 +700,10 @@ export class E2EE {
 			encryptedSharedKeys,
 		});
 	}
-	public generateSharedSecret(privateKey: Uint8Array, publicKey: Uint8Array): Uint8Array {
+	public async generateSharedSecret(
+		privateKey: Uint8Array,
+		publicKey: Uint8Array,
+	): Promise<Uint8Array> {
 		this.e2eeLog("generateSharedSecretKeyInfo", {
 			privateKey: privateKey.length,
 			publicKey: publicKey.length,
@@ -702,7 +711,7 @@ export class E2EE {
 		// Plain x25519 (not x25519SharedSecret) to keep the old
 		// curve25519-js behaviour of returning an all-zero secret for
 		// low-order public keys instead of throwing.
-		return x25519(privateKey, publicKey);
+		return await x25519(privateKey, publicKey);
 	}
 
 	/**
@@ -714,11 +723,14 @@ export class E2EE {
 	 * Only group keys take this path. A linejs account key is used with the
 	 * public key it registered, which was derived with clamping.
 	 */
-	public generateGroupSharedSecret(groupPrivateKey: Uint8Array, publicKey: Uint8Array): Uint8Array {
+	public async generateGroupSharedSecret(
+		groupPrivateKey: Uint8Array,
+		publicKey: Uint8Array,
+	): Promise<Uint8Array> {
 		if (groupPrivateKey.length === 32 && !isClampedX25519(groupPrivateKey)) {
-			return x25519Unclamped(groupPrivateKey, publicKey);
+			return await x25519Unclamped(groupPrivateKey, publicKey);
 		}
-		return this.generateSharedSecret(groupPrivateKey, publicKey);
+		return await this.generateSharedSecret(groupPrivateKey, publicKey);
 	}
 
 	/**
@@ -726,15 +738,15 @@ export class E2EE {
 	 * an unclamped group key before #301 used clamped X25519, so that one is
 	 * tried second.
 	 */
-	#decryptionSecrets(
+	async #decryptionSecrets(
 		privateKey: Uint8Array,
 		publicKey: Uint8Array,
 		isGroupKey: boolean,
-	): Uint8Array[] {
-		if (!isGroupKey) return [this.generateSharedSecret(privateKey, publicKey)];
-		const secret = this.generateGroupSharedSecret(privateKey, publicKey);
+	): Promise<Uint8Array[]> {
+		if (!isGroupKey) return [await this.generateSharedSecret(privateKey, publicKey)];
+		const secret = await this.generateGroupSharedSecret(privateKey, publicKey);
 		if (privateKey.length === 32 && !isClampedX25519(privateKey)) {
-			return [secret, this.generateSharedSecret(privateKey, publicKey)];
+			return [secret, await this.generateSharedSecret(privateKey, publicKey)];
 		}
 		return [secret];
 	}
@@ -748,12 +760,12 @@ export class E2EE {
 		return buf2;
 	}
 
-	public getSHA256Sum(...args: (string | Uint8Array)[]): Uint8Array {
-		return sha256(concatBytes(args.map((arg) => toBytes(arg))));
+	public async getSHA256Sum(...args: (string | Uint8Array)[]): Promise<Uint8Array> {
+		return await sha256(concatBytes(args.map((arg) => toBytes(arg))));
 	}
 
-	public encryptAESECB(aesKey: Uint8Array, plainData: Uint8Array): Uint8Array {
-		return aesEcbEncrypt(aesKey, plainData, { padding: false });
+	public async encryptAESECB(aesKey: Uint8Array, plainData: Uint8Array): Promise<Uint8Array> {
+		return await aesEcbEncrypt(aesKey, plainData, { padding: false });
 	}
 
 	public async decodeE2EEKeyV1(
@@ -773,7 +785,7 @@ export class E2EE {
 			const keyId = data.keyId;
 			const publicKey = base64ToBytes(data.publicKey);
 			const e2eeVersion = data.e2eeVersion;
-			const keys = this.decryptKeyChainEntries(publicKey, secret, encryptedKeyChain);
+			const keys = await this.decryptKeyChainEntries(publicKey, secret, encryptedKeyChain);
 			const selected = keys.find((key) => String(key.keyId) === String(keyId));
 			if (!selected) {
 				throw new InternalError("NoE2EEKey", "Requested keyId is absent from the login keychain");
@@ -798,13 +810,13 @@ export class E2EE {
 			};
 		}
 	}
-	public decryptKeyChain(
+	public async decryptKeyChain(
 		publicKey: Uint8Array,
 		privateKey: Uint8Array,
 		encryptedKeyChain: Uint8Array,
 		keyId?: number | string,
-	): Uint8Array[] {
-		const keys = this.decryptKeyChainEntries(publicKey, privateKey, encryptedKeyChain);
+	): Promise<Uint8Array[]> {
+		const keys = await this.decryptKeyChainEntries(publicKey, privateKey, encryptedKeyChain);
 		const selected =
 			keyId === undefined
 				? keys.length === 1
@@ -817,15 +829,15 @@ export class E2EE {
 		return [selected.privKey, selected.pubKey];
 	}
 
-	private decryptKeyChainEntries(
+	private async decryptKeyChainEntries(
 		publicKey: Uint8Array,
 		privateKey: Uint8Array,
 		encryptedKeyChain: Uint8Array,
-	): Array<{ keyId: number; privKey: Uint8Array; pubKey: Uint8Array }> {
-		const sharedSecret = this.generateSharedSecret(privateKey, publicKey);
-		const aesKey = this.getSHA256Sum(sharedSecret, "Key");
-		const aesIv = this.xor(this.getSHA256Sum(sharedSecret, "IV"));
-		const keychainData = aesCbcDecrypt(aesKey, aesIv, encryptedKeyChain, {
+	): Promise<Array<{ keyId: number; privKey: Uint8Array; pubKey: Uint8Array }>> {
+		const sharedSecret = await this.generateSharedSecret(privateKey, publicKey);
+		const aesKey = await this.getSHA256Sum(sharedSecret, "Key");
+		const aesIv = this.xor(await this.getSHA256Sum(sharedSecret, "IV"));
+		const keychainData = await aesCbcDecrypt(aesKey, aesIv, encryptedKeyChain, {
 			padding: false,
 		});
 		const entries = this.client.thrift.readThriftStruct(keychainData)[1];
@@ -833,7 +845,8 @@ export class E2EE {
 			throw new InternalError("NoE2EEKey", "Login keychain is empty or malformed");
 		}
 		const seen = new Set<number>();
-		return entries.map((entry) => {
+		const result: Array<{ keyId: number; privKey: Uint8Array; pubKey: Uint8Array }> = [];
+		for (const entry of entries) {
 			const keyId = entry[2];
 			if (!Number.isInteger(keyId) || seen.has(keyId)) {
 				throw new InternalError(
@@ -847,23 +860,24 @@ export class E2EE {
 			if (
 				privKey.length !== 32 ||
 				pubKey.length !== 32 ||
-				!this.verifyE2EEKeyPair(privKey, pubKey)
+				!(await this.verifyE2EEKeyPair(privKey, pubKey))
 			) {
 				throw new InternalError("NoE2EEKey", "Login keychain contains an invalid key pair");
 			}
-			return { keyId, privKey, pubKey };
-		});
+			result.push({ keyId, privKey, pubKey });
+		}
+		return result;
 	}
 
-	public encryptDeviceSecret(
+	public async encryptDeviceSecret(
 		publicKey: Uint8Array,
 		privateKey: Uint8Array,
 		encryptedKeyChain: Uint8Array,
-	): Uint8Array {
-		const sharedSecret = this.generateSharedSecret(privateKey, publicKey);
-		const aesKey = this.getSHA256Sum(sharedSecret, "Key");
-		encryptedKeyChain = this.xor(this.getSHA256Sum(encryptedKeyChain));
-		return aesEcbEncrypt(aesKey, encryptedKeyChain, { padding: false });
+	): Promise<Uint8Array> {
+		const sharedSecret = await this.generateSharedSecret(privateKey, publicKey);
+		const aesKey = await this.getSHA256Sum(sharedSecret, "Key");
+		encryptedKeyChain = this.xor(await this.getSHA256Sum(encryptedKeyChain));
+		return await aesEcbEncrypt(aesKey, encryptedKeyChain, { padding: false });
 	}
 
 	/**
@@ -1009,13 +1023,13 @@ export class E2EE {
 				allowedTypes,
 			});
 			const receiverKeyDataBuffer = toBytes(publicKey.keyData);
-			keyData = this.generateSharedSecret(privateKey, receiverKeyDataBuffer);
+			keyData = await this.generateSharedSecret(privateKey, receiverKeyDataBuffer);
 		} else {
 			const groupK = (await this.getE2EELocalPublicKey(to, undefined)) as GroupKey;
 			const privK = base64ToBytes(groupK.privKey);
 			const pubK = base64ToBytes(selfKeyData.pubKey);
 			receiverKeyId = groupK.keyId;
-			keyData = this.generateGroupSharedSecret(privK, pubK);
+			keyData = await this.generateGroupSharedSecret(privK, pubK);
 			// Fetching the group key recorded the group's usable info (spec
 			// version + allowed types from the shared-key response). Use it
 			// when present; a group key cached by an older version has none
@@ -1035,7 +1049,7 @@ export class E2EE {
 		const options =
 			specVersion === 2 ? { sequenceNumber: await this.nextE2EESequenceNumber(to) } : {};
 		if (contentType === LINETypes.enums.ContentType.LOCATION && typeof data === "object") {
-			return this.encryptE2EELocationMessage(
+			return await this.encryptE2EELocationMessage(
 				senderKeyId,
 				receiverKeyId,
 				keyData,
@@ -1046,7 +1060,7 @@ export class E2EE {
 				options,
 			);
 		} else if (typeof data === "string" || data instanceof Uint8Array) {
-			return this.encryptE2EETextMessage(
+			return await this.encryptE2EETextMessage(
 				senderKeyId,
 				receiverKeyId,
 				keyData,
@@ -1057,7 +1071,7 @@ export class E2EE {
 				options,
 			);
 		} else {
-			return this.encryptE2EEMessageByData(
+			return await this.encryptE2EEMessageByData(
 				senderKeyId,
 				receiverKeyId,
 				keyData,
@@ -1071,7 +1085,7 @@ export class E2EE {
 		}
 	}
 
-	public encryptE2EETextMessage(
+	public async encryptE2EETextMessage(
 		senderKeyId: number,
 		receiverKeyId: number,
 		keyData: Uint8Array,
@@ -1080,21 +1094,21 @@ export class E2EE {
 		to: string,
 		_from: string,
 		options: { sequenceNumber?: bigint } = {},
-	): Uint8Array[] {
+	): Promise<Uint8Array[]> {
 		if (specVersion === 1) {
-			return this.encryptE2EETextMessageV1(senderKeyId, receiverKeyId, keyData, text);
+			return await this.encryptE2EETextMessageV1(senderKeyId, receiverKeyId, keyData, text);
 		}
 		if (specVersion !== 2) {
 			throw new InternalError("Not support E2EE", `specVersion ${specVersion}`);
 		}
 		const salt = randomBytes(16);
-		const gcmKey = this.getSHA256Sum(keyData, salt, "Key");
+		const gcmKey = await this.getSHA256Sum(keyData, salt, "Key");
 		const aad = this.generateAAD(to, _from, senderKeyId, receiverKeyId, specVersion, 0);
 		const sign = buildE2EEV2Nonce(this.#resolveSequenceNumber(to, options.sequenceNumber));
 		const data = utf8Encode(
 			JSON.stringify({ text: typeof text === "string" ? text : utf8Decode(text) }),
 		);
-		const encData = this.encryptE2EEMessageV2(data, gcmKey, sign, aad);
+		const encData = await this.encryptE2EEMessageV2(data, gcmKey, sign, aad);
 
 		const bSenderKeyId = this.getIntBytes(senderKeyId);
 		const bReceiverKeyId = this.getIntBytes(receiverKeyId);
@@ -1120,13 +1134,13 @@ export class E2EE {
 	 *
 	 * Verified for group text only.
 	 */
-	public encryptE2EETextMessageV1(
+	public async encryptE2EETextMessageV1(
 		senderKeyId: number,
 		receiverKeyId: number,
 		keyData: Uint8Array,
 		text: string | Uint8Array,
-	): Uint8Array[] {
-		return this.#encryptE2EEJsonV1(
+	): Promise<Uint8Array[]> {
+		return await this.#encryptE2EEJsonV1(
 			senderKeyId,
 			receiverKeyId,
 			keyData,
@@ -1135,21 +1149,23 @@ export class E2EE {
 	}
 
 	/** Letter Sealing spec-1 chunks for an already-built plaintext JSON. */
-	#encryptE2EEJsonV1(
+	async #encryptE2EEJsonV1(
 		senderKeyId: number,
 		receiverKeyId: number,
 		keyData: Uint8Array,
 		plaintextJson: string,
-	): Uint8Array[] {
+	): Promise<Uint8Array[]> {
 		const salt = randomBytes(8);
-		const key = this.getSHA256Sum(keyData, salt, "Key");
-		const iv = this.xor(this.getSHA256Sum(keyData, salt, "IV"));
-		const encData = aesCbcEncrypt(key, iv, utf8Encode(plaintextJson));
-		const sign = aesEcbEncrypt(key, this.xor(this.getSHA256Sum(encData)), { padding: false });
+		const key = await this.getSHA256Sum(keyData, salt, "Key");
+		const iv = this.xor(await this.getSHA256Sum(keyData, salt, "IV"));
+		const encData = await aesCbcEncrypt(key, iv, utf8Encode(plaintextJson));
+		const sign = await aesEcbEncrypt(key, this.xor(await this.getSHA256Sum(encData)), {
+			padding: false,
+		});
 		return [salt, encData, sign, this.getIntBytes(senderKeyId), this.getIntBytes(receiverKeyId)];
 	}
 
-	public encryptE2EEMessageByData(
+	public async encryptE2EEMessageByData(
 		senderKeyId: number,
 		receiverKeyId: number,
 		keyData: Uint8Array,
@@ -1159,19 +1175,24 @@ export class E2EE {
 		_from: string,
 		contentType: number,
 		options: { sequenceNumber?: bigint } = {},
-	): Uint8Array[] {
+	): Promise<Uint8Array[]> {
 		if (specVersion === 1) {
-			return this.#encryptE2EEJsonV1(senderKeyId, receiverKeyId, keyData, JSON.stringify(rawdata));
+			return await this.#encryptE2EEJsonV1(
+				senderKeyId,
+				receiverKeyId,
+				keyData,
+				JSON.stringify(rawdata),
+			);
 		}
 		if (specVersion !== 2) {
 			throw new InternalError("Not support E2EE", `specVersion ${specVersion}`);
 		}
 		const salt = randomBytes(16);
-		const gcmKey = this.getSHA256Sum(keyData, salt, "Key");
+		const gcmKey = await this.getSHA256Sum(keyData, salt, "Key");
 		const aad = this.generateAAD(to, _from, senderKeyId, receiverKeyId, specVersion, contentType);
 		const sign = buildE2EEV2Nonce(this.#resolveSequenceNumber(to, options.sequenceNumber));
 		const data = utf8Encode(JSON.stringify(rawdata));
-		const encData = this.encryptE2EEMessageV2(data, gcmKey, sign, aad);
+		const encData = await this.encryptE2EEMessageV2(data, gcmKey, sign, aad);
 
 		const bSenderKeyId = this.getIntBytes(senderKeyId);
 		const bReceiverKeyId = this.getIntBytes(receiverKeyId);
@@ -1188,7 +1209,7 @@ export class E2EE {
 		return [salt, encData, sign, bSenderKeyId, bReceiverKeyId];
 	}
 
-	public encryptE2EELocationMessage(
+	public async encryptE2EELocationMessage(
 		senderKeyId: number,
 		receiverKeyId: number,
 		keyData: Uint8Array,
@@ -1197,9 +1218,9 @@ export class E2EE {
 		to: string,
 		_from: string,
 		options: { sequenceNumber?: bigint } = {},
-	): Uint8Array[] {
+	): Promise<Uint8Array[]> {
 		if (specVersion === 1) {
-			return this.#encryptE2EEJsonV1(
+			return await this.#encryptE2EEJsonV1(
 				senderKeyId,
 				receiverKeyId,
 				keyData,
@@ -1210,11 +1231,11 @@ export class E2EE {
 			throw new InternalError("Not support E2EE", `specVersion ${specVersion}`);
 		}
 		const salt = randomBytes(16);
-		const gcmKey = this.getSHA256Sum(keyData, salt, "Key");
+		const gcmKey = await this.getSHA256Sum(keyData, salt, "Key");
 		const aad = this.generateAAD(to, _from, senderKeyId, receiverKeyId, specVersion, 15);
 		const sign = buildE2EEV2Nonce(this.#resolveSequenceNumber(to, options.sequenceNumber));
 		const data = utf8Encode(JSON.stringify({ location: location }));
-		const encData = this.encryptE2EEMessageV2(data, gcmKey, sign, aad);
+		const encData = await this.encryptE2EEMessageV2(data, gcmKey, sign, aad);
 
 		const bSenderKeyId = this.getIntBytes(senderKeyId);
 		const bReceiverKeyId = this.getIntBytes(receiverKeyId);
@@ -1231,14 +1252,14 @@ export class E2EE {
 		return [salt, encData, sign, bSenderKeyId, bReceiverKeyId];
 	}
 
-	public encryptE2EEMessageV2(
+	public async encryptE2EEMessageV2(
 		data: Uint8Array,
 		gcmKey: Uint8Array,
 		nonce: Uint8Array,
 		aad: Uint8Array,
-	): Uint8Array {
+	): Promise<Uint8Array> {
 		this.e2eeLog("createCipheriv", { data, gcmKey, nonce, aad });
-		return aesGcmEncrypt(gcmKey, nonce, data, aad);
+		return await aesGcmEncrypt(gcmKey, nonce, data, aad);
 	}
 
 	/**
@@ -1349,7 +1370,7 @@ export class E2EE {
 		const isGroupKey = !(toType === LINETypes.enums.MIDType.USER || toType === "USER");
 		let decrypted;
 		if (specVersion === 2) {
-			decrypted = this.decryptE2EEMessageV2(
+			decrypted = await this.decryptE2EEMessageV2(
 				to,
 				_from,
 				chunks,
@@ -1360,7 +1381,7 @@ export class E2EE {
 				isGroupKey,
 			);
 		} else {
-			decrypted = this.decryptE2EEMessageV1(chunks, privK, pubK, isGroupKey);
+			decrypted = await this.decryptE2EEMessageV1(chunks, privK, pubK, isGroupKey);
 		}
 		const text = decrypted.text || "";
 		const meta: Record<string, string> = {};
@@ -1432,7 +1453,7 @@ export class E2EE {
 		const isGroupKey = !(toType === LINETypes.enums.MIDType.USER || toType === "USER");
 		let decrypted;
 		if (specVersion === 2) {
-			decrypted = this.decryptE2EEMessageV2(
+			decrypted = await this.decryptE2EEMessageV2(
 				to,
 				_from,
 				chunks,
@@ -1443,7 +1464,7 @@ export class E2EE {
 				isGroupKey,
 			);
 		} else {
-			decrypted = this.decryptE2EEMessageV1(chunks, privK, pubK, isGroupKey);
+			decrypted = await this.decryptE2EEMessageV1(chunks, privK, pubK, isGroupKey);
 		}
 
 		return decrypted.location || undefined;
@@ -1499,7 +1520,7 @@ export class E2EE {
 		const isGroupKey = !(toType === LINETypes.enums.MIDType.USER || toType === "USER");
 		let decrypted;
 		if (specVersion === 2) {
-			decrypted = this.decryptE2EEMessageV2(
+			decrypted = await this.decryptE2EEMessageV2(
 				to,
 				_from,
 				chunks,
@@ -1510,19 +1531,19 @@ export class E2EE {
 				isGroupKey,
 			);
 		} else {
-			decrypted = this.decryptE2EEMessageV1(chunks, privK, pubK, isGroupKey);
+			decrypted = await this.decryptE2EEMessageV1(chunks, privK, pubK, isGroupKey);
 		}
 
 		return decrypted || {};
 	}
 
-	public decryptE2EEMessageV1(
+	public async decryptE2EEMessageV1(
 		chunks: Uint8Array[],
 		privK: Uint8Array,
 		pubK: Uint8Array,
 		/** True when `privK` is a group shared key. */
 		isGroupKey = false,
-	): LooseType {
+	): Promise<LooseType> {
 		this.e2eeLog("decryptE2EEMessageV1_arg", {
 			chunks,
 			privK,
@@ -1534,32 +1555,32 @@ export class E2EE {
 		const salt = chunks[0];
 		const message = chunks[1];
 		const sign = chunks[2];
-		const [aesKey, ...fallbacks] = this.#decryptionSecrets(privK, pubK, isGroupKey);
+		const [aesKey, ...fallbacks] = await this.#decryptionSecrets(privK, pubK, isGroupKey);
 		if (fallbacks.length) {
 			try {
-				return this.#decryptV1WithSecret(salt, message, sign, aesKey);
+				return await this.#decryptV1WithSecret(salt, message, sign, aesKey);
 			} catch (error) {
 				this.e2eeLog("decryptE2EEMessageV1UnclampedFailed", String(error));
-				return this.#decryptV1WithSecret(salt, message, sign, fallbacks[0]);
+				return await this.#decryptV1WithSecret(salt, message, sign, fallbacks[0]);
 			}
 		}
-		return this.#decryptV1WithSecret(salt, message, sign, aesKey);
+		return await this.#decryptV1WithSecret(salt, message, sign, aesKey);
 	}
 
-	#decryptV1WithSecret(
+	async #decryptV1WithSecret(
 		salt: Uint8Array,
 		message: Uint8Array,
 		sign: Uint8Array,
 		aesKey: Uint8Array,
-	): LooseType {
-		const aes_key = this.getSHA256Sum(aesKey, salt, "Key");
-		const aes_iv = this.xor(this.getSHA256Sum(aesKey, salt, "IV"));
+	): Promise<LooseType> {
+		const aes_key = await this.getSHA256Sum(aesKey, salt, "Key");
+		const aes_iv = this.xor(await this.getSHA256Sum(aesKey, salt, "IV"));
 		// Verify the signature chunk before decrypting, as the LINE apps
 		// do: sign = AES-256-ECB(key, fold16(SHA-256(ciphertext))). The apps
 		// ECB-decrypt the chunk and compare the folded digest with
 		// Arrays.equals; re-encrypting and comparing in constant time is
 		// equivalent. A mismatch is a decryption failure, never plaintext.
-		const expectedSign = aesEcbEncrypt(aes_key, this.xor(this.getSHA256Sum(message)), {
+		const expectedSign = await aesEcbEncrypt(aes_key, this.xor(await this.getSHA256Sum(message)), {
 			padding: false,
 		});
 		if (!timingSafeEqualBytes(sign, expectedSign)) {
@@ -1573,9 +1594,9 @@ export class E2EE {
 
 		let decrypted: Uint8Array;
 		try {
-			decrypted = aesCbcDecrypt(aes_key, aes_iv, message);
+			decrypted = await aesCbcDecrypt(aes_key, aes_iv, message);
 		} catch {
-			decrypted = aesCbcDecrypt(aes_key, aes_iv, message, { padding: false });
+			decrypted = await aesCbcDecrypt(aes_key, aes_iv, message, { padding: false });
 		}
 
 		this.e2eeLog("decryptE2EEMessageV1DecryptedMessage", utf8Decode(decrypted));
@@ -1589,7 +1610,7 @@ export class E2EE {
 		return JSON.parse(text);
 	}
 
-	public decryptE2EEMessageV2(
+	public async decryptE2EEMessageV2(
 		to: string,
 		_from: string,
 		chunks: Uint8Array[],
@@ -1599,7 +1620,7 @@ export class E2EE {
 		contentType = 0,
 		/** True when `privK` is a group shared key. */
 		isGroupKey = false,
-	): LooseType {
+	): Promise<LooseType> {
 		if (!chunks || chunks.length < 5) {
 			throw new InternalError("E2EEInvalidArgument", "E2EE message needs at least 5 chunks");
 		}
@@ -1620,12 +1641,12 @@ export class E2EE {
 			specVersion,
 			contentType,
 		);
-		const secrets = this.#decryptionSecrets(privK, pubK, isGroupKey);
+		const secrets = await this.#decryptionSecrets(privK, pubK, isGroupKey);
 		let firstError: unknown;
 		for (const [index, secret] of secrets.entries()) {
 			for (const aad of aads) {
 				try {
-					return this.#decryptV2WithSecret(salt, message, sign, aad, secret);
+					return await this.#decryptV2WithSecret(salt, message, sign, aad, secret);
 				} catch (error) {
 					firstError ??= error;
 					if (index > 0 || aad !== aads[0]) {
@@ -1637,14 +1658,14 @@ export class E2EE {
 		throw firstError;
 	}
 
-	#decryptV2WithSecret(
+	async #decryptV2WithSecret(
 		salt: Uint8Array,
 		message: Uint8Array,
 		sign: Uint8Array,
 		aad: Uint8Array,
 		aesKey: Uint8Array,
-	): LooseType {
-		const gcmKey = this.getSHA256Sum(aesKey, salt, "Key");
+	): Promise<LooseType> {
+		const gcmKey = await this.getSHA256Sum(aesKey, salt, "Key");
 		this.e2eeLog("decryptE2EEMessageV2Info", {
 			iv: sign.length,
 			key: gcmKey.length,
@@ -1654,7 +1675,7 @@ export class E2EE {
 		});
 		let decrypted: Uint8Array;
 		try {
-			decrypted = aesGcmDecrypt(gcmKey, sign, message, aad);
+			decrypted = await aesGcmDecrypt(gcmKey, sign, message, aad);
 		} catch (error) {
 			if (error instanceof Error) {
 				this.e2eeLog("decryptE2EEMessageV2DecryptionFailed", error.message);
@@ -1669,11 +1690,11 @@ export class E2EE {
 		this.client.log("e2ee", { type, message });
 	}
 
-	public createSqrSecret(base64Only: boolean = false): [Uint8Array, string] {
+	public async createSqrSecret(base64Only: boolean = false): Promise<[Uint8Array, string]> {
 		// Same key shape tweetnacl's box.keyPair produced: a clamped
 		// random secret key and its X25519 public key.
 		const secretKey = clampX25519(randomBytes(32));
-		const publicKey = x25519PublicKey(secretKey);
+		const publicKey = await x25519PublicKey(secretKey);
 		const secret = encodeURIComponent(bytesToBase64(publicKey));
 		const version = 1;
 
@@ -1687,7 +1708,7 @@ export class E2EE {
 		{ keyId: number; privKey: Uint8Array; pubKey: Uint8Array; e2eeVersion: number } | undefined
 	> {
 		const privKey = clampX25519(randomBytes(32));
-		const pubKey = x25519PublicKey(privKey);
+		const pubKey = await x25519PublicKey(privKey);
 		try {
 			const registered = await this.client.talk.registerE2EEPublicKey({
 				publicKey: {
@@ -1718,13 +1739,18 @@ export class E2EE {
 
 	// AES-CTR variants. These used to be three implementations
 	// (node:crypto, WebCrypto with a 32-bit counter, and crypto-js);
-	// all now delegate to the in-house AES-CTR with a full 128-bit
-	// big-endian counter. For the media nonce derived in
-	// deriveKeyMaterial (12 derived bytes + 4 zero bytes) the counter
-	// starts at zero in its low 32 bits, so the WebCrypto variant
-	// produced identical output for any reachable data length.
-	_encryptAESCTR(aesKey: Uint8Array, nonce: Uint8Array, data: Uint8Array): Uint8Array {
-		return aesCtrCrypt(aesKey, nonce, data);
+	// all now delegate to WebCrypto AES-CTR with a full 128-bit
+	// big-endian counter (`length: 128`). For the media nonce derived
+	// in deriveKeyMaterial (12 derived bytes + 4 zero bytes) the
+	// counter starts at zero in its low 32 bits, so the old 32-bit
+	// counter variant produced identical output for any reachable
+	// data length.
+	async _encryptAESCTR(
+		aesKey: Uint8Array,
+		nonce: Uint8Array,
+		data: Uint8Array,
+	): Promise<Uint8Array> {
+		return await aesCtrCrypt(aesKey, nonce, data);
 	}
 
 	async __encryptAESCTR(
@@ -1732,15 +1758,23 @@ export class E2EE {
 		nonce: Uint8Array,
 		data: Uint8Array,
 	): Promise<Uint8Array> {
-		return aesCtrCrypt(aesKey, nonce, data);
+		return await aesCtrCrypt(aesKey, nonce, data);
 	}
 
-	___encryptAESCTR(aesKey: Uint8Array, nonce: Uint8Array, data: Uint8Array): Uint8Array {
-		return aesCtrCrypt(aesKey, nonce, data);
+	async ___encryptAESCTR(
+		aesKey: Uint8Array,
+		nonce: Uint8Array,
+		data: Uint8Array,
+	): Promise<Uint8Array> {
+		return await aesCtrCrypt(aesKey, nonce, data);
 	}
 
-	_decryptAESCTR(aesKey: Uint8Array, nonce: Uint8Array, data: Uint8Array): Uint8Array {
-		return aesCtrCrypt(aesKey, nonce, data);
+	async _decryptAESCTR(
+		aesKey: Uint8Array,
+		nonce: Uint8Array,
+		data: Uint8Array,
+	): Promise<Uint8Array> {
+		return await aesCtrCrypt(aesKey, nonce, data);
 	}
 
 	async ___decryptAESCTR(
@@ -1748,21 +1782,30 @@ export class E2EE {
 		nonce: Uint8Array,
 		data: Uint8Array,
 	): Promise<Uint8Array> {
-		return aesCtrCrypt(aesKey, nonce, data);
+		return await aesCtrCrypt(aesKey, nonce, data);
 	}
 
-	__decryptAESCTR(aesKey: Uint8Array, nonce: Uint8Array, data: Uint8Array): Uint8Array {
-		return aesCtrCrypt(aesKey, nonce, data);
+	async __decryptAESCTR(
+		aesKey: Uint8Array,
+		nonce: Uint8Array,
+		data: Uint8Array,
+	): Promise<Uint8Array> {
+		return await aesCtrCrypt(aesKey, nonce, data);
 	}
 
-	signData(data: Uint8Array, key: Uint8Array): Uint8Array {
-		return hmacSha256(key, data);
+	async signData(data: Uint8Array, key: Uint8Array): Promise<Uint8Array> {
+		return await hmacSha256(key, data);
 	}
 
 	async deriveKeyMaterial(
 		keyMaterial: Uint8Array,
 	): Promise<{ encKey: Uint8Array; macKey: Uint8Array; nonce: Uint8Array }> {
-		const derived = hkdfSha256(keyMaterial, new Uint8Array(0), utf8Encode("FileEncryption"), 76);
+		const derived = await hkdfSha256(
+			keyMaterial,
+			new Uint8Array(0),
+			utf8Encode("FileEncryption"),
+			76,
+		);
 		return {
 			encKey: derived.slice(0, 32),
 			macKey: derived.slice(32, 64),
@@ -1787,7 +1830,10 @@ export class E2EE {
 		}
 		const keys = await this.deriveKeyMaterial(keyMaterial);
 		const encData = await this.__encryptAESCTR(keys.encKey, keys.nonce, rawData);
-		const sign = this.signData(options.chunked ? chunkDigests(encData) : encData, keys.macKey);
+		const sign = await this.signData(
+			options.chunked ? await chunkDigests(encData) : encData,
+			keys.macKey,
+		);
 
 		return {
 			keyMaterial: bytesToBase64(keyMaterial),
@@ -1815,8 +1861,8 @@ export class E2EE {
 		// Videos from the LINE app carry the chunked tag (#291); other media and
 		// older linejs uploads tag the whole ciphertext.
 		if (
-			!timingSafeEqualBytes(sign, this.signData(encData, keys.macKey)) &&
-			!timingSafeEqualBytes(sign, this.signData(chunkDigests(encData), keys.macKey))
+			!timingSafeEqualBytes(sign, await this.signData(encData, keys.macKey)) &&
+			!timingSafeEqualBytes(sign, await this.signData(await chunkDigests(encData), keys.macKey))
 		) {
 			throw new InternalError(
 				"E2EEMediaError",
@@ -1838,13 +1884,13 @@ export class E2EE {
 	 * @param data      - ciphertext concatenated with the 16-byte tag.
 	 * @param aad       - optional additional authenticated data.
 	 */
-	decryptAESGCMSIV(
+	async decryptAESGCMSIV(
 		gcmsivKey: Uint8Array,
 		nonce: Uint8Array,
 		data: Uint8Array,
 		aad?: Uint8Array,
-	): Uint8Array {
-		return aesGcmSivDecrypt(gcmsivKey, nonce, data, aad);
+	): Promise<Uint8Array> {
+		return await aesGcmSivDecrypt(gcmsivKey, nonce, data, aad);
 	}
 
 	/**
@@ -1857,14 +1903,14 @@ export class E2EE {
 	 *
 	 * Mirrors CHRLINE-Patch's `e2ee.decryptEncryptedQrIdentifier`.
 	 */
-	decryptEncryptedQrIdentifier(
+	async decryptEncryptedQrIdentifier(
 		encryptedQrIdentifier: Uint8Array,
 		privateKey: Uint8Array,
 		publicKey: Uint8Array,
-	): Uint8Array {
-		const sharedSecret = this.generateSharedSecret(privateKey, publicKey);
+	): Promise<Uint8Array> {
+		const sharedSecret = await this.generateSharedSecret(privateKey, publicKey);
 		const NONCE_SIZE = 12;
-		return this.decryptAESGCMSIV(
+		return await this.decryptAESGCMSIV(
 			sharedSecret,
 			encryptedQrIdentifier.subarray(0, NONCE_SIZE),
 			encryptedQrIdentifier.subarray(NONCE_SIZE),

@@ -92,7 +92,7 @@ test("chunked tag matches the published video construction and round-trips", asy
 			.update(enc.subarray(i * MEDIA_TAG_CHUNK, (i + 1) * MEDIA_TAG_CHUNK))
 			.digest(),
 	);
-	assert.deepEqual(chunkDigests(enc), new Uint8Array(Buffer.concat(hashes)));
+	assert.deepEqual(await chunkDigests(enc), new Uint8Array(Buffer.concat(hashes)));
 	assert.deepEqual(
 		encryptedData.subarray(-32),
 		crypto.createHmac("sha256", macKey).update(Buffer.concat(hashes)).digest(),

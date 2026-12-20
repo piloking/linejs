@@ -485,7 +485,7 @@ export class LineObs {
 			// LINE official clients require the __ud-hash sidecar (concatenated
 			// 32-byte SHA-256 digests of each 128 KiB ciphertext chunk) to stream
 			// and verify E2EE videos (#291).
-			const digests = chunkDigests(encryptedData.subarray(0, encryptedData.length - 32));
+			const digests = await chunkDigests(encryptedData.subarray(0, encryptedData.length - 32));
 			await this.uploadObjectForService({
 				data: new Blob([new Uint8Array(digests)]),
 				oType: "file",

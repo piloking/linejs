@@ -242,3 +242,71 @@ linejs-app が使う base 一式（BaseClient + service + storage + types）を
    定数時間ではない。ブラウザ標準のみで済ませる代償として明記する。
 6. **root devDependency の `thrift`**: example 用だったもの。
    example 移行済みのため削除可否を判断する（本作業では未着手）。
+
+## 追記（2026-12-21、暗号の非同期化・WebCrypto 化）
+
+同期 API 維持のために内製していた暗号を、全て非同期インターフェースへ
+統一した。WebCrypto にあるものは WebCrypto へ移し、無いものは内製の
+まま非同期化して、将来 WebCrypto に入ったときに実装だけ差し替えられる
+形にした。同期版の併存・フォールバックは作っていない。
+
+### WebCrypto 化したもの（`crypto.subtle`、フォールバック無し）
+
+- AES-CBC / AES-CTR（`length: 128` のフル 128 ビットカウンタ）/
+  AES-GCM、SHA-1 / SHA-256、HMAC-SHA1 / HMAC-SHA256、HKDF-SHA256、
+  RSA-OAEP-SHA1（modulus/exponent から SPKI DER を組み立てて
+  `importKey` するので、hex の `nvalue` / `evalue` しか無い呼び出し側も
+  そのまま使える）。
+- AES-CBC の `padding: false`: WebCrypto は常に PKCS#7 を付ける/剥がす
+  ため、暗号化は padded 暗号文を入力長で切り詰め（CBC の前方一致性）、
+  復号は「平文がフル padding ブロックになる最終ブロック」を内製 ECB
+  で作って足してから復号する合成で実現。結果は従来の無 padding 版と
+  バイト一致（SP 800-38A ベクタで検証）。
+- 削除した内製実装: SHA-1 / SHA-256 / HMAC / HKDF の純 TS 実装、
+  AES-GCM の GHASH 実装、RSA-OAEP の MGF1 実装、CBC/CTR の純 TS
+  モード実装。
+
+### 内製のまま非同期化したもの
+
+- AES-ECB（WebCrypto に無い。Letter Sealing v1 sign で必須）
+- AES-GCM-SIV（WebCrypto に無い）
+- X25519（WebCrypto 対応がまだ均一でない。`x25519Unclamped` 含む）
+- MD5（WebCrypto に無い）
+- RSA PKCS1-v1_5 暗号化（WebCrypto に無い。メールログインで必須）
+
+### 破壊的変更
+
+- `base/crypto/*` の全関数が `Promise<Uint8Array>` を返すようになった
+  （`parseRsaPublicKeyPem` / `parseRsaPublicKeyDer` のパースのみ同期の
+  まま）。`Aes` クラスは `base/crypto/mod.ts` の export から外した
+  （ECB / GCM-SIV の内部実装）。
+- E2EE の同期メソッドが非同期化: `verifyE2EEKeyPair`、
+  `generateSharedSecret`、`generateGroupSharedSecret`、`getSHA256Sum`、
+  `encryptAESECB`、`decryptKeyChain`、`encryptDeviceSecret`、
+  `encryptE2EETextMessage` / `encryptE2EETextMessageV1` /
+  `encryptE2EEMessageByData` / `encryptE2EELocationMessage` /
+  `encryptE2EEMessageV2`、`decryptE2EEMessageV1` /
+  `decryptE2EEMessageV2`、`createSqrSecret`、AES-CTR 変種
+  （`_encryptAESCTR` 等の同期/非同期の別は廃止し全て非同期）、
+  `signData`、`decryptAESGCMSIV`、`decryptEncryptedQrIdentifier`、
+  および `chunkDigests` / `x25519Unclamped`。
+- `resolveLineAccessToken` / `createPrimaryAccessToken`
+  （`base/request/auth_token.ts`）、`getRSACrypto`
+  （`base/login/rsa-verify.ts`）も非同期化。
+- WebCrypto が必須になった。`crypto.subtle` が無い環境（非セキュア
+  コンテキスト、古い Node.js）では、該当操作が明示的なエラーで失敗する
+  （黙って別経路へは落ちない）。Node.js 19+ とセキュアコンテキストの
+  ブラウザは満たす。
+
+### 制約・注意点
+
+- AES-GCM の nonce は WebCrypto 実装依存で短いものが拒否される
+  （Node.js では 12 バイト未満が `OperationError`）。Letter Sealing v2
+  の nonce は 12 バイトなので実用上問題ないが、8 バイト nonce の
+  node:crypto 対照テストは外した。
+- HMAC の空鍵は WebCrypto が拒否する（従来の内製は受け付けた）。
+  実使用の鍵は非空。
+- HKDF の空 salt は従来通り 32 バイトのゼロとして扱う。長さ 0 は
+  空を返す。
+- 定数時間性: 内製が残る AES-ECB / AES-GCM-SIV の POLYVAL / X25519 /
+  RSA PKCS1-v1_5（BigInt）は定数時間ではない。GHASH の内製は消えた。
