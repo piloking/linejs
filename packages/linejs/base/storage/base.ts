@@ -2,7 +2,17 @@ import type { LooseType } from "../types.ts";
 
 export interface Storage {
 	Key: string;
-	Value: string | number | boolean | null | Record<string | number, LooseType>;
+	// Values are stored as-is (structured clone in IndexedDB, JSON in
+	// file/localStorage backends): callers must not JSON-stringify
+	// objects before set(), and get() returns the object itself.
+	// Arrays are included for list-shaped values (e.g. sync state).
+	Value:
+		| string
+		| number
+		| boolean
+		| null
+		| Record<string | number, LooseType>
+		| LooseType[];
 }
 
 /**

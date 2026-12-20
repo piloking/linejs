@@ -12,7 +12,7 @@ export const DEFAULT_SYNC_DATA_KEY = "syncData";
 
 export interface SyncStorage {
 	get(key: string): Promise<unknown>;
-	set(key: string, value: string): Promise<void>;
+	set(key: string, value: Record<string, unknown>): Promise<void>;
 }
 
 function revisionToString(value: number | bigint | undefined): string | undefined {
@@ -27,8 +27,9 @@ function revisionFromString(value: unknown): bigint | undefined {
 	return undefined;
 }
 
-export function serializeSyncData(sync: SyncData): string {
-	return JSON.stringify({
+/** Stored as an object value (no JSON stringification). */
+export function serializeSyncData(sync: SyncData): Record<string, unknown> {
+	return {
 		v: 1,
 		square: sync.square,
 		talk: {
@@ -36,19 +37,12 @@ export function serializeSyncData(sync: SyncData): string {
 			globalRev: revisionToString(sync.talk.globalRev),
 			individualRev: revisionToString(sync.talk.individualRev),
 		},
-	});
+	};
 }
 
 /** Parse stored sync data; returns null for anything unrecognized. */
 export function parseSyncData(raw: unknown): SyncData | null {
-	let value: unknown = raw;
-	if (typeof raw === "string") {
-		try {
-			value = JSON.parse(raw);
-		} catch {
-			return null;
-		}
-	}
+	const value: unknown = raw;
 	if (typeof value !== "object" || value === null) return null;
 	const record = value as Record<string, unknown>;
 	const talk =

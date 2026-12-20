@@ -8,7 +8,7 @@ import { type NestedArray, Protocols, Thrift } from "../thrift/mod.ts";
 import { writeStruct } from "../thrift/readwrite/write.ts";
 
 function fixture(ids = [10, 20, 30, 40, 50, 60, 70, 80], corrupt = false) {
-	const saved = new Map<string, string>();
+	const saved = new Map<string, any>();
 	const e2ee = new E2EE({
 		thrift: new Thrift(),
 		storage: {
@@ -57,7 +57,7 @@ test("login keychain selects the requested eighth entry and preserves every gene
 	assert.deepEqual(result?.pubKey, new Uint8Array(f.keys[7].pubKey));
 	assert.deepEqual(f.saved.size, 8);
 	for (const key of f.keys) {
-		const stored = JSON.parse(f.saved.get(`e2eeKeys:${key.keyId}`)!);
+		const stored = f.saved.get(`e2eeKeys:${key.keyId}`) as { keyId: number; privKey: string };
 		assert.deepEqual(stored.keyId, key.keyId);
 		assert.deepEqual(stored.privKey, key.privKey.toString("base64"));
 	}
@@ -111,11 +111,11 @@ test("re-login repairs stale mid alias through its corrected per-ID key", async 
 	f.e2ee.client.storage.get = (key) => Promise.resolve(f.saved.get(key) ?? null);
 	f.saved.set(
 		"e2eeKeys:u-self",
-		JSON.stringify({
+		{
 			keyId: 80,
 			privKey: f.keys[0].privKey.toString("base64"),
 			pubKey: f.keys[0].pubKey.toString("base64"),
-		}),
+		},
 	);
 	await f.e2ee.decodeE2EEKeyV1(f.data, f.secret);
 	const selfKey = await f.e2ee.getE2EESelfKeyData("u-self");

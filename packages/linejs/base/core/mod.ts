@@ -258,16 +258,18 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 		// requests. Otherwise each storage read can reset the counter to zero.
 		const next = this.#reqseqQueue.then(async () => {
 			if (!this.reqseqs) {
-				this.reqseqs = JSON.parse(
-					((await this.storage.get("reqseq")) ?? "{}").toString(),
-				) as Record<string, number>;
+				const stored = await this.storage.get("reqseq");
+				this.reqseqs =
+					typeof stored === "object" && stored !== null && !Array.isArray(stored)
+						? (stored as Record<string, number>)
+						: {};
 			}
 			if (!this.reqseqs[name]) {
 				this.reqseqs[name] = 0;
 			}
 			const seq = this.reqseqs[name];
 			this.reqseqs[name]++;
-			await this.storage.set("reqseq", JSON.stringify(this.reqseqs));
+			await this.storage.set("reqseq", { ...this.reqseqs });
 			return seq;
 		});
 		// A failed storage operation must not poison subsequent allocations.

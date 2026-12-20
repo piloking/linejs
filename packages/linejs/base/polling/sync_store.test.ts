@@ -26,10 +26,10 @@ test("sync data round-trips through serialization, bigint-safe", () => {
 });
 
 test("load/save go through the storage adapter and tolerate failures", async () => {
-	const data = new Map<string, string>();
+	const data = new Map<string, unknown>();
 	const storage = {
 		get: (key: string) => Promise.resolve(data.get(key)),
-		set: (key: string, value: string) => {
+		set: (key: string, value: Record<string, unknown>) => {
 			data.set(key, value);
 			return Promise.resolve();
 		},

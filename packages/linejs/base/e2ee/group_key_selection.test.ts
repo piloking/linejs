@@ -31,7 +31,7 @@ function sharedKeyMaterial(keyId: number): Buffer {
 }
 
 function makeFixture(opts: { served: number[]; lastKeyId: number }) {
-	const store = new Map<string, string>();
+	const store = new Map<string, any>();
 	const calls: Call[] = [];
 	const sharedKeys = new Map<number, Record<string, unknown>>();
 
@@ -76,10 +76,10 @@ function makeFixture(opts: { served: number[]; lastKeyId: number }) {
 	const creator = keyPair();
 	store.set(
 		`e2eeKeys:${RECEIVER_KEY_ID}`,
-		JSON.stringify({
+		{
 			privKey: Buffer.from(self.secretKey).toString("base64"),
 			pubKey: Buffer.from(self.publicKey).toString("base64"),
-		}),
+		},
 	);
 	// Pre-seed the creator's public key so the unwrap needs no extra RPC.
 	store.set(
@@ -119,9 +119,8 @@ function expectedPrivKey(keyId: number): string {
 	return sharedKeyMaterial(keyId).toString("base64");
 }
 
-function cachedAt(store: Map<string, string>, key: string) {
-	const raw = store.get(key);
-	return raw === undefined ? undefined : JSON.parse(raw);
+function cachedAt(store: Map<string, unknown>, key: string) {
+	return store.get(key);
 }
 
 test("group key — a cached generation is returned without any RPC", async () => {
@@ -131,7 +130,7 @@ test("group key — a cached generation is returned without any RPC", async () =
 	});
 	store.set(
 		`e2eeGroupKeys:${GROUP_MID}:7`,
-		JSON.stringify({ privKey: expectedPrivKey(7), keyId: 7 }),
+		{ privKey: expectedPrivKey(7), keyId: 7 },
 	);
 
 	const key = await e2ee.getE2EELocalPublicKey(GROUP_MID, 7);
@@ -148,7 +147,7 @@ test("group key — the legacy single slot is still honoured when it matches", a
 	// A storage written before the per-keyId slot existed.
 	store.set(
 		`e2eeGroupKeys:${GROUP_MID}`,
-		JSON.stringify({ privKey: expectedPrivKey(7), keyId: 7 }),
+		{ privKey: expectedPrivKey(7), keyId: 7 },
 	);
 
 	const key = await e2ee.getE2EELocalPublicKey(GROUP_MID, 7);
@@ -165,7 +164,7 @@ test("group key — a requested generation is fetched by id, not as the last key
 	// The cache holds the current generation; the message needs the older one.
 	store.set(
 		`e2eeGroupKeys:${GROUP_MID}`,
-		JSON.stringify({ privKey: expectedPrivKey(9), keyId: 9 }),
+		{ privKey: expectedPrivKey(9), keyId: 9 },
 	);
 
 	const key = await e2ee.getE2EELocalPublicKey(GROUP_MID, 7);

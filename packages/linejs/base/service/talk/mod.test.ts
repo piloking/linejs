@@ -83,7 +83,7 @@ test("concurrent reactions allocate distinct persisted sequences on a fresh clie
 		Array.from({ length: 5 }, () => base.talk.react({ id: 42n, reaction: "NICE" })),
 	);
 	assert.deepEqual(sequences, [0, 1, 2, 3, 4]);
-	assert.deepEqual(JSON.parse(String(await base.storage.get("reqseq"))), {
+	assert.deepEqual(await base.storage.get("reqseq"), {
 		talk: 5,
 	});
 });
@@ -231,7 +231,7 @@ test("sequence allocation recovers from failed persistence without reusing an al
 	base.storage.set = set;
 	assert.deepEqual(await base.getReqseq(), 1);
 	assert.deepEqual(await base.getReqseq("square"), 0);
-	assert.deepEqual(JSON.parse(String(await base.storage.get("reqseq"))), {
+	assert.deepEqual(await base.storage.get("reqseq"), {
 		talk: 2,
 		square: 1,
 	});

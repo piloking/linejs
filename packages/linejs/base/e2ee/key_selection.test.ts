@@ -21,11 +21,11 @@ function makeE2EE(opts: {
 				if (!m) return Promise.resolve(null);
 				const id = m[1];
 				if (id === "u-self") {
-					return Promise.resolve(JSON.stringify(opts.latestKey));
+					return Promise.resolve(opts.latestKey);
 				}
 				lookups.push(id);
 				if (opts.keysByKeyId[id]) {
-					return Promise.resolve(JSON.stringify(opts.keysByKeyId[id]));
+					return Promise.resolve(opts.keysByKeyId[id]);
 				}
 				return Promise.resolve(null);
 			},

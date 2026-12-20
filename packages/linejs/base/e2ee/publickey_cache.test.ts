@@ -8,7 +8,7 @@ import { E2EE } from "./mod.ts";
  *  returned the first contact's cached public key without any RPC, producing
  *  a wrong ECDH shared secret. */
 function makeE2EE() {
-	const store = new Map<string, string>();
+	const store = new Map<string, any>();
 	const negotiatedFor: string[] = [];
 	const fakeBase = {
 		profile: { mid: "u-self" },

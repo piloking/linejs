@@ -48,7 +48,7 @@ test("x25519Unclamped — an unclamped key agrees with its unclamped public key"
 	assert.notDeepEqual(fromGroup, x25519(groupKey, memberPub));
 });
 
-function fakeE2EE(store = new Map<string, string>(), talk: Record<string, unknown> = {}) {
+function fakeE2EE(store = new Map<string, any>(), talk: Record<string, unknown> = {}) {
 	const base = {
 		profile: { mid: "u-self" },
 		storage: {
@@ -89,12 +89,12 @@ test("decryptE2EEMessageV2 — an unclamped group key reads both conventions", (
 });
 
 test("tryRegisterE2EEGroupKey — registers a clamped group key", async () => {
-	const store = new Map<string, string>();
+	const store = new Map<string, any>();
 	const self = clampX25519(crypto.randomBytes(32));
 	const selfPub = Buffer.from(x25519(self, BASE));
 	store.set(
 		"e2eeKeys:5",
-		JSON.stringify({ privKey: bytesToBase64(self), pubKey: selfPub.toString("base64") }),
+		{ privKey: bytesToBase64(self), pubKey: selfPub.toString("base64") },
 	);
 	let registered: { members: string[]; encryptedSharedKeys: Uint8Array[] } | undefined;
 	const e2ee = fakeE2EE(store, {

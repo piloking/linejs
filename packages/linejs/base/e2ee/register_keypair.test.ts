@@ -4,7 +4,7 @@ import { E2EE } from "./mod.ts";
 
 test("registerE2EEKeyPair sends the raw 32-byte public key", async () => {
 	let registeredPublicKey: unknown;
-	const stored = new Map<string, string>();
+	const stored = new Map<string, any>();
 	const fakeBase = {
 		profile: { mid: "u-self" },
 		storage: {

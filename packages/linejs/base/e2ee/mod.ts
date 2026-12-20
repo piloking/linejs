@@ -355,8 +355,8 @@ export class E2EE {
 	public async getE2EEUsableInfo(mid: string): Promise<E2EEUsableInfo | undefined> {
 		try {
 			const raw = await this.client.storage?.get(`e2eeUsableInfo:${mid}`);
-			if (typeof raw !== "string") return undefined;
-			const parsed = JSON.parse(raw) as E2EEUsableInfo;
+			if (typeof raw !== "object" || raw === null) return undefined;
+			const parsed = raw as unknown as E2EEUsableInfo;
 			return {
 				currentKeyId: typeof parsed.currentKeyId === "number" ? parsed.currentKeyId : undefined,
 				specVersion: typeof parsed.specVersion === "number" ? parsed.specVersion : undefined,
@@ -368,7 +368,7 @@ export class E2EE {
 	}
 
 	private async saveE2EEUsableInfo(mid: string, info: E2EEUsableInfo): Promise<void> {
-		await this.client.storage?.set(`e2eeUsableInfo:${mid}`, JSON.stringify(info));
+		await this.client.storage?.set(`e2eeUsableInfo:${mid}`, { ...info });
 	}
 
 	/**
@@ -440,7 +440,7 @@ export class E2EE {
 
 	public async getE2EESelfKeyData(mid: string): Promise<LooseType> {
 		try {
-			const keyData = JSON.parse((await this.client.storage.get("e2eeKeys:" + mid)) as string);
+			const keyData = (await this.client.storage.get("e2eeKeys:" + mid)) as LooseType;
 			if (keyData && keyData.privKey && keyData.pubKey) {
 				// A new QR login can repair an old mislabelled key without deleting storage.
 				const refreshed =
@@ -470,16 +470,16 @@ export class E2EE {
 	}
 	public async getE2EESelfKeyDataByKeyId(keyId: string | number): Promise<LooseType> {
 		try {
-			return JSON.parse((await this.client.storage.get("e2eeKeys:" + keyId)) as string);
+			return (await this.client.storage.get("e2eeKeys:" + keyId)) as LooseType;
 		} catch (_e) {
 			/* Do Nothing */
 		}
 	}
 	public async saveE2EESelfKeyDataByKeyId(keyId: string | number, value: LooseType) {
-		await this.client.storage.set("e2eeKeys:" + keyId, JSON.stringify(value));
+		await this.client.storage.set("e2eeKeys:" + keyId, value);
 	}
 	public async saveE2EESelfKeyData(value: LooseType) {
-		await this.client.storage.set("e2eeKeys:" + this.client.profile?.mid, JSON.stringify(value));
+		await this.client.storage.set("e2eeKeys:" + this.client.profile?.mid, value);
 	}
 	public async getE2EELocalPublicKey(
 		mid: string,
@@ -595,11 +595,11 @@ export class E2EE {
 		// is the real cache; the unsuffixed one is read for storages written
 		// by earlier versions.
 		for (const cacheKey of [`e2eeGroupKeys:${mid}:${keyId}`, `e2eeGroupKeys:${mid}`]) {
-			const cached = (await this.client.storage.get(cacheKey)) as string;
-			if (!cached) {
+			const cached = await this.client.storage.get(cacheKey);
+			if (!cached || typeof cached !== "object") {
 				continue;
 			}
-			const groupKey = JSON.parse(cached) as GroupKey;
+			const groupKey = cached as unknown as GroupKey;
 			if (Number(groupKey.keyId) === keyId) {
 				return groupKey;
 			}
@@ -639,7 +639,6 @@ export class E2EE {
 			privKey: decrypted,
 			keyId: groupKeyId,
 		};
-		const key = JSON.stringify(data);
 		// The group response is the group's usable info: its spec version and
 		// allowed content types decide how later sends are encrypted.
 		await this.saveE2EEUsableInfo(mid, {
@@ -647,10 +646,10 @@ export class E2EE {
 			specVersion: e2eeGroupSharedKey.specVersion,
 			allowedTypes: normalizeAllowedTypes(e2eeGroupSharedKey.allowedTypes),
 		});
-		await this.client.storage.set(`e2eeGroupKeys:${mid}:${groupKeyId}`, key);
+		await this.client.storage.set(`e2eeGroupKeys:${mid}:${groupKeyId}`, { ...data });
 		// Consumers that predate the per-keyId slot only know the unsuffixed
 		// one, so keep it pointing at the key used most recently.
-		await this.client.storage.set(`e2eeGroupKeys:${mid}`, key);
+		await this.client.storage.set(`e2eeGroupKeys:${mid}`, { ...data });
 		return data;
 	}
 	public async tryRegisterE2EEGroupKey(chatMid: string): Promise<LINETypes.Pb1_U3> {
@@ -784,15 +783,12 @@ export class E2EE {
 			this.loginKey = { keyId, privKey };
 			// Keep historical generations under their own IDs, never the selected ID.
 			for (const key of keys) {
-				await this.client.storage.set(
-					"e2eeKeys:" + key.keyId,
-					JSON.stringify({
-						keyId: key.keyId,
-						privKey: bytesToBase64(key.privKey),
-						pubKey: bytesToBase64(key.pubKey),
-						e2eeVersion,
-					}),
-				);
+				await this.client.storage.set("e2eeKeys:" + key.keyId, {
+					keyId: key.keyId,
+					privKey: bytesToBase64(key.privKey),
+					pubKey: bytesToBase64(key.pubKey),
+					e2eeVersion,
+				});
 			}
 			return {
 				keyId,
@@ -1708,7 +1704,7 @@ export class E2EE {
 				pubKey: bytesToBase64(pubKey),
 				e2eeVersion: 1,
 			};
-			await this.client.storage.set("e2eeKeys:" + keyId, JSON.stringify(keyData));
+			await this.client.storage.set("e2eeKeys:" + keyId, keyData);
 			await this.saveE2EESelfKeyData(keyData);
 			this.e2eeLog("registerE2EEKeyPairSuccess", { keyId });
 			return { keyId, privKey, pubKey, e2eeVersion: 1 };

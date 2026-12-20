@@ -25,7 +25,7 @@ function keyPair(): { privKey: Uint8Array; pubKey: Uint8Array } {
 	return { privKey, pubKey: x25519PublicKey(privKey) };
 }
 
-function memoryStorage(store = new Map<string, string>()) {
+function memoryStorage(store = new Map<string, any>()) {
 	return {
 		store,
 		get: (key: string) => Promise.resolve(store.get(key) ?? null),
@@ -247,19 +247,19 @@ function makeClientE2EE(options: StubOptions = {}) {
 	const storage = memoryStorage();
 	storage.store.set(
 		`e2eeKeys:${SELF_MID}`,
-		JSON.stringify({
+		{
 			keyId: 3,
 			privKey: bytesToBase64(alice.privKey),
 			pubKey: bytesToBase64(alice.pubKey),
-		}),
+		},
 	);
 	storage.store.set(
 		"e2eeKeys:3",
-		JSON.stringify({
+		{
 			keyId: 3,
 			privKey: bytesToBase64(alice.privKey),
 			pubKey: bytesToBase64(alice.pubKey),
-		}),
+		},
 	);
 	const e2ee = new E2EE({
 		profile: { mid: SELF_MID },
