@@ -171,3 +171,142 @@ test("RSA-OAEP-SHA1 and PKCS1-v1.5 encrypt decrypt under node:crypto", async () 
 		Buffer.from(message),
 	);
 });
+
+// FIPS 180-4 / RFC 4231 / RFC 5869 vectors.
+test("SHA-256, HMAC-SHA256 and HKDF-SHA256 known vectors", async () => {
+	const { createHash, createHmac, hkdfSync } = await import("node:crypto");
+	const { sha256, hmacSha256, hkdfSha256 } = await import("./sha256.ts");
+	assert.equal(
+		bytesToHex(sha256(utf8Encode("abc"))),
+		"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+	);
+	assert.equal(
+		bytesToHex(sha256(utf8Encode("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))),
+		"248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+	);
+	const data = utf8Encode("letter sealing key derivation");
+	assert.deepEqual(sha256(data), new Uint8Array(createHash("sha256").update(data).digest()));
+	// RFC 4231 test case 1.
+	assert.equal(
+		bytesToHex(hmacSha256(new Uint8Array(20).fill(0x0b), utf8Encode("Hi There"))),
+		"b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7",
+	);
+	const key = utf8Encode("media-mac-key");
+	assert.deepEqual(
+		hmacSha256(key, data),
+		new Uint8Array(createHmac("sha256", key).update(data).digest()),
+	);
+	// RFC 5869 test case 1.
+	assert.equal(
+		bytesToHex(
+			hkdfSha256(
+				new Uint8Array(22).fill(0x0b),
+				hexToBytes("000102030405060708090a0b0c"),
+				hexToBytes("f0f1f2f3f4f5f6f7f8f9"),
+				42,
+			),
+		),
+		"3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
+	);
+	// Empty salt must match Node.js crypto.hkdf (media key material).
+	assert.deepEqual(
+		hkdfSha256(new Uint8Array(32).fill(7), new Uint8Array(0), utf8Encode("FileEncryption"), 76),
+		new Uint8Array(
+			hkdfSync("sha256", new Uint8Array(32).fill(7), new Uint8Array(0), "FileEncryption", 76),
+		),
+	);
+});
+
+// NIST SP 800-38D / McGrew-Viega GCM vectors, cross-checked with node:crypto.
+test("AES-GCM known vectors and node:crypto agreement", async () => {
+	const { createCipheriv, randomBytes } = await import("node:crypto");
+	const { aesGcmDecrypt, aesGcmEncrypt } = await import("./aes_gcm.ts");
+	// AES-128, zero key/nonce, empty plaintext and AAD: tag only.
+	assert.equal(
+		bytesToHex(aesGcmEncrypt(new Uint8Array(16), new Uint8Array(12), new Uint8Array(0))),
+		"58e2fccefa7e3061367f1d57a4e7455a",
+	);
+	// AES-128 / AES-256, zero key/nonce, 16 zero plaintext bytes.
+	assert.equal(
+		bytesToHex(aesGcmEncrypt(new Uint8Array(16), new Uint8Array(12), new Uint8Array(16))),
+		"0388dace60b6a392f328c2b971b2fe78" + "ab6e47d42cec13bdf53a67b21257bddf",
+	);
+	assert.equal(
+		bytesToHex(aesGcmEncrypt(new Uint8Array(32), new Uint8Array(12), new Uint8Array(16))),
+		"cea7403d4d606b6e074ec5d3baf39d18" + "d0d1c8a799996bf0265b98b5d48ab919",
+	);
+	for (const [keyLength, nonceLength] of [
+		[32, 12],
+		[16, 12],
+		[32, 16],
+		[32, 8],
+	] as const) {
+		const key = new Uint8Array(randomBytes(keyLength));
+		const nonce = new Uint8Array(randomBytes(nonceLength));
+		const plaintext = new Uint8Array(randomBytes(37));
+		const aad = new Uint8Array(randomBytes(20));
+		const cipher = createCipheriv(`aes-${keyLength * 8}-gcm` as "aes-256-gcm", key, nonce);
+		cipher.setAAD(aad);
+		const expected = Buffer.concat([cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
+		const actual = aesGcmEncrypt(key, nonce, plaintext, aad);
+		assert.deepEqual(actual, new Uint8Array(expected));
+		assert.deepEqual(aesGcmDecrypt(key, nonce, actual, aad), plaintext);
+		const tampered = Uint8Array.from(actual);
+		tampered[tampered.length - 1] ^= 1;
+		assert.throws(() => aesGcmDecrypt(key, nonce, tampered, aad));
+	}
+});
+
+// RFC 8452 Appendix C vectors.
+test("AES-GCM-SIV known vectors", async () => {
+	const { aesGcmSivDecrypt, aesGcmSivEncrypt } = await import("./aes_gcm_siv.ts");
+	const cases: Array<[string, string, string, string, string]> = [
+		// key, nonce, aad, plaintext, ciphertext+tag
+		[
+			"01000000000000000000000000000000",
+			"030000000000000000000000",
+			"01",
+			"0200000000000000",
+			"1e6daba35669f4273b0a1a2560969cdf790d99759abd1508",
+		],
+		[
+			"0100000000000000000000000000000000000000000000000000000000000000",
+			"030000000000000000000000",
+			"01",
+			"0200000000000000",
+			"1de22967237a813291213f267e3b452f02d01ae33e4ec854",
+		],
+		[
+			"01000000000000000000000000000000",
+			"030000000000000000000000",
+			"",
+			"",
+			"dc20e2d83f25705bb49e439eca56de25",
+		],
+		[
+			"01000000000000000000000000000000",
+			"030000000000000000000000",
+			"02",
+			"010000000000000000000000",
+			"4bf5d7884da143fe3917f2b6c960a1cda4acf9274a11c073b19c8bca",
+		],
+	];
+	for (const [key, nonce, aad, plaintext, expected] of cases) {
+		const encrypted = aesGcmSivEncrypt(
+			hexToBytes(key),
+			hexToBytes(nonce),
+			hexToBytes(plaintext),
+			hexToBytes(aad),
+		);
+		assert.equal(bytesToHex(encrypted), expected);
+		assert.deepEqual(
+			aesGcmSivDecrypt(hexToBytes(key), hexToBytes(nonce), encrypted, hexToBytes(aad)),
+			hexToBytes(plaintext),
+		);
+		const tampered = Uint8Array.from(encrypted);
+		tampered[0] ^= 1;
+		assert.throws(() =>
+			aesGcmSivDecrypt(hexToBytes(key), hexToBytes(nonce), tampered, hexToBytes(aad)),
+		);
+	}
+});

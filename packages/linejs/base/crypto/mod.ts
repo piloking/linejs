@@ -10,7 +10,10 @@ export {
 	aesEcbDecrypt,
 	aesEcbEncrypt,
 } from "./aes.ts";
+export { aesGcmDecrypt, aesGcmEncrypt } from "./aes_gcm.ts";
+export { aesGcmSivDecrypt, aesGcmSivEncrypt } from "./aes_gcm_siv.ts";
 export { md5 } from "./md5.ts";
+export { hkdfSha256, hmacSha256, sha256 } from "./sha256.ts";
 export { hmacSha1, sha1 } from "./sha1.ts";
 export {
 	parseRsaPublicKeyDer,
