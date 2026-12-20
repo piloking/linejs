@@ -110,12 +110,24 @@ export class SquareService implements BaseService {
 		);
 	}
 
+	/**
+	 * Measured against the real server (2026-12-21):
+	 * - No `direction` and no `syncToken`: the latest `limit` events in
+	 *   ascending order, plus `syncToken` and `continuationToken`.
+	 * - `direction: "BACKWARD"` without a `syncToken`: zero events,
+	 *   `syncToken` only (not usable as the initial history fetch).
+	 * - `direction: "BACKWARD"` with the oldest fetched event's
+	 *   `syncToken`: the next older page, in descending order.
+	 */
 	async fetchSquareChatEvents(options: {
 		squareChatMid: string;
 		threadMid?: string;
 		syncToken?: string;
 		limit?: number;
 		direction?: LINETypes.FetchDirection;
+		inclusive?: LINETypes.BooleanState;
+		continuationToken?: string;
+		fetchType?: LINETypes.FetchType;
 	}): Promise<LINETypes.SquareService_fetchSquareChatEvents_result["success"]> {
 		return await this.client.request.request(
 			LINEStruct.SquareService_fetchSquareChatEvents_args({
