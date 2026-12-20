@@ -809,7 +809,10 @@ export class TalkService implements BaseService {
 	 */
 	async react(options: {
 		id: bigint | number;
-		reaction: LINETypes.MessageReactionType;
+		/** Predefined reaction; mutually exclusive with paidReaction. */
+		reaction?: LINETypes.MessageReactionType;
+		/** Paid (LINE emoji / sticon) reaction, Talk only. */
+		paidReaction?: LINETypes.PaidReactionType;
 		reqSeq?: number;
 	}): Promise<void> {
 		// Every other talk request carries the client's monotonic sequence
@@ -821,9 +824,9 @@ export class TalkService implements BaseService {
 				reactRequest: {
 					reqSeq,
 					messageId: options.id,
-					reactionType: {
-						predefinedReactionType: options.reaction,
-					},
+					reactionType: options.paidReaction
+						? { paidReactionType: options.paidReaction }
+						: { predefinedReactionType: options.reaction },
 				},
 			}),
 			"react",

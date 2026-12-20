@@ -12922,8 +12922,16 @@ export interface Reaction {
 	reactionType: ReactionType;
 }
 
+export interface PaidReactionType {
+	productId: string;
+	emojiId: string;
+	resourceType: StickerResourceType;
+	version: Int64;
+}
+
 export interface ReactionType {
 	predefinedReactionType: MessageReactionType;
+	paidReactionType: PaidReactionType;
 }
 
 export interface RecommendationDetail {
