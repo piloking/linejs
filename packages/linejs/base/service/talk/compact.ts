@@ -1,4 +1,4 @@
-import { Buffer } from "node:buffer";
+import { concatBytes, utf8Encode } from "../../core/bytes.ts";
 
 export const COMPACT_PLAIN_MESSAGE_ENDPOINT = "/CA5";
 export const COMPACT_E2EE_MESSAGE_ENDPOINT = "/ECA5";
@@ -102,12 +102,13 @@ export function decodeCompactMessageResponse(data: Uint8Array): CompactMessageRe
 }
 
 export function encodeCompactText(text: string): Uint8Array {
-	const utf8 = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, "utf8")]);
-	const utf16 = Buffer.allocUnsafe(2 + text.length * 2);
+	const utf8 = concatBytes([Uint8Array.from([0xef, 0xbb, 0xbf]), utf8Encode(text)]);
+	const utf16 = new Uint8Array(2 + text.length * 2);
 	utf16[0] = 0xff;
 	utf16[1] = 0xfe;
+	const utf16View = new DataView(utf16.buffer);
 	for (let i = 0; i < text.length; i++) {
-		utf16.writeUInt16LE(text.charCodeAt(i), 2 + i * 2);
+		utf16View.setUint16(2 + i * 2, text.charCodeAt(i), true);
 	}
 	return utf8.length > utf16.length ? utf16 : utf8;
 }

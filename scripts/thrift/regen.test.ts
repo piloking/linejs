@@ -5,7 +5,7 @@
  *
  * Both files are generated but tracked, so nothing stops a hand edit from
  * landing in one of them. That used to happen: `Pb1_C13097n4.keyData` was
- * widened to `string | Buffer` by hand, the generator did not know the field
+ * widened to `string | Uint8Array` by hand, the generator did not know the field
  * was Thrift `binary`, and the next APK sync silently reverted it — taking
  * E2EE key registration out of the type check with it. struct.ts had drifted the
  * other way and was missing a writer the schema had gained.
@@ -88,17 +88,18 @@ test("thrift.ts binary markers survive into both generated artefacts", async () 
 	assert.isOk(binaryFields.length > 0, "expected at least one binary field declared in thrift.ts");
 
 	const types = await readFile(join(linejsRoot, "packages/types/line_types.ts"), "utf8");
-	assert.isOk(types.includes("keyData: string | Buffer;"));
+	assert.isOk(types.includes("keyData: string | Uint8Array;"));
 
 	const writers = await readFile(
 		join(linejsRoot, "packages/linejs/base/thrift/readwrite/struct.ts"),
 		"utf8",
 	);
-	assert.isOk(writers.includes('import type { Buffer } from "node:buffer";'));
-	assert.isOk(writers.includes("param.keyData as string | Buffer | undefined"));
+	assert.isNotOk(writers.includes('from "node:buffer"'));
+	assert.isOk(writers.includes("param.keyData as string | Uint8Array | undefined"));
 	// Binary *containers* deliberately carry no cast: NestedArray's list/set/map
 	// arms end in `unknown[]`, so the element type is unconstrained, while the
-	// scalar arm is `string | Buffer | undefined` and PartialDeep breaks Buffer
+	// scalar arm is `string | Uint8Array | undefined` and PartialDeep breaks
+	// Uint8Array
 	// assignability. If someone narrows those arms, the type check will fail
 	// here rather than in a generated file nobody reads.
 	assert.isOk(writers.includes("[11, param.chunks]"));

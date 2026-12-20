@@ -31,6 +31,7 @@
 		"./base": "./base/mod.ts",
 		"./call": "./client/features/call/mod.ts",
 		"./storage": "./base/storage/mod.ts",
+		"./storage/file": "./base/storage/file.ts",
 		"./thrift": "./base/thrift/mod.ts"
 	},
 	"publishConfig": {
@@ -54,6 +55,10 @@
 				"types": "./dist/base/storage/mod.d.mts",
 				"import": "./dist/base/storage/mod.mjs"
 			},
+			"./storage/file": {
+				"types": "./dist/base/storage/file.d.mts",
+				"import": "./dist/base/storage/file.mjs"
+			},
 			"./thrift": {
 				"types": "./dist/base/thrift/mod.d.mts",
 				"import": "./dist/base/thrift/mod.mjs"
@@ -69,12 +74,7 @@
 	},
 	"dependencies": {
 		"@evex-dev/linejs-types": "^3.6.14",
-		"@noble/ciphers": "^2.2.0",
-		"@types/crypto-js": "^4.2.2",
-		"crypto-js": "^4.2.0",
-		"curve25519-js": "^0.0.4",
 		"opusscript": "^0.1.1",
-		"tweetnacl": "^1.0.3",
 		"undici": "^7.30.5"
 	},
 	"devDependencies": {

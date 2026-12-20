@@ -6,7 +6,6 @@
  */
 
 type Int64 = number | bigint;
-import type { Buffer } from "node:buffer";
 export type { Pb1_C13154r6 as Operation, Pb1_EnumC13151r3 as ContactRelation };
 export const enums: {
 	AR0_g: Record<AR0_g & string, AR0_g & number>;
@@ -9054,7 +9053,7 @@ export interface E2EEKeyChain {
 export interface E2EEMessageInfo {
 	contentType: ContentType;
 	contentMetadata: Record<string, string>;
-	chunks: (string | Buffer)[];
+	chunks: (string | Uint8Array)[];
 }
 
 export interface E2EEMetadata {
@@ -11659,7 +11658,7 @@ export interface Message {
 	contentPreview: string;
 	contentMetadata: Record<string, string>;
 	sessionId: number;
-	chunks: (string | Buffer)[];
+	chunks: (string | Uint8Array)[];
 	relatedMessageId: string;
 	messageRelationType: Pb1_EnumC13015h6;
 	readCount: number;
@@ -12233,7 +12232,7 @@ export interface Pb1_C13070l5 {}
 export interface Pb1_C13097n4 {
 	version: number;
 	keyId: number;
-	keyData: string | Buffer;
+	keyData: string | Uint8Array;
 	createdTime: Int64;
 }
 
@@ -19782,7 +19781,7 @@ export interface registerE2EEGroupKey_args {
 	chatMid: string;
 	members: string[];
 	keyIds: number[];
-	encryptedSharedKeys: (string | Buffer)[];
+	encryptedSharedKeys: (string | Uint8Array)[];
 }
 
 export interface registerE2EEGroupKey_result {

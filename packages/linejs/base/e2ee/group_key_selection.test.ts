@@ -1,7 +1,9 @@
 import { assert, test } from "vite-plus/test";
 import { Buffer } from "node:buffer";
 import crypto from "node:crypto";
-import nacl from "tweetnacl";
+import { clampX25519 } from "./mod.ts";
+import { x25519PublicKey } from "../crypto/x25519.ts";
+import { randomBytes } from "../core/bytes.ts";
 import { E2EE } from "./mod.ts";
 import { InternalError } from "../core/utils/error.ts";
 
@@ -66,8 +68,12 @@ function makeFixture(opts: { served: number[]; lastKeyId: number }) {
 	};
 	const e2ee = new E2EE(fakeBase as never);
 
-	const self = nacl.box.keyPair();
-	const creator = nacl.box.keyPair();
+	const keyPair = () => {
+		const secretKey = clampX25519(randomBytes(32));
+		return { secretKey, publicKey: x25519PublicKey(secretKey) };
+	};
+	const self = keyPair();
+	const creator = keyPair();
 	store.set(
 		`e2eeKeys:${RECEIVER_KEY_ID}`,
 		JSON.stringify({

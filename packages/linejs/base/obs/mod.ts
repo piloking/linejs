@@ -1,4 +1,4 @@
-import { Buffer } from "node:buffer";
+import { base64ToBytes, bytesToBase64, utf8Encode } from "../core/bytes.ts";
 import { type BaseClient, InternalError } from "../core/mod.ts";
 import { chunkDigests } from "../e2ee/mod.ts";
 import { MimeType } from "./mime.ts";
@@ -242,7 +242,7 @@ export class LineObs {
 		}
 		let headers: Record<string, string> = this.client.request.getHeader("POST");
 		headers["content-type"] = "application/octet-stream";
-		headers["X-Obs-Params"] = Buffer.from(JSON.stringify(params)).toString("base64");
+		headers["X-Obs-Params"] = bytesToBase64(utf8Encode(JSON.stringify(params)));
 
 		if (addHeaders) {
 			headers = { ...headers, ...addHeaders };
@@ -334,7 +334,7 @@ export class LineObs {
 		// LINE clients verify videos chunk by chunk while streaming them and
 		// refuse to play one tagged over the whole ciphertext (#291).
 		const { keyMaterial, encryptedData } = await this.client.e2ee.encryptByKeyMaterial(
-			Buffer.from(await data.arrayBuffer()),
+			new Uint8Array(await data.arrayBuffer()),
 			undefined,
 			oType === "video" ? { chunked: true } : {},
 		);
@@ -364,10 +364,10 @@ export class LineObs {
 			let previewEdata: Blob;
 			if (preview) {
 				const enc = await this.client.e2ee.encryptByKeyMaterial(
-					Buffer.from(await preview.arrayBuffer()),
-					Buffer.from(keyMaterial, "base64"),
+					new Uint8Array(await preview.arrayBuffer()),
+					base64ToBytes(keyMaterial),
 				);
-				// @ts-expect-error: Buffer is a valid BlobPart at runtime
+				// @ts-expect-error: Uint8Array is a valid BlobPart at runtime
 				previewEdata = new Blob([enc.encryptedData]);
 			} else {
 				previewEdata = edata;
@@ -392,9 +392,7 @@ export class LineObs {
 			// LINE official clients require the __ud-hash sidecar (concatenated
 			// 32-byte SHA-256 digests of each 128 KiB ciphertext chunk) to stream
 			// and verify E2EE videos (#291).
-			const digests = chunkDigests(
-				Buffer.from(encryptedData.subarray(0, encryptedData.length - 32)),
-			);
+			const digests = chunkDigests(encryptedData.subarray(0, encryptedData.length - 32));
 			await this.uploadObjectForService({
 				data: new Blob([new Uint8Array(digests)]),
 				oType: "file",
@@ -459,19 +457,21 @@ export class LineObs {
 			return null;
 		}
 		const { keyMaterial, fileName } = await this.client.e2ee.decryptE2EEDataMessage(message);
-		const talkMeta = Buffer.from(
-			JSON.stringify({
-				message: Buffer.from(
-					writeStruct(
-						[
-							[11, 4, id],
-							[15, 27, [12, []]],
-						],
-						TBinaryProtocol,
+		const talkMeta = bytesToBase64(
+			utf8Encode(
+				JSON.stringify({
+					message: bytesToBase64(
+						writeStruct(
+							[
+								[11, 4, id],
+								[15, 27, [12, []]],
+							],
+							TBinaryProtocol,
+						),
 					),
-				).toString("base64"),
-			}),
-		).toString("base64");
+				}),
+			),
+		);
 		const data = await this.downloadObjectForService({
 			oid: contentMetadata.OID,
 			obsPath: "talk/" + contentMetadata.SID,
@@ -481,7 +481,7 @@ export class LineObs {
 			[
 				// @ts-expect-error: will fix cuz typescript version change
 				await this.client.e2ee.decryptByKeyMaterial(
-					Buffer.from(await data.arrayBuffer()),
+					new Uint8Array(await data.arrayBuffer()),
 					keyMaterial,
 				),
 			],

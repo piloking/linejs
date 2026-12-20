@@ -1,28 +1,22 @@
 import { assert, test } from "vite-plus/test";
-import { Buffer } from "node:buffer";
-import { gcmsiv } from "@noble/ciphers/aes.js";
+import { E2EE } from "./mod.ts";
+import { bytesToHex, hexToBytes } from "../core/bytes.ts";
+import { aesGcmSivEncrypt } from "../crypto/aes_gcm_siv.ts";
 
 // RFC 8452 §C.2 test vector: AES-256-GCM-SIV with non-empty AAD.
 // key=01000000…, nonce=030000000000000000000000, aad=01, plaintext=0200000000000000
-// expected ciphertext+tag = 1de22967c4 + 57124df88f338e6b
+// expected ciphertext+tag = 1de22967237a8132… (full value below).  This used
+// to exercise @noble/ciphers directly; it now pins the in-house
+// implementation through the public E2EE entry point.
 test("AES-GCM-SIV: RFC 8452 §C.2 vector round-trips", () => {
-	const key = Buffer.from(
-		"0100000000000000000000000000000000000000000000000000000000000000",
-		"hex",
-	);
-	const nonce = Buffer.from("030000000000000000000000", "hex");
-	const aad = Buffer.from("01", "hex");
-	const plaintext = Buffer.from("0200000000000000", "hex");
+	const key = hexToBytes("0100000000000000000000000000000000000000000000000000000000000000");
+	const nonce = hexToBytes("030000000000000000000000");
+	const aad = hexToBytes("01");
+	const plaintext = hexToBytes("0200000000000000");
 
-	const aead = gcmsiv(
-		new Uint8Array(key.buffer, key.byteOffset, key.byteLength),
-		new Uint8Array(nonce.buffer, nonce.byteOffset, nonce.byteLength),
-		new Uint8Array(aad.buffer, aad.byteOffset, aad.byteLength),
-	);
-	const ct = aead.encrypt(
-		new Uint8Array(plaintext.buffer, plaintext.byteOffset, plaintext.byteLength),
-	);
-	// Decrypt back to plaintext
-	const dec = aead.decrypt(ct);
-	assert.deepEqual(Buffer.from(dec).toString("hex"), "0200000000000000");
+	const ct = aesGcmSivEncrypt(key, nonce, plaintext, aad);
+	assert.equal(bytesToHex(ct), "1de22967237a813291213f267e3b452f02d01ae33e4ec854");
+
+	const e2ee = new E2EE({ log: () => {} } as never);
+	assert.deepEqual(e2ee.decryptAESGCMSIV(key, nonce, ct, aad), plaintext);
 });

@@ -1,5 +1,5 @@
 import { loginWithAuthToken, loginWithPassword, loginWithQR } from "@evex-dev/linejs";
-import { FileStorage } from "@evex-dev/linejs/storage";
+import { FileStorage } from "@evex-dev/linejs/storage/file";
 import { Buffer } from "node:buffer";
 
 const client = await loginWithAuthToken("DUMMYTOKEN", {

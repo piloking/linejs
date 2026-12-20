@@ -7,6 +7,7 @@ export default defineConfig({
 			"base/mod": "base/mod.ts",
 			"client/features/call/mod": "client/features/call/mod.ts",
 			"base/storage/mod": "base/storage/mod.ts",
+			"base/storage/file": "base/storage/file.ts",
 			"base/thrift/mod": "base/thrift/mod.ts",
 		},
 		dts: true,

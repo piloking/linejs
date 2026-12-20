@@ -1,4 +1,4 @@
-import type { Buffer } from "node:buffer";
+import { bytesToHex } from "../../core/bytes.ts";
 import type { LooseType } from "../../types.ts";
 
 /**
@@ -26,17 +26,21 @@ export class TMoreCompactProtocol {
 	typeSequence: number[] = []; // Decoded type sequence from header
 	stringTable: string[] = []; // String lookup table
 	reserved: unknown[] = []; // Reserved for future use
-	bufferToHexArray: (data: Buffer) => string[];
+	bufferToHexArray: (data: Uint8Array) => string[];
 	lastFieldId: number = 0; // Last read field ID
 	currentPosition: number = 0; // Current position in buffer
 	lastStringId: bigint = 0n; // Last string ID for delta encoding
-	data!: Buffer; // Input data buffer
+	data!: Uint8Array; // Input data buffer
 	public res: LooseType = null; // Parsed result
 	public dummyProtocol?: DummyProtocol; // Dummy protocol data
 	baseException: { [key: string]: number };
 	readWith?: string;
 
-	constructor(inputData?: Buffer, baseException?: { [key: string]: number }, readWith?: string) {
+	constructor(
+		inputData?: Uint8Array,
+		baseException?: { [key: string]: number },
+		readWith?: string,
+	) {
 		this.buildHuffmanNode = this.buildHuffmanNodeImpl.bind(this);
 		this.bufferToHexArray = this.convertBufferToHexArray.bind(this);
 		this.initializeHuffmanTree(); // Initialize Huffman tree
@@ -76,7 +80,7 @@ export class TMoreCompactProtocol {
 	}
 
 	// Set data and parse
-	setDataAndParse(inputData: Buffer): void {
+	setDataAndParse(inputData: Uint8Array): void {
 		this.data = inputData;
 		this.parseHeader();
 	}
@@ -137,7 +141,11 @@ export class TMoreCompactProtocol {
 			this.currentPosition += 1;
 		} else if (typeId === 4) {
 			// DOUBLE
-			value = this.data.readDoubleLE(this.currentPosition);
+			value = new DataView(
+				this.data.buffer,
+				this.data.byteOffset + this.currentPosition,
+				8,
+			).getFloat64(0, true);
 			this.currentPosition += 8;
 		} else if (typeId === 8) {
 			// I32 (zigzag varint)
@@ -234,7 +242,7 @@ export class TMoreCompactProtocol {
 		for (let i = 0; i < tableSize; i++) {
 			const m =
 				String.fromCharCode(this.data[this.currentPosition]) +
-				this.data.subarray(this.currentPosition + 1, this.currentPosition + 17).toString("hex");
+				bytesToHex(this.data.subarray(this.currentPosition + 1, this.currentPosition + 17));
 			this.stringTable.push(m);
 			this.currentPosition += 17;
 		}
@@ -269,10 +277,10 @@ export class TMoreCompactProtocol {
 	}
 
 	// Read string
-	readString(): string | Buffer {
+	readString(): string | Uint8Array {
 		const length = this.readVarint();
 		const buffer = this.data.subarray(this.currentPosition, this.currentPosition + length);
-		let result: string | Buffer;
+		let result: string | Uint8Array;
 
 		try {
 			result = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
@@ -289,7 +297,7 @@ export class TMoreCompactProtocol {
 		this.currentPosition = 3;
 
 		if (this.data.length === 4) {
-			throw new Error(`Invalid data: ${this.data.toString("hex")} (code: 20)`);
+			throw new Error(`Invalid data: ${bytesToHex(this.data)} (code: 20)`);
 		}
 
 		const headerLength = this.readVarint();
@@ -344,7 +352,7 @@ export class TMoreCompactProtocol {
 	}
 
 	// Read varint (with optional return length)
-	readVarintWithoutIncrement(buffer: Buffer, _returnLength: boolean = false): number {
+	readVarintWithoutIncrement(buffer: Uint8Array, _returnLength: boolean = false): number {
 		let result = BigInt(0);
 		let shift = 0;
 		let index = 0;
@@ -412,7 +420,7 @@ export class TMoreCompactProtocol {
 	}
 
 	// Convert buffer to hex string array
-	convertBufferToHexArray(buffer: Buffer): string[] {
+	convertBufferToHexArray(buffer: Uint8Array): string[] {
 		return Array.from(buffer).map((byte) => byte.toString(16).padStart(2, "0"));
 	}
 
@@ -444,6 +452,6 @@ export class TMoreCompactProtocol {
 }
 
 // Usage example:
-// const data = Buffer.from([0x00, 0x01, 0x02, ...]); // Your TMoreCompact data
+// const data = Uint8Array.from([0x00, 0x01, 0x02, ...]); // Your TMoreCompact data
 // const protocol = new TMoreCompactProtocol(data);
 // console.log(protocol.res); // Parsed result

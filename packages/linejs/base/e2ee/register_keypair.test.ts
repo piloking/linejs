@@ -25,10 +25,10 @@ test("registerE2EEKeyPair sends the raw 32-byte public key", async () => {
 	const result = await new E2EE(fakeBase as never).registerE2EEKeyPair();
 	const keyData = (registeredPublicKey as { keyData: unknown }).keyData;
 
-	assert.isOk(Buffer.isBuffer(keyData));
+	assert.isOk(keyData instanceof Uint8Array);
 	assert.deepEqual(keyData.length, 32);
 	assert.deepEqual(result?.keyId, 7);
-	assert.deepEqual(result?.pubKey.equals(keyData), true);
+	assert.deepEqual(result?.pubKey, keyData);
 	assert.isOk(stored.has("e2eeKeys:7"));
 	assert.isOk(stored.has("e2eeKeys:u-self"));
 });

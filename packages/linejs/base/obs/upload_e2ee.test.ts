@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import { InternalError } from "../core/mod.ts";
 import { chunkDigests, MEDIA_TAG_CHUNK } from "../e2ee/mod.ts";
 import { LineObs } from "./mod.ts";
+import { bytesToBase64 } from "../core/bytes.ts";
 
 /** Per-call record of (data.size, obsPath) so tests can assert which
  *  blob was uploaded as the main object vs the preview. */
@@ -24,18 +25,18 @@ function fakeClient() {
 		mock: {
 			e2ee: {
 				encryptByKeyMaterial(
-					rawData: Buffer,
-					keyMaterial?: Buffer,
+					rawData: Uint8Array,
+					keyMaterial?: Uint8Array,
 					options?: { chunked?: boolean },
 				) {
 					e2eeCalls.push({
 						rawSize: rawData.length,
-						keyMaterial: keyMaterial?.toString("base64"),
+						keyMaterial: keyMaterial ? bytesToBase64(keyMaterial) : undefined,
 						chunked: options?.chunked,
 					});
 					return Promise.resolve({
 						keyMaterial: keyMaterial
-							? keyMaterial.toString("base64")
+							? bytesToBase64(keyMaterial)
 							: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 						encryptedData: Buffer.from(new Uint8Array(rawData.length + 32)),
 					});

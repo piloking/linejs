@@ -1,4 +1,5 @@
 import { assert, test } from "vite-plus/test";
+import { bytesToBase64 } from "../core/bytes.ts";
 import { Buffer } from "node:buffer";
 import { E2EE } from "./mod.ts";
 
@@ -48,7 +49,7 @@ function makeE2EE(opts: {
 	).getE2EELocalPublicKey = () => Promise.resolve(opts.receiverPubKey);
 
 	// Trap decryptE2EEMessageV2 — we want to verify which privK reached it.
-	const seen: { privK: Buffer | null; pubK: unknown } = {
+	const seen: { privK: Uint8Array | null; pubK: unknown } = {
 		privK: null,
 		pubK: null,
 	};
@@ -60,7 +61,7 @@ function makeE2EE(opts: {
 		_to: string,
 		_from: string,
 		_chunks: Buffer[],
-		privK: Buffer,
+		privK: Uint8Array,
 		pubK: Buffer,
 	) => {
 		seen.privK = privK;
@@ -121,7 +122,7 @@ test("decryptE2EEDataMessage — received: looks up self-key by receiverKeyId (#
 	assert.isOk(lookups.includes("9"), "expected by-keyId lookup for 9");
 	assert.deepEqual(
 		Buffer.from(oldKey.privKey, "base64").toString("base64"),
-		seen.privK!.toString("base64"),
+		bytesToBase64(seen.privK!),
 	);
 });
 
@@ -144,7 +145,7 @@ test("decryptE2EEDataMessage — sent: looks up self-key by senderKeyId (#88)", 
 	assert.isOk(lookups.includes("7"), "expected by-keyId lookup for senderKeyId 7");
 	assert.deepEqual(
 		Buffer.from(key7.privKey, "base64").toString("base64"),
-		seen.privK!.toString("base64"),
+		bytesToBase64(seen.privK!),
 	);
 });
 
@@ -165,6 +166,6 @@ test("decryptE2EEDataMessage — falls back to latest key when by-id miss (#88)"
 	await e2ee.decryptE2EEDataMessage(msg);
 	assert.deepEqual(
 		Buffer.from(newKey.privKey, "base64").toString("base64"),
-		seen.privK!.toString("base64"),
+		bytesToBase64(seen.privK!),
 	);
 });

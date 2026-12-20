@@ -1,5 +1,4 @@
 import * as LINETypes from "@evex-dev/linejs-types";
-import type { Buffer } from "node:buffer";
 import { type NestedArray } from "../mod.ts";
 function map(
 	call: ((v: any) => NestedArray) | ((v: any) => number),
@@ -5155,7 +5154,7 @@ export function Pb1_C13097n4(param?: PartialDeep<LINETypes.Pb1_C13097n4> | undef
 		: [
 				[8, 1, param.version],
 				[8, 2, param.keyId],
-				[11, 4, param.keyData as string | Buffer | undefined],
+				[11, 4, param.keyData as string | Uint8Array | undefined],
 				[10, 5, param.createdTime],
 			];
 }

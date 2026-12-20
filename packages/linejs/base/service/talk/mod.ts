@@ -3,7 +3,6 @@ import type { ProtocolKey } from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
 import { LINEStruct } from "../../thrift/mod.ts";
-import type { Buffer } from "node:buffer";
 import { ContentType } from "../../thrift/readwrite/struct.ts";
 import type { LooseType } from "../../types.ts";
 import {
@@ -96,7 +95,7 @@ export class TalkService implements BaseService {
 		contentMetadata?: Record<string, string>;
 		relatedMessageId?: string;
 		location?: LINETypes.Location;
-		chunks?: string[] | Buffer[];
+		chunks?: string[] | Uint8Array[];
 		e2ee?: boolean;
 	}): Promise<LINETypes.Message> {
 		const { to, text, relatedMessageId, location, e2ee, chunks } = options;

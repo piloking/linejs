@@ -1,3 +1,6 @@
+// Node.js-only storage. Import via "@evex-dev/linejs/storage/file";
+// it is kept out of storage/mod.ts so the base import graph has no
+// node:fs in it.
 import * as fs from "node:fs";
 import { BaseStorage, type Storage } from "./base.ts";
 

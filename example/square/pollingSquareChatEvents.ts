@@ -1,5 +1,5 @@
 import { BaseClient } from "@evex-dev/linejs/base";
-import { FileStorage } from "@evex-dev/linejs/storage";
+import { FileStorage } from "@evex-dev/linejs/storage/file";
 import fs from "fs";
 import path from "path";
 

@@ -36,7 +36,7 @@ export function main(
 		name: string;
 		/** Thrift `binary`. The wire ttype is STRING either way, so the only
 		 *  record of it is this marker in thrift.ts — without it the generated
-		 *  type is `string` and every caller that passes a Buffer stops
+		 *  type is `string` and every caller that passes a Uint8Array stops
 		 *  compiling. It used to live in a hardcoded field-name list here,
 		 *  which meant regenerating silently reverted any field the list did
 		 *  not happen to name. */
@@ -81,22 +81,22 @@ export function main(
 		const defs: string[] = [];
 		for (const e of input) {
 			if (typeof e.type !== "undefined") {
-				defs.push(`${e.name}: ${e.binary ? "(string|Buffer)" : toType(e.type)};`);
+				defs.push(`${e.name}: ${e.binary ? "(string|Uint8Array)" : toType(e.type)};`);
 			} else if (typeof e.struct !== "undefined") {
 				defs.push(`${e.name}: ${toType(e.struct)};`);
 			} else if (typeof e.map !== "undefined" && typeof e.key !== "undefined") {
 				defs.push(
 					`${e.name}: ${ttype[13]
 						.replace("$K", e.key === 10 ? "number" : toType(e.key))
-						.replace("$V", e.binary ? "(string|Buffer)" : toType(e.map))};`,
+						.replace("$V", e.binary ? "(string|Uint8Array)" : toType(e.map))};`,
 				);
 			} else if (typeof e.list !== "undefined") {
 				defs.push(
-					`${e.name}: ${ttype[14].replace("$E", e.binary ? "(string|Buffer)" : toType(e.list))};`,
+					`${e.name}: ${ttype[14].replace("$E", e.binary ? "(string|Uint8Array)" : toType(e.list))};`,
 				);
 			} else if (typeof e.set !== "undefined") {
 				defs.push(
-					`${e.name}: ${ttype[15].replace("$E", e.binary ? "(string|Buffer)" : toType(e.set))};`,
+					`${e.name}: ${ttype[15].replace("$E", e.binary ? "(string|Uint8Array)" : toType(e.set))};`,
 				);
 			}
 		}
@@ -125,9 +125,7 @@ export function main(
 	 */
 	`);
 	out.push("type Int64 = number | bigint;");
-	out.push(
-		`import type { Buffer } from "node:buffer";\nexport type { Pb1_C13154r6 as Operation, Pb1_EnumC13151r3 as ContactRelation };`,
-	);
+	out.push(`export type { Pb1_C13154r6 as Operation, Pb1_EnumC13151r3 as ContactRelation };`);
 	out.push(`export const enums:{${tname.join("\n")}} = ${JSON.stringify(enums, null, 2)};`);
 	out.push(types.join("\n\n"));
 

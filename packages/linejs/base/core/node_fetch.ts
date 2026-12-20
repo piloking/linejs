@@ -25,7 +25,12 @@ export function createNodeFetch(allowH2: boolean): (timeout: number) => Promise<
 		}
 		// Use the declared dependency and surface import failures, rather than silently
 		// reverting to Node's unrelated ten-second connection timeout.
-		const { Agent } = await import("undici");
+		// The non-literal specifier (plus @vite-ignore) keeps bundlers
+		// from pulling undici — and its node: imports — into browser
+		// builds of base/mod.ts; this line only runs on Node.js, where
+		// the bare specifier resolves from node_modules at runtime.
+		const specifier = "undici";
+		const { Agent } = (await import(/* @vite-ignore */ specifier)) as typeof import("undici");
 		if (current?.timeout === timeout) return current.fetch;
 		const agent = new Agent({ allowH2, connectTimeout: timeout });
 		const fetch: Fetch = (info, init) => {

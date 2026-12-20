@@ -1,4 +1,5 @@
 import { assert, test } from "vite-plus/test";
+import { bytesToBase64 } from "../core/bytes.ts";
 import { Buffer } from "node:buffer";
 import { E2EE } from "./mod.ts";
 
@@ -53,7 +54,7 @@ function makeE2EE(opts: {
 
 	const seen: {
 		contentType: number | undefined;
-		privK: Buffer | null;
+		privK: Uint8Array | null;
 		pubK: unknown;
 	} = { contentType: undefined, privK: null, pubK: null };
 	(
@@ -64,7 +65,7 @@ function makeE2EE(opts: {
 		_to: string,
 		_from: string,
 		_chunks: Buffer[],
-		privK: Buffer,
+		privK: Uint8Array,
 		pubK: Buffer,
 		_specVersion: number,
 		contentType: number,
@@ -126,7 +127,7 @@ test("decryptE2EELocationMessage — received: numeric AAD contentType + peer ke
 	assert.isOk(byIdLookups.includes("9"), "expected by-keyId lookup for 9");
 	assert.deepEqual(
 		Buffer.from(oldKey.privKey, "base64").toString("base64"),
-		seen.privK!.toString("base64"),
+		bytesToBase64(seen.privK!),
 	);
 	// …and use the *sender's* public key, not mine.
 	assert.deepEqual(localPubKeyLookups, [["u-them", 7]]);
@@ -150,7 +151,7 @@ test("decryptE2EELocationMessage — sent: isSelf derived from from-mid", async 
 	assert.isOk(byIdLookups.includes("7"), "expected by-keyId lookup for 7");
 	assert.deepEqual(
 		Buffer.from(key7.privKey, "base64").toString("base64"),
-		seen.privK!.toString("base64"),
+		bytesToBase64(seen.privK!),
 	);
 	// Self-sent: use the recipient's public key with receiverKeyId.
 	assert.deepEqual(localPubKeyLookups, [["u-them", 11]]);
@@ -172,6 +173,6 @@ test("decryptE2EELocationMessage — falls back to latest key on by-id miss", as
 	assert.isOk(byIdLookups.includes("9"));
 	assert.deepEqual(
 		Buffer.from(latestKey.privKey, "base64").toString("base64"),
-		seen.privK!.toString("base64"),
+		bytesToBase64(seen.privK!),
 	);
 });

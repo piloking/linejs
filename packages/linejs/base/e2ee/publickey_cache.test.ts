@@ -50,17 +50,17 @@ test("getE2EELocalPublicKey — same keyId on two contacts does not cross-contam
 	const { e2ee, negotiatedFor } = makeE2EE();
 
 	const keyA = await e2ee.getE2EELocalPublicKey("u-a", 1);
-	assert.deepEqual(keyA.toString(), "pub-of-u-a");
+	assert.deepEqual(Buffer.from(keyA as Uint8Array).toString(), "pub-of-u-a");
 	assert.isOk(negotiatedFor.includes("u-a"));
 
 	// Contact B has the same keyId=1 — must NOT be served A's cached key.
 	const keyB = await e2ee.getE2EELocalPublicKey("u-b", 1);
-	assert.deepEqual(keyB.toString(), "pub-of-u-b");
+	assert.deepEqual(Buffer.from(keyB as Uint8Array).toString(), "pub-of-u-b");
 	assert.isOk(negotiatedFor.includes("u-b"));
 
 	// And repeated lookups still hit the (per-mid) cache.
 	const keyA2 = await e2ee.getE2EELocalPublicKey("u-a", 1);
-	assert.deepEqual(keyA2.toString(), "pub-of-u-a");
+	assert.deepEqual(Buffer.from(keyA2 as Uint8Array).toString(), "pub-of-u-a");
 	assert.deepEqual(negotiatedFor.filter((m) => m === "u-a").length, 1);
 });
 
@@ -69,5 +69,5 @@ test("getE2EELocalPublicKey — omitted keyId accepts the negotiated key", async
 	// Previously this threw `E2EE key id undefined not found` even though
 	// negotiation succeeded.
 	const key = await e2ee.getE2EELocalPublicKey("u-a");
-	assert.deepEqual(key.toString(), "pub-of-u-a");
+	assert.deepEqual(Buffer.from(key as Uint8Array).toString(), "pub-of-u-a");
 });

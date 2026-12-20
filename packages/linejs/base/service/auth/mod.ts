@@ -1,7 +1,6 @@
 // For Auth (login, refresh, etc)
 
 import { LINEStruct, type ProtocolKey, Protocols } from "../../thrift/mod.ts";
-import { Buffer } from "node:buffer";
 import type * as LINETypes from "@evex-dev/linejs-types";
 import { type BaseClient, InternalError } from "../../core/mod.ts";
 import type { BaseService } from "../types.ts";
@@ -245,7 +244,7 @@ export class AuthService implements BaseService {
 	}
 
 	async logoutZ(...param: any[]): Promise<any> {
-		const payload = Buffer.from([
+		const payload = Uint8Array.from([
 			0x82, 0x21, 0x00, 0x07, 0x6c, 0x6f, 0x67, 0x6f, 0x75, 0x74, 0x5a, 0x00,
 		]);
 		const reqClient = this.client.request;

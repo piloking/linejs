@@ -60,8 +60,9 @@ export function main(
 		fid: string;
 		name: string;
 		/** Thrift `binary`: declared in thrift.ts, see gen_typedef.ts. The
-		 *  generated LINETypes field is `(string|Buffer)`, so the writer
-		 *  needs the widened cast or the type check rejects Buffer callers. */
+		 *  generated LINETypes field is `(string|Uint8Array)`, so the writer
+		 *  needs the widened cast or the type check rejects Uint8Array
+		 *  callers (Node.js Buffer included, as a Uint8Array subclass). */
 		binary?: boolean;
 		type?: number;
 		struct?: string;
@@ -72,7 +73,7 @@ export function main(
 	}): string {
 		if (typeof data.type !== "undefined") {
 			return data.binary
-				? `[${data.type}, ${data.fid}, param.${data.name} as string | Buffer | undefined]`
+				? `[${data.type}, ${data.fid}, param.${data.name} as string | Uint8Array | undefined]`
 				: `[${data.type}, ${data.fid}, param.${data.name}]`;
 		} else if (typeof data.struct !== "undefined" && isExist(data.struct)) {
 			return isStruct(data.struct)
@@ -81,8 +82,8 @@ export function main(
 		} else if (typeof data.list === "number") {
 			// No `binary` cast on the container branches, deliberately. The
 			// scalar arm of NestedArray is written out as
-			// `[11, number, string | Buffer | undefined]`, and PartialDeep
-			// distributes over Buffer's properties, so the widened scalar needs
+			// `[11, number, string | Uint8Array | undefined]`, and PartialDeep
+			// distributes over Uint8Array's properties, so the widened scalar needs
 			// the cast to be assignable. The list/set/map arms end in
 			// `unknown[]` / `Record<string | number, unknown>`, which accept any
 			// element type — `chunks` and `encryptedSharedKeys`, the binary
@@ -127,16 +128,6 @@ export function main(
 	const args = argList.map((e) => struct(e));
 
 	let src = result.join("") + args.join("");
-	// Only pull Buffer in when a binary field actually widened a writer's
-	// parameter type — an unused type import would otherwise ship on every
-	// schema that has none.
-	if (src.includes("as string | Buffer | undefined")) {
-		src = src.replace(
-			`import * as LINETypes from "@evex-dev/linejs-types"`,
-			`import * as LINETypes from "@evex-dev/linejs-types"\n    import type { Buffer } from "node:buffer";`,
-		);
-	}
-
 	writeFileSync(
 		path || resolve(scriptDir, "../../packages/linejs/base/thrift/readwrite/struct.ts"),
 		src,

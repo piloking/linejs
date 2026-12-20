@@ -2,7 +2,7 @@ import { assert, test } from "vite-plus/test";
 import { assertRejects } from "../../test/assert.ts";
 import { Buffer } from "node:buffer";
 import crypto from "node:crypto";
-import nacl from "tweetnacl";
+import { x25519PublicKey } from "../crypto/x25519.ts";
 import { E2EE } from "./mod.ts";
 import { type NestedArray, Protocols, Thrift } from "../thrift/mod.ts";
 import { writeStruct } from "../thrift/readwrite/write.ts";
@@ -22,7 +22,7 @@ function fixture(ids = [10, 20, 30, 40, 50, 60, 70, 80], corrupt = false) {
 	} as never);
 	const keys = ids.map((keyId, i) => {
 		const privKey = Buffer.alloc(32, i + 1);
-		const pubKey = Buffer.from(nacl.scalarMult.base(privKey));
+		const pubKey = Buffer.from(x25519PublicKey(privKey));
 		return { keyId, privKey, pubKey };
 	});
 	const entries: NestedArray[] = keys.map((key, i) => [
@@ -33,7 +33,7 @@ function fixture(ids = [10, 20, 30, 40, 50, 60, 70, 80], corrupt = false) {
 	]);
 	const plain = Buffer.from(writeStruct([[15, 1, [12, entries]]], Protocols[4]));
 	const secret = Buffer.alloc(32, 99);
-	const publicKey = Buffer.from(nacl.scalarMult.base(Buffer.alloc(32, 100)));
+	const publicKey = Buffer.from(x25519PublicKey(Buffer.alloc(32, 100)));
 	const shared = Buffer.from(e2ee.generateSharedSecret(secret, publicKey));
 	const cipher = crypto.createCipheriv(
 		"aes-256-cbc",
@@ -53,8 +53,8 @@ function fixture(ids = [10, 20, 30, 40, 50, 60, 70, 80], corrupt = false) {
 test("login keychain selects the requested eighth entry and preserves every generation", async () => {
 	const f = fixture();
 	const result = await f.e2ee.decodeE2EEKeyV1(f.data, f.secret);
-	assert.deepEqual(result?.privKey, f.keys[7].privKey);
-	assert.deepEqual(result?.pubKey, f.keys[7].pubKey);
+	assert.deepEqual(result?.privKey, new Uint8Array(f.keys[7].privKey));
+	assert.deepEqual(result?.pubKey, new Uint8Array(f.keys[7].pubKey));
 	assert.deepEqual(f.saved.size, 8);
 	for (const key of f.keys) {
 		const stored = JSON.parse(f.saved.get(`e2eeKeys:${key.keyId}`)!);

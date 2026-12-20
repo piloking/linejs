@@ -1,7 +1,8 @@
 import { assert, test } from "vite-plus/test";
 import { Buffer } from "node:buffer";
 import crypto from "node:crypto";
-import { sharedKey } from "curve25519-js";
+import { x25519 } from "../crypto/x25519.ts";
+import { bytesToBase64 } from "../core/bytes.ts";
 import { clampX25519, E2EE, isClampedX25519, x25519Unclamped } from "./mod.ts";
 
 // #301: the LINE apps run X25519 over all 256 bits of a group key without
@@ -32,19 +33,19 @@ test("x25519Unclamped — RFC 7748 vector on a clamped scalar", () => {
 test("x25519Unclamped — equals X25519 for clamped keys", () => {
 	for (let i = 0; i < 8; i++) {
 		const priv = clampX25519(crypto.randomBytes(32));
-		const pub = sharedKey(clampX25519(crypto.randomBytes(32)), BASE);
-		assert.deepEqual(x25519Unclamped(priv, pub), sharedKey(priv, pub));
+		const pub = x25519(clampX25519(crypto.randomBytes(32)), BASE);
+		assert.deepEqual(x25519Unclamped(priv, pub), x25519(priv, pub));
 	}
 });
 
 test("x25519Unclamped — an unclamped key agrees with its unclamped public key", () => {
 	const groupKey = unclampedKey();
 	const member = clampX25519(crypto.randomBytes(32));
-	const memberPub = sharedKey(member, BASE);
+	const memberPub = x25519(member, BASE);
 	const groupPub = x25519Unclamped(groupKey, BASE);
 	const fromGroup = x25519Unclamped(groupKey, memberPub);
-	assert.deepEqual(fromGroup, sharedKey(member, groupPub));
-	assert.notDeepEqual(fromGroup, sharedKey(groupKey, memberPub));
+	assert.deepEqual(fromGroup, x25519(member, groupPub));
+	assert.notDeepEqual(fromGroup, x25519(groupKey, memberPub));
 });
 
 function fakeE2EE(store = new Map<string, string>(), talk: Record<string, unknown> = {}) {
@@ -60,7 +61,7 @@ function fakeE2EE(store = new Map<string, string>(), talk: Record<string, unknow
 	return new E2EE(base as never);
 }
 
-function groupMessage(e2ee: E2EE, secret: Uint8Array, aad: Buffer, text: string): Buffer[] {
+function groupMessage(e2ee: E2EE, secret: Uint8Array, aad: Uint8Array, text: string): Uint8Array[] {
 	const salt = crypto.randomBytes(16);
 	const nonce = crypto.randomBytes(12);
 	const gcmKey = e2ee.getSHA256Sum(Buffer.from(secret), salt, "Key");
@@ -71,15 +72,15 @@ function groupMessage(e2ee: E2EE, secret: Uint8Array, aad: Buffer, text: string)
 test("decryptE2EEMessageV2 — an unclamped group key reads both conventions", () => {
 	const e2ee = fakeE2EE();
 	const groupKey = unclampedKey();
-	const senderPub = Buffer.from(sharedKey(clampX25519(crypto.randomBytes(32)), BASE));
+	const senderPub = Buffer.from(x25519(clampX25519(crypto.randomBytes(32)), BASE));
 	const aad = e2ee.generateAAD("c-group", "u-sender", 3, 7, 2, 0);
 
 	// Sent by a LINE app: the raw 256-bit ladder.
 	const fromApp = groupMessage(e2ee, x25519Unclamped(groupKey, senderPub), aad, "app");
 	// Sent by linejs before #301: clamped X25519.
-	const fromLinejs = groupMessage(e2ee, sharedKey(groupKey, senderPub), aad, "linejs");
+	const fromLinejs = groupMessage(e2ee, x25519(groupKey, senderPub), aad, "linejs");
 
-	const read = (chunks: Buffer[], isGroupKey: boolean) =>
+	const read = (chunks: Uint8Array[], isGroupKey: boolean) =>
 		e2ee.decryptE2EEMessageV2("c-group", "u-sender", chunks, groupKey, senderPub, 2, 0, isGroupKey)
 			.text;
 	assert.strictEqual(read(fromApp, true), "app");
@@ -90,12 +91,12 @@ test("decryptE2EEMessageV2 — an unclamped group key reads both conventions", (
 test("tryRegisterE2EEGroupKey — registers a clamped group key", async () => {
 	const store = new Map<string, string>();
 	const self = clampX25519(crypto.randomBytes(32));
-	const selfPub = Buffer.from(sharedKey(self, BASE));
+	const selfPub = Buffer.from(x25519(self, BASE));
 	store.set(
 		"e2eeKeys:5",
-		JSON.stringify({ privKey: self.toString("base64"), pubKey: selfPub.toString("base64") }),
+		JSON.stringify({ privKey: bytesToBase64(self), pubKey: selfPub.toString("base64") }),
 	);
-	let registered: { members: string[]; encryptedSharedKeys: Buffer[] } | undefined;
+	let registered: { members: string[]; encryptedSharedKeys: Uint8Array[] } | undefined;
 	const e2ee = fakeE2EE(store, {
 		getLastE2EEPublicKeys: () => Promise.resolve({ "u-self": { keyId: 5, keyData: selfPub } }),
 		registerE2EEGroupKey: (args: typeof registered) => ((registered = args), Promise.resolve({})),

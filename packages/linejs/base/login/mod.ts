@@ -3,7 +3,7 @@ import { EMAIL_REGEX, PASSWORD_REGEX } from "./regex.ts";
 import { type Device, isV3Support } from "../core/utils/devices.ts";
 import { InternalError } from "../core/mod.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
-import { Buffer } from "node:buffer";
+import { base64ToBytes } from "../core/bytes.ts";
 import { LINEStruct, type ProtocolKey } from "../thrift/mod.ts";
 import type { BaseClient } from "../core/mod.ts";
 import type { LooseType } from "../types.ts";
@@ -235,7 +235,7 @@ export class Login {
 			}
 			let e2eeKeyResult: LooseType = undefined;
 			if (e2eeInfo) {
-				e2eeKeyResult = await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo, Buffer.from(secret));
+				e2eeKeyResult = await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo, secret);
 			}
 			if (!e2eeKeyResult) {
 				await this.client.e2ee.registerE2EEKeyPair();
@@ -297,7 +297,7 @@ export class Login {
 			const e2eeInfo = response[10] ?? metaData?.["e2eeInfo"];
 			let e2eeKeyResult: LooseType = undefined;
 			if (e2eeInfo) {
-				e2eeKeyResult = await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo, Buffer.from(secret));
+				e2eeKeyResult = await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo, secret);
 			}
 			if (!e2eeKeyResult) {
 				await this.client.e2ee.registerE2EEKeyPair();
@@ -408,13 +408,15 @@ export class Login {
 			String.fromCharCode(password.length) +
 			password;
 
-		let e2eeData: Buffer | undefined, secret: Uint8Array | undefined, secretPK: string | undefined;
+		let e2eeData: Uint8Array | undefined,
+			secret: Uint8Array | undefined,
+			secretPK: string | undefined;
 
 		if (enableE2EE) {
 			[secret, secretPK] = this.client.e2ee.createSqrSecret(true);
 			e2eeData = this.client.e2ee.encryptAESECB(
 				this.client.e2ee.getSHA256Sum(constantPincode),
-				Buffer.from(secretPK, "base64"),
+				base64ToBytes(secretPK),
 			);
 		}
 
@@ -452,11 +454,11 @@ export class Login {
 						.then((res) => res.json())
 				).result;
 				this.client.log("response", e2eeInfo);
-				await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo.metadata, Buffer.from(secret));
+				await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo.metadata, secret);
 				const deviceSecret = this.client.e2ee.encryptDeviceSecret(
-					Buffer.from(e2eeInfo.metadata.publicKey, "base64"),
-					Buffer.from(secret),
-					Buffer.from(e2eeInfo.metadata.encryptedKeyChain, "base64"),
+					base64ToBytes(e2eeInfo.metadata.publicKey),
+					secret,
+					base64ToBytes(e2eeInfo.metadata.encryptedKeyChain),
 				);
 				const e2eeLogin = await this.confirmE2EELogin(response.verifier, deviceSecret);
 				response = await this.loginV2(
@@ -536,7 +538,7 @@ export class Login {
 		const [secret, secretPK] = this.client.e2ee.createSqrSecret(true);
 		const e2eeData = this.client.e2ee.encryptAESECB(
 			this.client.e2ee.getSHA256Sum(constantPincode),
-			Buffer.from(secretPK, "base64"),
+			base64ToBytes(secretPK),
 		);
 
 		const encryptedMessage = getRSACrypto(message, rsaKey).credentials;
@@ -573,11 +575,11 @@ export class Login {
 					.then((res) => res.json())
 			).result;
 			this.client.log("response", e2eeInfo);
-			await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo.metadata, Buffer.from(secret));
+			await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo.metadata, secret);
 			const deviceSecret = this.client.e2ee.encryptDeviceSecret(
-				Buffer.from(e2eeInfo.metadata.publicKey, "base64"),
-				Buffer.from(secret),
-				Buffer.from(e2eeInfo.metadata.encryptedKeyChain, "base64"),
+				base64ToBytes(e2eeInfo.metadata.publicKey),
+				secret,
+				base64ToBytes(e2eeInfo.metadata.encryptedKeyChain),
 			);
 			const e2eeLogin = await this.confirmE2EELogin(response[3], deviceSecret);
 			response = await this.loginV2(
@@ -621,7 +623,7 @@ export class Login {
 		encryptedMessage: string,
 		deviceName: Device,
 		verifier: string | undefined,
-		secret: Buffer | undefined,
+		secret: Uint8Array | undefined,
 		cert: string | undefined,
 		methodName: K,
 	): Promise<LoginVer[K]> {
@@ -880,7 +882,7 @@ export class Login {
 		);
 	}
 
-	public async confirmE2EELogin(verifier: string, deviceSecret: Buffer): Promise<LooseType> {
+	public async confirmE2EELogin(verifier: string, deviceSecret: Uint8Array): Promise<LooseType> {
 		return await this.client.request.request(
 			[
 				[11, 1, verifier],
@@ -915,8 +917,8 @@ export class Login {
 	public async respondE2EELoginRequest(opts: {
 		verifier: string;
 		publicKey: LINETypes.Pb1_C13097n4;
-		encryptedKeyChain: Buffer;
-		hashKeyChain: Buffer;
+		encryptedKeyChain: Uint8Array;
+		hashKeyChain: Uint8Array;
 		errorCode?: number;
 	}): Promise<LooseType> {
 		const { verifier, publicKey, encryptedKeyChain, hashKeyChain } = opts;
@@ -924,7 +926,7 @@ export class Login {
 		const pk = publicKey as unknown as {
 			version?: number;
 			keyId?: number;
-			keyData?: Buffer;
+			keyData?: Uint8Array;
 		};
 		const pkTuple: import("../thrift/mod.ts").NestedArray = [];
 		if (pk.version !== undefined) pkTuple.push([8, 1, pk.version]);

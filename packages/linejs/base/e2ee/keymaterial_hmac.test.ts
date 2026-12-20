@@ -35,7 +35,7 @@ test("decryptByKeyMaterial round-trips and verifies the HMAC", async () => {
 	assert.deepEqual(encryptedData.length, raw.length + 32);
 
 	const decrypted = await e2ee.decryptByKeyMaterial(encryptedData, keyMaterial);
-	assert.deepEqual(decrypted.toString(), "secret media payload");
+	assert.deepEqual(Buffer.from(decrypted).toString(), "secret media payload");
 });
 
 test("decryptByKeyMaterial rejects a tampered ciphertext", async () => {
@@ -92,12 +92,15 @@ test("chunked tag matches the published video construction and round-trips", asy
 			.update(enc.subarray(i * MEDIA_TAG_CHUNK, (i + 1) * MEDIA_TAG_CHUNK))
 			.digest(),
 	);
-	assert.deepEqual(chunkDigests(enc), Buffer.concat(hashes));
+	assert.deepEqual(chunkDigests(enc), new Uint8Array(Buffer.concat(hashes)));
 	assert.deepEqual(
 		encryptedData.subarray(-32),
 		crypto.createHmac("sha256", macKey).update(Buffer.concat(hashes)).digest(),
 	);
-	assert.isTrue((await e2ee.decryptByKeyMaterial(encryptedData, keyMaterial)).equals(raw));
+	assert.deepEqual(
+		await e2ee.decryptByKeyMaterial(encryptedData, keyMaterial),
+		new Uint8Array(raw),
+	);
 });
 
 test("decryptByKeyMaterial rejects a tampered chunk under the chunked tag", async () => {

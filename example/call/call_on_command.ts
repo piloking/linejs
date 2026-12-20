@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { loginWithAuthToken, loginWithQR, type TalkMessage } from "@evex-dev/linejs";
 import type { Device } from "@evex-dev/linejs/base";
-import { FileStorage } from "@evex-dev/linejs/storage";
+import { FileStorage } from "@evex-dev/linejs/storage/file";
 import {
 	decodeWavSync,
 	opusCodecFactory,

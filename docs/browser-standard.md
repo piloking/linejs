@@ -134,28 +134,111 @@ headless Chromium で、Buffer グローバルが無い状態（`typeof Buffer =
 write→read 往復が正しい値を返すことを確認した。WebCrypto X25519 も
 同環境で利用可能だった。
 
+## 追記（2026-12-20、E2EE 移行と Buffer 残り除去）
+
+linejs-app が使う base 一式（BaseClient + service + storage + types）を
+ブラウザ標準 API + 内製実装だけで動く形にする作業。
+
+### 判断
+
+- **SHA-256 / HMAC-SHA256 / HKDF**: 同期内製（`base/crypto/sha256.ts`）。
+  WebCrypto は非同期のみで、`getSHA256Sum` 等の同期 API を壊すため。
+  HKDF の空 salt は Node `crypto.hkdf` と同じく 32 バイトのゼロとして扱う
+  （メディア keyMaterial 導出が依存）。FIPS 180-4 / RFC 4231 / RFC 5869
+  ベクタと node:crypto 対照で検証。
+- **AES-GCM**: WebCrypto 非同期化ではなく GHASH 含め同期内製
+  （`base/crypto/aes_gcm.ts`）。理由は同じく `encryptE2EETextMessage` /
+  `decryptE2EEMessageV2` の同期 API 維持。SP 800-38D ベクタと
+  node:crypto 対照（nonce 長 8/12/16 含む）で検証。GHASH は BigInt の
+  教科書的実装で定数時間ではない（対象は Letter Sealing の小さい
+  メッセージ。メディアは AES-CTR + HMAC）。
+- **AES-GCM-SIV の用途**: `decryptAESGCMSIV` /
+  `decryptEncryptedQrIdentifier` のみ。secure-login / QR identity の
+  ワイヤ形式が LINE サーバ側で固定されており代替アルゴリズムは無い。
+  WebCrypto にも無いため RFC 8452 を内製（`base/crypto/aes_gcm_siv.ts`、
+  POLYVAL 含む、128/256 ビット鍵・12 バイト nonce のみ）。RFC 8452
+  Appendix C ベクタで検証し、旧 `@noble/ciphers` と一致を確認してから
+  依存を削除した。
+- **AES-CTR の 3 実装**（node:crypto / WebCrypto 32 ビットカウンタ /
+  crypto-js）は内製 `aesCtrCrypt`（128 ビットカウンタ）へ統一。
+  メディア nonce は「導出 12 バイト + ゼロ 4 バイト」で下位 32 ビットが
+  0 始まりのため、到達可能なデータ長では WebCrypto 版と同一出力。
+  メソッド名（`_encryptAESCTR` 等）と同期/非同期の別は互換のため維持。
+- **X25519**: `generateSharedSecret` は内製 `x25519`（低位点でゼロを
+  返す curve25519-js の挙動を維持し、throw する `x25519SharedSecret`
+  は使わない）。鍵生成（旧 tweetnacl `box.keyPair`）は
+  clamp 済み乱数 + `x25519PublicKey` で同じ形。
+- **types パッケージの Buffer 型**: `chunks` / `keyData` /
+  `encryptedSharedKeys` の 4 箇所を `Uint8Array` へ寄せ、生成
+  スクリプト（gen_typedef / gen_struct）も同時に変更して再生成で
+  戻らないようにした。Buffer は Uint8Array サブクラスなので入力側の
+  既存呼び出しは互換。戻り値側は実体が Uint8Array になるため
+  `.toString("base64")` 等 Buffer メソッド前提の呼び出しは壊れる
+  （破壊的変更として下記）。
+
+### 実施内容
+
+- `base/e2ee/mod.ts`: Buffer / node:crypto / crypto-js /
+  curve25519-js / tweetnacl / @noble/ciphers を全廃。公開 API の型は
+  `Uint8Array` へ（入力は Buffer 互換）。
+- Buffer / `node:` 残り除去: login/mod、obs/mod、push/connManager、
+  service/auth、service/talk（compact 含む）、thrift tmc（
+  `readDoubleLE` → DataView、hex 化 → bytes.ts）/ struct。
+  call（`client/features/call`、UDP）を除く base 配下に Buffer /
+  `node:` import は無い（コメント中の言及のみ）。
+- **storage/file.ts の分離**: `storage/mod.ts` から FileStorage の
+  re-export を外し、`@evex-dev/linejs/storage/file` サブパス
+  （package.json exports / publishConfig / jsr.json / vp pack entry）
+  へ移した。**破壊的変更**: `import { FileStorage } from
+  "@evex-dev/linejs/storage"` はもう動かない。example は移行済み。
+- **core/node_fetch.ts の分離**: undici の動的 import を非リテラル
+  specifier + `@vite-ignore` にし、ブラウザ向けバンドルに undici と
+  その `node:` import が入らないようにした（Node 実行時のみ解決）。
+  undici 自体は Node の接続タイムアウト制御用に依存として残る。
+- **依存削除**: `crypto-js`、`@types/crypto-js`、`curve25519-js`、
+  `tweetnacl`、`@noble/ciphers` を packages/linejs/package.json から
+  削除。jsr.json からも削除し、旧作業で残っていた `thrift` /
+  `node-int64` / `node-bignumber` の stale な import も掃除。
+  `pnpm install --lockfile-only` で pnpm-lock.yaml 更新済み
+  （削除のみ 377 行）。
+- テスト追加: SHA-256/HMAC/HKDF、AES-GCM、AES-GCM-SIV の既知ベクタ、
+  E2EE v1/v2 テキスト往復と QR identifier 復号の往復テスト
+  （`base/e2ee/roundtrip.test.ts`）。既存テスト側の tweetnacl /
+  curve25519-js 依存と Buffer 前提の assertion も新 API へ移行。
+
+### 検証
+
+- typecheck: packages/linejs、types、cli、agent すべて通過。
+- `vp test`（packages/linejs）: 13 failed / 389 passed。失敗 13 件は
+  変更前と同一の call/UDP 系（andromeda / full_call / ice /
+  planet transport / stun）で、変更前 383 passed から新規テスト
+  6 件分だけ増えた。
+- import グラフ: `base/mod.ts` から辿って 86 ファイル、外部依存は
+  `@evex-dev/linejs-types`（と `/thrift`）のみ。`client/features/call`
+  は含まれない（base/service/call は thrift RPC で UDP 通話ではない）。
+  `storage/file.ts` も含まれない。bun で `--target=browser` バンドル
+  でき、`node:` specifier は残らない。
+- headless Chromium: Buffer グローバルが無い状態で E2EE v2 / v1
+  テキスト往復、AES-GCM-SIV の QR identifier 復号、メディア
+  keyMaterial 暗号化/復号の往復が正しい値を返すことを確認。
+
 ## 残課題
 
-1. **E2EE 本体の移行**: `base/e2ee/mod.ts` はまだ Buffer /
-   node:crypto / crypto-js / curve25519-js / tweetnacl /
-   @noble/ciphers 依存。部品（AES/X25519）は揃ったので、SHA-256 /
-   HMAC / HKDF を同期内製にするか WebCrypto 非同期化するか決めて
-   移行する。AES-GCM-SIV の用途特定と代替判断も必要。
-2. **Buffer 残り**: e2ee、login/mod、obs、push/connManager、
-   service/auth、service/talk、thrift tmc/struct（型のみ）、call 一式。
-   call 以外は bytes.ts で機械的に置換可能。
-3. **types パッケージの Buffer 型**: `chunks` 等 4 箇所を
-   `Uint8Array` へ寄せるか、生成スクリプト側で対応するか。
-4. **IndexedDB Storage**: `base/storage/` にブラウザ実装を追加。
-   FileStorage は Node 専用として分離（exports 条件分岐の検討）。
-5. **fetch**: undici は Node 専用の任意依存として分離できるか
-   （動的 import + Node 判定は既にある）。ブラウザでは CORS 制約が
-   本質で、同一オリジン起動（legy エラーページ）かプロキシが前提。
-6. **call**: UDP 不可のため対象外と明記するか、ゲートウェイ構成を
-   別研究にするか。
-7. **pnpm-lock.yaml**: 依存削除（thrift / node-int64 / @types/thrift /
-   node-bignumber）に伴う lockfile 更新。root devDependency の
-   `thrift` は example 用だったため、example 移行後に削除可否を判断。
-8. **公開 API の互換性**: readThrift の binary 戻り値型変更
-   （Buffer → Uint8Array）、Protocols のクラス実体変更は破壊的変更に
-   なりうる。main へ入れる場合はメジャーバージョン判断が必要。
+1. **call**: UDP 不可のため対象外。`opusscript` 依存と
+   `client/features/call` の Buffer / `node:` はそのまま。
+   ゲートウェイ構成は別研究。
+2. **undici**: Node 専用の実行時依存として残る。ブラウザグラフには
+   入らないが、optionalDependencies 化するかは未判断。ブラウザでは
+   CORS 制約が本質で、同一オリジン起動（legy エラーページ）か
+   プロキシが前提。
+3. **IndexedDB Storage**: 本体への追加は未実施
+   （`example/storage/indexedDB.ts` に例はある）。Storage 抽象は
+   非同期なので差し替えは容易なはず。
+4. **公開 API の互換性**: binary 戻り値の Buffer → Uint8Array 化
+   （readThrift、E2EE 一式、types の chunks 等）、FileStorage の
+   import パス変更、Protocols のクラス実体変更は破壊的変更。
+   main へ入れる場合はメジャーバージョン判断が必要。
+5. **定数時間性**: 内製 AES / GHASH / POLYVAL / X25519（BigInt）は
+   定数時間ではない。ブラウザ標準のみで済ませる代償として明記する。
+6. **root devDependency の `thrift`**: example 用だったもの。
+   example 移行済みのため削除可否を判断する（本作業では未着手）。
