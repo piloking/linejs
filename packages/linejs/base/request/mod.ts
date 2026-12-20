@@ -63,6 +63,11 @@ export class RequestClient {
 	/** Last connInfo applied via {@link RequestClient.applyConnInfo}, if any. */
 	connInfo?: ConnInfo;
 	#legyTransport?: LegyEncryptedTransport;
+	// Set when the encrypted gateway answers 404 (measured 2026-12-20:
+	// legacy-opaque tokens get empty 404 from both gf/enc and
+	// legy-host/enc; direct is correct for them). Later requests skip
+	// encryption instead of failing one by one.
+	#legyEncryptedRejected = false;
 	/**
 	 * x-line-application
 	 */
@@ -258,14 +263,30 @@ export class RequestClient {
 			body: Trequest,
 		});
 		let response: Response;
+		const useEncrypted = this.shouldUseLegyEncryptedRequest(path, headers);
 		try {
-			response = this.shouldUseLegyEncryptedRequest(path, headers)
+			response = useEncrypted
 				? await this.legyTransport.fetch(request, this.client.fetch, {
 						application: this.systemType,
 						userAgent: this.userAgent,
 						endpoint: this.client.legy.endpoint,
 					})
 				: await this.client.fetch(request);
+			if (useEncrypted && response.status === 404) {
+				// Encrypted gateway rejected the request unprocessed
+				// (empty 404). Retry once direct and stop encrypting
+				// for this client; the 404 means nothing was executed,
+				// so even non-idempotent calls are safe to repeat.
+				this.#legyEncryptedRejected = true;
+				this.client.log("legyEncryptedRejected", { methodName, path });
+				response = await this.client.fetch(new Request(`https://${this.endpoint}${path}`, {
+					method: overrideMethod,
+					headers,
+					signal: AbortSignal.timeout(timeout),
+					// @ts-expect-error: will fix cuz typescript version change
+					body: Trequest,
+				}));
+			}
 		} catch (error) {
 			// Connection-level failure: rotate to the next endpoint
 			// candidate so the retry (idempotent only) and later requests
@@ -426,6 +447,7 @@ export class RequestClient {
 	}
 
 	private shouldUseLegyEncryptedRequest(path: string, headers: Record<string, string>): boolean {
+		if (this.#legyEncryptedRejected) return false;
 		const mode = this.client.legy.encrypted;
 		if (mode === false) return false;
 		if (!headers["x-line-access"]) return false;

@@ -226,3 +226,33 @@ test("request — applyConnInfo replaces fallback candidates", () => {
 	]);
 	assert.deepEqual(base.request.connInfo?.revision, 3);
 });
+
+// Measured 2026-12-20: legacy-opaque tokens get an empty 404 from the
+// encrypted gateway (gf/enc and legy-host/enc alike); direct is the
+// correct path. The first 404 retries direct and disables encryption
+// for the rest of the client's life.
+test("request — encrypted 404 falls back to direct and stops encrypting", async () => {
+	const urls: string[] = [];
+	const body = writeThrift([[10, 0, 42]], "getServerTime", Protocols[4]);
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		legy: { encrypted: true },
+		fetch: (req) => {
+			urls.push(req.url);
+			return Promise.resolve(
+				req.url.endsWith("/enc")
+					? new Response("", { status: 404 })
+					: new Response(new Uint8Array(body)),
+			);
+		},
+	});
+	base.authToken = "opaque-token";
+	assert.strictEqual(await base.request.request([], "getServerTime", 4, false, "/S4"), 42);
+	assert.deepEqual(urls, [
+		"https://legy.line-apps.com/enc",
+		"https://legy.line-apps.com/S4",
+	]);
+	urls.length = 0;
+	assert.strictEqual(await base.request.request([], "getServerTime", 4, false, "/S4"), 42);
+	assert.deepEqual(urls, ["https://legy.line-apps.com/S4"]);
+});
