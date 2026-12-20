@@ -38,8 +38,20 @@ export interface PollingOptions {
 	fallbackToPolling?: boolean;
 	/** Called when a revision jump suggests missed operations. */
 	onSyncGap?: (gap: RevisionGap) => void;
-	/** Delay between push reconnect attempts. Default 4000ms. */
+	/** Initial delay between push reconnect attempts. Default 4000ms. */
 	reconnectDelayMs?: number;
+	/**
+	 * Cap for the exponential reconnect backoff. When the push
+	 * connection dies quickly (e.g. fetch streaming unsupported in the
+	 * browser, so /PUSH/1/subs fails within a second), the delay
+	 * doubles per consecutive short-lived attempt up to this cap
+	 * instead of hammering the endpoint every few seconds.
+	 * Default 120000ms. A connection that lived at least
+	 * `reconnectResetMs` resets the backoff.
+	 */
+	reconnectMaxDelayMs?: number;
+	/** Connection lifetime that resets reconnect backoff. Default 30000ms. */
+	reconnectResetMs?: number;
 }
 
 export interface ListenOptions {
@@ -302,6 +314,19 @@ export class Polling {
 	}
 
 	#pusherStopped = false;
+	#reconnectFailures = 0;
+
+	#nextReconnectDelay(livedMs: number): number {
+		const base = this.options.reconnectDelayMs ?? 4000;
+		const cap = Math.max(base, this.options.reconnectMaxDelayMs ?? 120000);
+		if (livedMs >= (this.options.reconnectResetMs ?? 30000)) {
+			this.#reconnectFailures = 0;
+			return base;
+		}
+		const delay = Math.min(cap, base * 2 ** this.#reconnectFailures);
+		this.#reconnectFailures++;
+		return delay;
+	}
 
 	/**
 	 * Stops the push reconnect loop and closes its connection, so nothing keeps
@@ -358,6 +383,7 @@ export class Polling {
 		try {
 			await this.loadSyncData();
 			while (this.client.authToken && !this.#pusherStopped) {
+				const attemptStart = Date.now();
 				try {
 					await this.client.push.initializeConn(1, this.listenTarget);
 				} catch (error) {
@@ -369,7 +395,7 @@ export class Polling {
 					// via polling and retry push next cycle.
 					await this.#pollFallbackOnce();
 					if (this.#pusherStopped) break;
-					await sleep(this.options.reconnectDelayMs ?? 4000);
+					await sleep(this.#nextReconnectDelay(Date.now() - attemptStart));
 					continue;
 				}
 				if (this.#pusherStopped) {
@@ -389,7 +415,7 @@ export class Polling {
 					await this.#pollFallbackOnce();
 					if (this.#pusherStopped) break;
 				}
-				await sleep(this.options.reconnectDelayMs ?? 4000);
+				await sleep(this.#nextReconnectDelay(Date.now() - attemptStart));
 			}
 		} finally {
 			this.islisten = false;

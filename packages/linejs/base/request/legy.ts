@@ -16,7 +16,9 @@ export interface LegyEncryptedFetchOptions {
 	userAgent: string;
 }
 
-const LEGY_ENDPOINT = "https://gf.line.naver.jp/enc";
+// Default LEGY endpoint: /enc on the same host as the RPC request
+// (legy host unification; gf.line.naver.jp/enc is no longer used
+// unless explicitly configured via legy.endpoint).
 const LEGY_LE = "7";
 const LEGY_LAP = "5";
 const LEGY_LCS_PREFIX = "0008";
@@ -34,11 +36,11 @@ cbviGkOvTlBt1+RerIFHMTw3SwLDnCOolTz3CuE5V2OrPZCmC0nlmPRzwUfxoxxs
 -----END PUBLIC KEY-----`;
 
 export class LegyEncryptedTransport {
-	readonly endpoint: string;
+	readonly endpoint?: string;
 	#aesKey = randomBytes(16);
 	#xLcs?: string;
 
-	constructor(endpoint = LEGY_ENDPOINT) {
+	constructor(endpoint?: string) {
 		this.endpoint = endpoint;
 	}
 
@@ -64,7 +66,7 @@ export class LegyEncryptedTransport {
 		}
 
 		const response = await fetcher(
-			new Request(options.endpoint ?? this.endpoint, {
+			new Request(options.endpoint ?? this.endpoint ?? `${url.origin}/enc`, {
 				method: "POST",
 				headers: this.#outerHeaders(request, options),
 				// The outer request is the one that reaches the network, so it has

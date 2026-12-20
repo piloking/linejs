@@ -326,3 +326,38 @@ test("polling fallback feeds the talk stream when push cannot connect", async ()
 	await new Promise((resolve) => setTimeout(resolve, 30));
 	assert.isFalse(polling.islisten);
 });
+
+// A push connection that dies immediately (browser fetch streaming
+// unsupported) must not reconnect every few seconds forever: the
+// reconnect delay doubles per short-lived attempt up to the cap.
+test("pusher reconnect backs off exponentially on short-lived connections", async () => {
+	let inits = 0;
+	const client = {
+		authToken: "token",
+		push: {
+			initializeConn() {
+				inits++;
+				return Promise.resolve();
+			},
+			InitAndRead() {
+				return Promise.reject(new Error("stream died"));
+			},
+			closeAll() {},
+		},
+		log() {},
+	};
+	const polling = new Polling(client as never, {
+		reconnectDelayMs: 20,
+		reconnectMaxDelayMs: 80,
+	});
+	const loop = polling.initLegyPusher();
+	try {
+		await new Promise((resolve) => setTimeout(resolve, 300));
+		// Delays 20+40+80+80... => about 4 attempts in 300ms, not ~15
+		// at a fixed 20ms cadence.
+		assert.isOk(inits >= 2 && inits <= 6, `expected backed-off attempts, got ${inits}`);
+	} finally {
+		polling.stopLegyPusher();
+		await loop;
+	}
+});

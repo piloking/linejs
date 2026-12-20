@@ -32,7 +32,7 @@ test("LEGY transport keeps method, headers and body encryption", async () => {
 	const plaintext = new Uint8Array([1, 2, 3, 4]);
 	const { captured, body } = await roundTrip({ body: plaintext });
 
-	assert.deepEqual(captured.url, "https://gf.line.naver.jp/enc");
+	assert.deepEqual(captured.url, "https://legy.line-apps.com/enc");
 	assert.deepEqual(captured.method, "POST");
 	assert.deepEqual(captured.headers.get("x-line-application"), "TEST\t1.0");
 	assert.deepEqual(captured.headers.get("x-le"), "7");
