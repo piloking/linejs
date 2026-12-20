@@ -5,6 +5,24 @@ import { MimeType } from "./mime.ts";
 import type { Message } from "@evex-dev/linejs-types";
 import { writeStruct } from "../thrift/readwrite/write.ts";
 import { TBinaryProtocol } from "../thrift/readwrite/protocol.ts";
+import {
+	EncryptedAccessTokenManager,
+	OBS_GENERAL,
+	OBS_VIDEO,
+	type ObsFeatureType,
+} from "./token.ts";
+
+export {
+	EncryptedAccessTokenManager,
+	encryptedTokenMarginSeconds,
+	OBS_GENERAL,
+	OBS_RINGBACK_TONE,
+	OBS_VIDEO,
+	parseEncryptedAccessToken,
+	type EncryptedAccessTokenManagerOptions,
+	type ObsFeatureType,
+	type ParsedEncryptedAccessToken,
+} from "./token.ts";
 
 export type ObjType = "image" | "gif" | "video" | "audio" | "file";
 export interface ObsMetadata {
@@ -47,8 +65,88 @@ export interface ObsMetadata {
 export class LineObs {
 	client: BaseClient;
 	prefix = "https://obs.line-apps.com/";
+	/**
+	 * Encrypted access tokens for OBS requests (see token.ts). Official
+	 * clients send these as x-line-access instead of the normal access
+	 * token; every request below goes through #fetchObs, which attaches
+	 * OBS_GENERAL (OBS_VIDEO + Cookie: la= for playback.obs), renews and
+	 * retries once on 401, and leaves channel-token requests with only
+	 * x-line-channeltoken. Memory-only, never logged.
+	 */
+	readonly encryptedTokens: EncryptedAccessTokenManager;
 	constructor(client: BaseClient) {
 		this.client = client;
+		this.encryptedTokens = new EncryptedAccessTokenManager(async (featureType) => {
+			if (!this.client.authToken) {
+				throw new InternalError("Not setup yet", "Please call 'login()' first");
+			}
+			return await this.client.talk.acquireEncryptedAccessToken({
+				featureType,
+			});
+		});
+	}
+
+	/** Encrypted access token for an OBS feature (cached; see token.ts). */
+	public async getEncryptedAccessToken(featureType: ObsFeatureType = OBS_GENERAL): Promise<string> {
+		return await this.encryptedTokens.get(featureType);
+	}
+
+	/** Force re-issue of an encrypted access token (OBS answered 401). */
+	public async renewEncryptedAccessToken(
+		featureType: ObsFeatureType = OBS_GENERAL,
+	): Promise<string> {
+		return await this.encryptedTokens.renew(featureType);
+	}
+
+	/** Drop cached encrypted access tokens (logout / dispose). */
+	public clearEncryptedAccessTokens(): void {
+		this.encryptedTokens.clear();
+	}
+
+	/**
+	 * Single OBS request path. Attaches the encrypted access token for
+	 * the URL's feature type (playback.obs -> OBS_VIDEO, also as
+	 * Cookie: la= like Android; everything else OBS_GENERAL), replacing
+	 * any normal access token the caller put in x-line-access.
+	 * Channel-token requests (note media) carry only
+	 * x-line-channeltoken and skip issuance. If issuance fails with no
+	 * cached token, the request falls through with its original headers
+	 * rather than failing here. On 401 with an attached token, renews
+	 * and retries exactly once (Chrome-extension behaviour); OBS bodies
+	 * are Blobs/strings, so replaying them is safe.
+	 */
+	async #fetchObs(url: string, init: RequestInit = {}): Promise<Response> {
+		const headers = new Headers(init.headers);
+		const isPlayback = url.includes("playback.obs");
+		const featureType: ObsFeatureType = isPlayback ? OBS_VIDEO : OBS_GENERAL;
+		let attachedToken: string | null = null;
+		if (headers.has("x-line-channeltoken")) {
+			headers.delete("x-line-access");
+		} else {
+			try {
+				attachedToken = await this.encryptedTokens.get(featureType);
+				headers.set("x-line-access", attachedToken);
+				if (isPlayback) headers.set("cookie", `la=${attachedToken}`);
+			} catch {
+				attachedToken = null;
+			}
+		}
+		let response = await this.client.fetch(url, { ...init, headers });
+		if (response.status === 401 && attachedToken !== null) {
+			try {
+				const renewed = await this.encryptedTokens.renew(featureType);
+				const retryHeaders = new Headers(headers);
+				retryHeaders.set("x-line-access", renewed);
+				if (isPlayback) retryHeaders.set("cookie", `la=${renewed}`);
+				response = await this.client.fetch(url, {
+					...init,
+					headers: retryHeaders,
+				});
+			} catch {
+				// Renewal failed: surface the original 401.
+			}
+		}
+		return response;
 	}
 
 	/**
@@ -107,16 +205,12 @@ export class LineObs {
 			isSquare: false,
 			...options,
 		};
-		const response = await this.client.fetch(
-			this.getMessageDataUrl(messageId, isPreview, isSquare),
-			{
-				headers: {
-					accept: "application/json, text/plain, */*",
-					"x-line-application": this.client.request.systemType,
-					"x-Line-access": this.client.authToken,
-				},
+		const response = await this.#fetchObs(this.getMessageDataUrl(messageId, isPreview, isSquare), {
+			headers: {
+				accept: "application/json, text/plain, */*",
+				"x-line-application": this.client.request.systemType,
 			},
-		);
+		});
 		const blob = await this.#ensureOk(response, "Message data download failed").blob();
 		const fileInfo = await this.getMessageObsMetadata({
 			messageId,
@@ -139,11 +233,10 @@ export class LineObs {
 			isSquare: false,
 			...options,
 		};
-		const r = await this.client.fetch(this.getMessageMetadataUrl(messageId, isSquare), {
+		const r = await this.#fetchObs(this.getMessageMetadataUrl(messageId, isSquare), {
 			headers: {
 				accept: "application/json, text/plain, */*",
 				"x-line-application": this.client.request.systemType,
-				"x-Line-access": this.client.authToken,
 			},
 		});
 		return this.#ensureOk(r, "Message metadata request failed").json();
@@ -248,7 +341,7 @@ export class LineObs {
 			headers = { ...headers, ...addHeaders };
 		}
 
-		const response = await this.client.fetch(this.prefix + obsPathFinal, {
+		const response = await this.#fetchObs(this.prefix + obsPathFinal, {
 			method: "POST",
 			headers,
 			body: data,
@@ -283,7 +376,7 @@ export class LineObs {
 		headers = { ...headers, ...addHeaders };
 
 		const obsPathFinal = "r/" + obsPath;
-		const response = await this.client.fetch(this.prefix + obsPathFinal, {
+		const response = await this.#fetchObs(this.prefix + obsPathFinal, {
 			method: "GET",
 			headers,
 		});
@@ -421,9 +514,8 @@ export class LineObs {
 		// tag; other media keep the historical full length.
 		const fileSize = oType === "video" ? edata.size - 32 : edata.size;
 
-		const specVersion = (
-			await this.client.e2ee.getE2EEUsableInfo?.(to).catch(() => undefined)
-		)?.specVersion;
+		const specVersion = (await this.client.e2ee.getE2EEUsableInfo?.(to).catch(() => undefined))
+			?.specVersion;
 		return await this.client.talk.sendMessage({
 			to,
 			chunks,
