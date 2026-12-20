@@ -219,3 +219,53 @@ test("InitAndRead sends bigint talk sync cursors without throwing", async () => 
 		},
 	});
 });
+
+// Regression: pending /PUSH/1/subs requests stacked up in Chrome
+// DevTools. initializeConn overwrote conns[0] without closing the
+// previous connection, and concurrent callers each issued their own
+// subscription fetch.
+test("initializeConn is single-flight and aborts the previous pending subscription", async () => {
+	const signals: AbortSignal[] = [];
+	let fetchCalls = 0;
+	const fetchPush = (_info: unknown, init?: RequestInit) => {
+		fetchCalls++;
+		if (init?.signal) signals.push(init.signal);
+		return new Promise<Response>(() => {});
+	};
+	const manager = new ConnManager({
+		authToken: "token",
+		fetchPush,
+		fetch: fetchPush,
+		request: {
+			endpoint: "example.invalid",
+			getHeader: () => ({}),
+		},
+		poll: {
+			sync: { talk: { revision: 0, globalRev: 0, individualRev: 0 } },
+			loadSyncData: () => Promise.resolve(),
+			updateSyncData() {},
+			noteOperations() {},
+		},
+		log() {},
+		emit() {},
+	} as never);
+
+	const [a, b] = await Promise.all([
+		manager.initializeConn(1, [3, 8]),
+		manager.initializeConn(1, [3, 8]),
+	]);
+	assert.strictEqual(a, b);
+	assert.deepEqual(fetchCalls, 1);
+	assert.deepEqual(manager.conns.length, 1);
+
+	// A reconnect must terminate the still-pending previous fetch
+	// before sending the next subscription: at most one pending.
+	const c = await manager.initializeConn(1, [3, 8]);
+	assert.deepEqual(fetchCalls, 2);
+	assert.isTrue(signals[0].aborted);
+	assert.isFalse(signals[1].aborted);
+	assert.deepEqual(manager.conns, [c]);
+
+	manager.closeAll();
+	assert.isTrue(signals[1].aborted);
+});

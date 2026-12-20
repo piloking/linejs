@@ -54,6 +54,8 @@ export class ConnManager {
 
 	opStream: ReadableStreamWriter<Operation>;
 	sqStream: ReadableStreamWriter<SquareEvent>;
+	#initializePromise: Promise<Conn> | null = null;
+	#readPromise: Promise<void> | null = null;
 
 	constructor(base: BaseClient) {
 		this.client = base;
@@ -180,21 +182,41 @@ export class ConnManager {
 	}
 
 	async initializeConn(state = 1, initServices = [3, 6, 8, 9, 10]): Promise<Conn> {
-		const _conn = new Conn(this);
-		this.signOnRequests = {};
-		if (state === 1) {
-			this.conns[0] = _conn;
-			this.authToken = this.client.authToken!;
+		// Single-flight: concurrent callers share one subscription
+		// request instead of each issuing their own /PUSH/1/subs.
+		if (this.#initializePromise) return this.#initializePromise;
+		const initialize = (async (): Promise<Conn> => {
+			// Terminate the previous connection before replacing it.
+			// Overwriting `conns[0]` without closing left the old fetch
+			// pending in the browser while the new one was sent, so
+			// pending /PUSH/1/subs requests stacked up across reconnects.
+			const previous = this.conns;
+			this.conns = [];
+			await Promise.all(previous.map((conn) => conn.close?.().catch(() => {})));
+			const _conn = new Conn(this);
+			this.signOnRequests = {};
+			if (state === 1) {
+				this.conns[0] = _conn;
+				this.authToken = this.client.authToken!;
+			}
+			const tosendHeaders: Record<string, string> = this.client.request.getHeader();
+			tosendHeaders["content-type"] = "application/octet-stream";
+			tosendHeaders["accept"] = "application/octet-stream";
+			const m = gen_m(initServices);
+			this.log(`Using \`m=${m}\` on \`/PUSH\``);
+			const host = this.client.request.endpoint;
+			const port = 443;
+			await _conn.new(host, port, `/PUSH/1/subs?m=${m}`, tosendHeaders);
+			return _conn;
+		})();
+		this.#initializePromise = initialize;
+		try {
+			return await initialize;
+		} finally {
+			if (this.#initializePromise === initialize) {
+				this.#initializePromise = null;
+			}
 		}
-		const tosendHeaders: Record<string, string> = this.client.request.getHeader();
-		tosendHeaders["content-type"] = "application/octet-stream";
-		tosendHeaders["accept"] = "application/octet-stream";
-		const m = gen_m(initServices);
-		this.log(`Using \`m=${m}\` on \`/PUSH\``);
-		const host = this.client.request.endpoint;
-		const port = 443;
-		await _conn.new(host, port, `/PUSH/1/subs?m=${m}`, tosendHeaders);
-		return _conn;
 	}
 
 	buildRequest(service: number, data: Uint8Array): Uint8Array {
@@ -532,7 +554,7 @@ export class ConnManager {
 					if (oldToken !== newToken && newToken) {
 						this.log("renew push conn for new authToken...");
 						this.authToken = newToken;
-						this.conns[0].close();
+						void this.conns[0]?.close().catch(() => {});
 					}
 				})
 				.catch((error) => {
@@ -551,7 +573,22 @@ export class ConnManager {
 		}
 	}
 
-	async InitAndRead(initServices: number[] = [3, 5]) {
+	async InitAndRead(initServices: number[] = [3, 5]): Promise<void> {
+		// Single-flight: a second caller joins the running read instead
+		// of writing another sign-on sequence / read loop on the conn.
+		if (this.#readPromise) return this.#readPromise;
+		const read = this.#initAndRead(initServices);
+		this.#readPromise = read;
+		try {
+			await read;
+		} finally {
+			if (this.#readPromise === read) {
+				this.#readPromise = null;
+			}
+		}
+	}
+
+	async #initAndRead(initServices: number[]): Promise<void> {
 		if (!this.conns || this.conns.length === 0) {
 			throw new Error("No valid connections found.");
 		}
@@ -561,48 +598,54 @@ export class ConnManager {
 			await this.client.poll.loadSyncData();
 		}
 		const _conn = this.conns[0];
+		try {
+			const FLAG = 0;
+			const statusPayload = new Uint8Array([0, FLAG, this._pingInterval]);
+			await _conn.writeRequest(0, statusPayload);
+			this.log(`send status frame. flag:${FLAG}, pi:${this._pingInterval}`);
 
-		const FLAG = 0;
-		const statusPayload = new Uint8Array([0, FLAG, this._pingInterval]);
-		await _conn.writeRequest(0, statusPayload);
-		this.log(`send status frame. flag:${FLAG}, pi:${this._pingInterval}`);
-
-		for (const service of initServices) {
-			this.log(`Init service: ${service}`);
-			if (service === 3) {
-				const subscriptionId = Math.floor(Date.now());
-				const syncToken = this.client.poll.sync.square;
-				const ex_val: PartialDeep<SquareService_fetchMyEvents_args> = {
-					request: {
-						subscriptionId,
-						syncToken,
-						limit: 100,
-					},
-				};
-				this.log(`request fetchMyEvent(${subscriptionId}), syncToken:${syncToken}`);
-				// clear tracked subscriptions
-				this.subscriptionIds = {};
-				await this.buildAndSendSignOnRequest(_conn, service, ex_val);
-			} else if ([5, 8].includes(service)) {
-				const ex_val: PartialDeep<sync_args> = {
-					request: {
-						lastRevision: this.client.poll.sync.talk.revision,
-						count: 100,
-						lastGlobalRevision: this.client.poll.sync.talk.globalRev,
-						lastIndividualRevision: this.client.poll.sync.talk.individualRev,
-					},
-				};
-				this.log("request talk fetcher:", ex_val);
-				await this.buildAndSendSignOnRequest(_conn, service, ex_val);
-			} else {
-				// await this.buildAndSendSignOnRequest(_conn, service, {});
+			for (const service of initServices) {
+				this.log(`Init service: ${service}`);
+				if (service === 3) {
+					const subscriptionId = Math.floor(Date.now());
+					const syncToken = this.client.poll.sync.square;
+					const ex_val: PartialDeep<SquareService_fetchMyEvents_args> = {
+						request: {
+							subscriptionId,
+							syncToken,
+							limit: 100,
+						},
+					};
+					this.log(`request fetchMyEvent(${subscriptionId}), syncToken:${syncToken}`);
+					// clear tracked subscriptions
+					this.subscriptionIds = {};
+					await this.buildAndSendSignOnRequest(_conn, service, ex_val);
+				} else if ([5, 8].includes(service)) {
+					const ex_val: PartialDeep<sync_args> = {
+						request: {
+							lastRevision: this.client.poll.sync.talk.revision,
+							count: 100,
+							lastGlobalRevision: this.client.poll.sync.talk.globalRev,
+							lastIndividualRevision: this.client.poll.sync.talk.individualRev,
+						},
+					};
+					this.log("request talk fetcher:", ex_val);
+					await this.buildAndSendSignOnRequest(_conn, service, ex_val);
+				} else {
+					// await this.buildAndSendSignOnRequest(_conn, service, {});
+				}
 			}
-		}
 
-		this.log("CONN start read push.");
-		const readResult = await _conn.read();
-		this.log(`CONN died on PingId=${this.currPingId}`, readResult);
-		const idx = this.conns.indexOf(_conn);
-		if (idx >= 0) this.conns.splice(idx, 1);
+			this.log("CONN start read push.");
+			const readResult = await _conn.read();
+			this.log(`CONN died on PingId=${this.currPingId}`, readResult);
+		} finally {
+			const idx = this.conns.indexOf(_conn);
+			if (idx >= 0) this.conns.splice(idx, 1);
+			// Always terminate the fetch before the reconnect loop may
+			// issue the next subscription, even when the read ended via
+			// a parse error with the response stream still open.
+			await _conn.close?.().catch(() => {});
+		}
 	}
 }

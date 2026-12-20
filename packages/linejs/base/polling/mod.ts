@@ -36,6 +36,13 @@ export interface PollingOptions {
 	 * Can also be enabled per listen call.
 	 */
 	fallbackToPolling?: boolean;
+	/**
+	 * Interval between fallback polls while push is down. Polling only
+	 * runs after a push failure has been detected and stops as soon as
+	 * a push connection is established again; it is not a constant
+	 * background poll. Default 10000ms.
+	 */
+	fallbackPollIntervalMs?: number;
 	/** Called when a revision jump suggests missed operations. */
 	onSyncGap?: (gap: RevisionGap) => void;
 	/** Initial delay between push reconnect attempts. Default 4000ms. */
@@ -315,6 +322,28 @@ export class Polling {
 
 	#pusherStopped = false;
 	#reconnectFailures = 0;
+	#pusherGeneration = 0;
+	#pusherLoop: Promise<void> | null = null;
+	#pusherLoopGeneration = 0;
+	#stopWaiters = new Set<() => void>();
+
+	// Reconnect sleep that stopLegyPusher can cut short, so a stopped
+	// loop exits (and a restarted one can take over) immediately
+	// instead of lingering through the backoff with islisten still set.
+	async #sleepUnlessStopped(time: number, generation: number): Promise<void> {
+		if (this.#pusherStopped || generation !== this.#pusherGeneration) return;
+		await new Promise<void>((resolve) => {
+			const timer = setTimeout(() => {
+				this.#stopWaiters.delete(wake);
+				resolve();
+			}, time);
+			const wake = () => {
+				clearTimeout(timer);
+				resolve();
+			};
+			this.#stopWaiters.add(wake);
+		});
+	}
 
 	#nextReconnectDelay(livedMs: number): number {
 		const base = this.options.reconnectDelayMs ?? 4000;
@@ -334,7 +363,53 @@ export class Polling {
 	 */
 	stopLegyPusher(): void {
 		this.#pusherStopped = true;
+		// Invalidate the running loop even if it is parked in the
+		// reconnect sleep or a fallback poll: it must not issue another
+		// subscription after a restart has taken over.
+		this.#pusherGeneration++;
+		for (const wake of this.#stopWaiters) wake();
+		this.#stopWaiters.clear();
+		this.#stopFallbackPolling();
 		this.client.push.closeAll();
+	}
+
+	#fallbackGeneration = 0;
+	#fallbackRunning = false;
+
+	// Start the fallback poll loop (idempotent). It runs only while
+	// push is down: the pusher loop starts it on a push failure and
+	// stops it when a push connection is established. This mirrors
+	// the official clients (push primary, sync only to fill gaps /
+	// while push is unavailable) instead of polling SYNC4 constantly.
+	#startFallbackPolling(generation: number): void {
+		if (!this.#fallbackToPolling || this.#fallbackRunning) return;
+		this.#fallbackRunning = true;
+		const fallbackGeneration = ++this.#fallbackGeneration;
+		void (async () => {
+			try {
+				while (
+					this.#fallbackRunning &&
+					fallbackGeneration === this.#fallbackGeneration &&
+					generation === this.#pusherGeneration &&
+					!this.#pusherStopped
+				) {
+					await this.#pollFallbackOnce();
+					await this.#sleepUnlessStopped(
+						this.options.fallbackPollIntervalMs ?? 10000,
+						generation,
+					);
+				}
+			} finally {
+				if (fallbackGeneration === this.#fallbackGeneration) {
+					this.#fallbackRunning = false;
+				}
+			}
+		})();
+	}
+
+	#stopFallbackPolling(): void {
+		this.#fallbackRunning = false;
+		this.#fallbackGeneration++;
 	}
 
 	// One polling round feeding the push streams. Cursor-based, so events
@@ -371,54 +446,107 @@ export class Polling {
 		await Promise.all(rounds);
 	}
 
-	async initLegyPusher(cb?: () => void) {
-		if (this.islisten) {
-			cb && cb();
-			return;
+	async initLegyPusher(cb?: () => void): Promise<void> {
+		// Single-flight with restart takeover. The previous guard only
+		// checked `islisten`, so a stop followed by a start while the old
+		// loop was still in its reconnect sleep returned immediately and
+		// the old (stopped) loop then exited without any loop running;
+		// conversely nothing prevented an old loop from issuing another
+		// subscription after a restart. Now a start while the previous
+		// loop is exiting waits for it, and generation checks keep the
+		// old loop from touching the connection again.
+		const existing = this.#pusherLoop;
+		if (existing) {
+			if (!this.#pusherStopped) {
+				cb && cb();
+				return existing;
+			}
+			await existing.catch(() => {});
+			// Another start may have taken over while we waited.
+			const takeover = this.#pusherLoop;
+			if (takeover && takeover !== existing && !this.#pusherStopped) {
+				cb && cb();
+				return takeover;
+			}
 		}
+		const generation = ++this.#pusherGeneration;
+		this.#pusherStopped = false;
 		// Set synchronously: a second listen call in the same tick must see
 		// the loop as running even while sync cursors are still loading.
 		this.islisten = true;
-		this.#pusherStopped = false;
+		this.#pusherLoopGeneration = generation;
+		const loop = this.#runLegyPusher(generation, cb);
+		this.#pusherLoop = loop;
+		try {
+			await loop;
+		} finally {
+			if (this.#pusherLoop === loop) {
+				this.#pusherLoop = null;
+			}
+		}
+	}
+
+	async #runLegyPusher(generation: number, cb?: () => void): Promise<void> {
+		const stopped = () => this.#pusherStopped || generation !== this.#pusherGeneration;
 		try {
 			await this.loadSyncData();
-			while (this.client.authToken && !this.#pusherStopped) {
+			while (this.client.authToken && !stopped()) {
 				const attemptStart = Date.now();
 				try {
 					await this.client.push.initializeConn(1, this.listenTarget);
 				} catch (error) {
-					if (this.#pusherStopped) break;
+					if (stopped()) break;
 					this.#reportFailure("LegyPusherError_cannot_init", error);
 					if (!this.#fallbackToPolling) throw error;
 					// Push stream unavailable (e.g. fetch streaming not
 					// supported in this environment): keep events flowing
 					// via polling and retry push next cycle.
 					await this.#pollFallbackOnce();
-					if (this.#pusherStopped) break;
-					await sleep(this.#nextReconnectDelay(Date.now() - attemptStart));
+					if (stopped()) break;
+					this.client.push.closeAll();
+					await this.#sleepUnlessStopped(
+						this.#nextReconnectDelay(Date.now() - attemptStart),
+						generation,
+					);
 					continue;
 				}
-				if (this.#pusherStopped) {
+				if (stopped()) {
 					this.client.push.closeAll();
 					break;
 				}
+				// Push connection established: polling fallback is no
+				// longer needed. The sign-on sync inside InitAndRead
+				// fills any gap left while push was down.
+				this.#stopFallbackPolling();
 				try {
 					cb && cb();
 					await this.client.push.InitAndRead(this.listenTarget);
 				} catch (error) {
-					if (!this.#pusherStopped) this.#reportFailure("LegyPusherError", error);
+					if (!stopped()) this.#reportFailure("LegyPusherError", error);
 				}
-				if (this.#pusherStopped) break;
-				if (this.#fallbackToPolling) {
-					// Fill any gap left by the dropped stream before
-					// reconnecting; cursors prevent duplicate delivery.
-					await this.#pollFallbackOnce();
-					if (this.#pusherStopped) break;
-				}
-				await sleep(this.#nextReconnectDelay(Date.now() - attemptStart));
+				if (stopped()) break;
+				// Terminate the old subscription fetch before any fallback
+				// poll / reconnect, so at most one /PUSH/1/subs is ever
+				// pending at a time.
+				this.client.push.closeAll();
+				// Push dropped: poll to fill the gap until the next
+				// push connection is established.
+				this.#startFallbackPolling(generation);
+				await this.#sleepUnlessStopped(
+					this.#nextReconnectDelay(Date.now() - attemptStart),
+					generation,
+				);
 			}
 		} finally {
-			this.islisten = false;
+			if (generation === this.#pusherLoopGeneration) {
+				this.#stopFallbackPolling();
+			}
+			// stopLegyPusher bumps the generation, so compare against the
+			// last started loop instead: only clear when no newer loop
+			// has taken over.
+			if (generation === this.#pusherLoopGeneration) {
+				this.islisten = false;
+			}
 		}
 	}
 

@@ -361,3 +361,145 @@ test("pusher reconnect backs off exponentially on short-lived connections", asyn
 		await loop;
 	}
 });
+
+// Regression: stop + immediate restart while the old loop was parked
+// in the reconnect backoff. The old loop must not issue another
+// subscription, and exactly one (new) loop must end up running.
+test("stop then restart during reconnect backoff keeps a single pusher loop", async () => {
+	let inits = 0;
+	let releaseRead!: () => void;
+	const client = {
+		authToken: "token",
+		push: {
+			initializeConn() {
+				inits++;
+				return Promise.resolve();
+			},
+			InitAndRead() {
+				if (inits === 1) return Promise.reject(new Error("stream died"));
+				return new Promise<void>((resolve) => {
+					releaseRead = resolve;
+				});
+			},
+			closeAll() {
+				releaseRead?.();
+			},
+		},
+		log() {},
+	};
+	const polling = new Polling(client as never, { reconnectDelayMs: 5000 });
+	const first = polling.initLegyPusher();
+	await new Promise((resolve) => setTimeout(resolve, 30));
+	assert.deepEqual(inits, 1);
+
+	polling.stopLegyPusher();
+	const second = polling.initLegyPusher();
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	// The restart took over immediately (backoff sleep interrupted)
+	// and the stopped loop did not fire another subscription.
+	assert.deepEqual(inits, 2);
+	assert.isTrue(polling.islisten);
+
+	polling.stopLegyPusher();
+	await Promise.all([first, second]);
+	assert.deepEqual(inits, 2);
+	assert.isFalse(polling.islisten);
+});
+
+// listenTalkEvents + listenSquareEvents (and repeat calls) share one
+// pusher loop: a pending subscription must not be duplicated.
+test("repeat listen calls share one pending pusher loop", async () => {
+	let inits = 0;
+	let releaseRead!: () => void;
+	const client = {
+		authToken: "token",
+		push: {
+			opStream: { renew() {}, stream: new ReadableStream() },
+			sqStream: { renew() {}, stream: new ReadableStream() },
+			initializeConn() {
+				inits++;
+				return Promise.resolve();
+			},
+			InitAndRead() {
+				return new Promise<void>((resolve) => {
+					releaseRead = resolve;
+				});
+			},
+			closeAll() {
+				releaseRead?.();
+			},
+		},
+		log() {},
+	};
+	const polling = new Polling(client as never);
+	polling.listenTalkEvents();
+	polling.listenSquareEvents();
+	polling.listenTalkEvents();
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	assert.deepEqual(inits, 1);
+	polling.stopLegyPusher();
+	await new Promise((resolve) => setTimeout(resolve, 30));
+	assert.isFalse(polling.islisten);
+});
+
+// Fallback polling is not a constant background poll: it starts only
+// after a push failure is detected and stops once push connects.
+test("fallback polling runs only while push is down", async () => {
+	let pushDown = true;
+	let syncCalls = 0;
+	let releaseRead!: () => void;
+	const client = {
+		authToken: "token",
+		push: {
+			opStream: { renew() {}, stream: new ReadableStream(), enqueue() {} },
+			sqStream: { renew() {}, stream: new ReadableStream(), enqueue() {} },
+			initializeConn() {
+				return pushDown
+					? Promise.reject(new Error("push down"))
+					: Promise.resolve();
+			},
+			InitAndRead() {
+				return new Promise<void>((resolve) => {
+					releaseRead = resolve;
+				});
+			},
+			closeAll() {
+				releaseRead?.();
+			},
+		},
+		talk: {
+			sync() {
+				syncCalls++;
+				return Promise.resolve({});
+			},
+		},
+		square: {
+			fetchMyEvents() {
+				return Promise.resolve({ events: [], syncToken: "sq" });
+			},
+		},
+		log() {},
+		emit() {},
+	};
+	const polling = new Polling(client as never, {
+		reconnectDelayMs: 30,
+		fallbackToPolling: true,
+		fallbackPollIntervalMs: 20,
+	});
+	polling.listenTarget = [8];
+	const loop = polling.initLegyPusher();
+	// Push down: fallback polls repeatedly (not just once per reconnect).
+	await new Promise((resolve) => setTimeout(resolve, 150));
+	const whileDown = syncCalls;
+	assert.isOk(whileDown >= 3, `expected repeated fallback polls, got ${whileDown}`);
+
+	// Push recovers on a reconnect attempt: polling must stop.
+	pushDown = false;
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	const afterRecovery = syncCalls;
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	assert.deepEqual(syncCalls, afterRecovery);
+
+	polling.stopLegyPusher();
+	await loop;
+});

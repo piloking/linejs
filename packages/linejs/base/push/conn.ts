@@ -20,6 +20,15 @@ export class Conn {
 	resStream?: ReadableStream<Uint8Array>;
 	private _lastSendTime = 0;
 	private _closed = false;
+	#abort: AbortController | null = null;
+	#connectPromise: Promise<void> | null = null;
+	#connectError: unknown = null;
+	#reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+	#closePromise: Promise<void> | null = null;
+
+	get closed(): boolean {
+		return this._closed;
+	}
 
 	constructor(manager: ConnManager) {
 		this.manager = manager;
@@ -107,48 +116,74 @@ export class Conn {
 	}
 
 	async new(host: string, _port: number, path: string, headers: Record<string, string> = {}) {
+		if (this.#connectPromise) {
+			throw new Error("push connection already started");
+		}
+		if (this._closed) {
+			throw new Error("push connection already closed");
+		}
 		// BaseClient scopes Node's HTTP/2 dispatcher and connect timeout.
 		const fetchFn = this.client.fetchPush ?? this.client.fetch;
 		const bodystream = this.createAsyncReadableStream();
 		const abort = new AbortController();
-		await new Promise<void>((resolve) => {
-			(async () => {
-				const socket = await fetchFn(`https://${host}${path}`, {
-					method: "POST",
-					headers,
-					body: bodystream.stream,
-					signal: abort.signal,
-					// @ts-expect-error: https://github.com/evex-dev/linejs/issues/109
-					duplex: "half",
-				});
-				if (!socket.body) {
-					throw new Error("no body");
-				}
-				this.resStream = socket.body;
-				resolve();
-			})().catch((error) => {
-				// Nothing awaits this IIFE, so a transport failure here used to
-				// surface as an unhandled rejection and take the host process down
-				// with it. Report it the way the pusher reports its other errors
-				// and resolve: `resStream` stays unset, `read()` throws, and the
-				// reconnect loop in packages/linejs/base/polling/mod.ts retries the
-				// connection.
-				resolve();
-				try {
-					this.client.log("LegyPusherError", { error });
-				} catch {
-					// `log` is user-supplied. Letting it throw would reject this
-					// handler and put back the unhandled rejection it exists to
-					// prevent, so a broken listener is swallowed here; resolve()
-					// has already run, so the connect race settles either way.
-				}
-			});
-			setTimeout(resolve, 300);
-		});
+		// Publish the abort handle and request stream synchronously, before
+		// the fetch settles. The previous implementation only assigned
+		// `reqStream` after a 300 ms race, so a close/reconnect during the
+		// connect window could not abort the in-flight fetch: the request
+		// stayed pending in the browser while the reconnect loop issued
+		// another /PUSH/1/subs on top of it.
+		this.#abort = abort;
 		this.reqStream = { ...bodystream, abort };
+		const connect = (async () => {
+			const socket = await fetchFn(`https://${host}${path}`, {
+				method: "POST",
+				headers,
+				body: bodystream.stream,
+				signal: abort.signal,
+				// @ts-expect-error: https://github.com/evex-dev/linejs/issues/109
+				duplex: "half",
+			});
+			if (!socket.body) {
+				throw new Error("no body");
+			}
+			this.resStream = socket.body;
+			if (this._closed) {
+				await socket.body.cancel().catch(() => {});
+			}
+		})();
+		this.#connectPromise = connect.catch((error) => {
+			this.#connectError = error;
+			// An abort we issued ourselves (close/reconnect) is not a
+			// transport failure worth reporting.
+			if (this._closed || abort.signal.aborted) return;
+			try {
+				this.client.log("LegyPusherError", { error });
+			} catch {
+				// `log` is user-supplied; swallowing its failure keeps this
+				// handler from rejecting into an unhandled rejection.
+			}
+		});
+		// The caller writes the status/sign-on frames before response
+		// headers necessarily arrive, so do not block it on the full
+		// connect; `read()` awaits the connect promise instead of
+		// giving up after a fixed grace period.
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			await Promise.race([
+				this.#connectPromise,
+				new Promise<void>((resolve) => {
+					timer = setTimeout(resolve, 300);
+				}),
+			]);
+		} finally {
+			clearTimeout(timer);
+		}
 	}
 
 	async writeByte(data: Uint8Array) {
+		if (this._closed) {
+			throw new Error("push connection closed");
+		}
 		if (!this.reqStream) {
 			await new Promise<void>((resolve) => {
 				setTimeout(resolve, 500);
@@ -167,17 +202,40 @@ export class Conn {
 	}
 
 	async read() {
-		if (!this.resStream) {
-			await new Promise<void>((resolve) => {
-				setTimeout(resolve, 500);
-			});
-			if (!this.resStream) {
-				throw new Error("no resStream");
-			}
+		// Wait for the connect to settle, however long the server takes
+		// to send response headers. The previous fixed 500 ms grace
+		// period declared a still-pending fetch dead and the reconnect
+		// loop sent a fresh /PUSH/1/subs while the old one remained
+		// pending (never aborted), stacking up pending requests.
+		await this.#connectPromise;
+		if (this.#connectError) {
+			throw this.#connectError;
 		}
-		for await (const chunk of this.resStream) {
-			this.manager.log("readByte", chunk);
-			this.onDataReceived(chunk);
+		if (!this.resStream) {
+			throw new Error("no resStream");
+		}
+		const reader = this.resStream.getReader();
+		this.#reader = reader;
+		try {
+			for (;;) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				if (value) {
+					this.manager.log("readByte", value);
+					this.onDataReceived(value);
+				}
+			}
+		} finally {
+			this.#reader = null;
+			try {
+				reader.releaseLock();
+			} catch {
+				// Already released by cancel.
+			}
+			// Whatever ended the read (server close, parse error, local
+			// close), terminate the fetch so the request does not linger
+			// as pending next to its replacement.
+			await this.close();
 		}
 	}
 
@@ -293,15 +351,30 @@ export class Conn {
 		}
 	}
 
-	async close() {
-		await 0;
+	async close(): Promise<void> {
+		if (this.#closePromise) return this.#closePromise;
 		this._closed = true;
-		try {
-			this.reqStream?.close();
-			this.reqStream?.abort.abort();
-		} catch (_e) {
-			// ignore
-		}
+		this.#closePromise = (async () => {
+			try {
+				this.reqStream?.close();
+			} catch {
+				// ignore
+			}
+			// Abort first: this is what actually terminates a fetch whose
+			// response headers have not arrived yet.
+			try {
+				this.#abort?.abort();
+			} catch {
+				// ignore
+			}
+			const reader = this.#reader;
+			if (reader) {
+				await reader.cancel().catch(() => {});
+			} else if (this.resStream) {
+				await this.resStream.cancel().catch(() => {});
+			}
+		})();
+		await this.#closePromise;
 	}
 }
 

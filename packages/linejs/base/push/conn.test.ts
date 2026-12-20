@@ -104,3 +104,41 @@ test("Conn.new keeps the response stream on success", async () => {
 	await conn.close();
 	await settleFallbackTimer();
 });
+
+// Regression: response headers taking longer than the old fixed
+// 300+500 ms grace period used to make read() throw "no resStream"
+// while the fetch stayed pending (never aborted), and the reconnect
+// loop then issued another /PUSH/1/subs on top of the pending one.
+test("Conn.read waits for slow response headers instead of abandoning the fetch", async () => {
+	let fetchCalls = 0;
+	const { manager } = stubManager(() => {
+		fetchCalls++;
+		return new Promise<Response>((resolve) => {
+			setTimeout(() => resolve(new Response(new Uint8Array(0))), 900);
+		});
+	});
+	const conn = new Conn(manager as never);
+	await conn.new("example.invalid", 443, "/PUSH/1/subs?m=132");
+	const started = Date.now();
+	await conn.read();
+	assert.isOk(Date.now() - started >= 500, "read gave up before headers arrived");
+	assert.deepEqual(fetchCalls, 1);
+	assert.isTrue(conn.closed);
+});
+
+// Regression: closing during the connect window must abort the
+// in-flight fetch. Previously the abort handle was only published
+// after a 300 ms race, so the request stayed pending in the browser.
+test("Conn.close aborts a still-pending connect fetch", async () => {
+	let signal: AbortSignal | undefined;
+	const { manager } = stubManager((...args: unknown[]) => {
+		signal = (args[1] as RequestInit).signal ?? undefined;
+		return new Promise<Response>(() => {});
+	});
+	const conn = new Conn(manager as never);
+	const connecting = conn.new("example.invalid", 443, "/PUSH/1/subs?m=132");
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	await conn.close();
+	assert.isTrue(signal?.aborted);
+	await connecting;
+});
