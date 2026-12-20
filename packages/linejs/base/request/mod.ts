@@ -1,9 +1,37 @@
 import { type NestedArray, type ParsedThrift, type ProtocolKey, Protocols } from "../thrift/mod.ts";
 import { type BaseClient, InternalError } from "../core/mod.ts";
+import { formatUserAgent, formatXLineApplication } from "../core/utils/devices.ts";
 import { shouldUseLegyEncryptedAccess } from "./auth_token.ts";
+import {
+	type ConnInfo,
+	DEFAULT_CONN_INFO,
+	EndpointPool,
+	type FetchConnInfoOptions,
+	fetchConnInfo,
+} from "./conn_info.ts";
 import { LegyEncryptedTransport } from "./legy.ts";
+import {
+	isIdempotentMethodName,
+	parseRetryAfter,
+	type RetryPolicy,
+	resolveRetryPolicy,
+	withRetry,
+} from "./retry.ts";
 
 const square = ["/SQ1", "/SQLV1"];
+
+export interface RequestOptions {
+	/**
+	 * Retry policy overrides, or `false` to disable retries.
+	 *
+	 * Retries are on by default only for idempotent (read-only) methods.
+	 * For other methods a policy alone does not enable retries; the caller
+	 * must also pass `idempotent: true` to assert repeating is safe.
+	 */
+	retry?: Partial<RetryPolicy> | false;
+	/** Override the method-name idempotency heuristic. */
+	idempotent?: boolean;
+}
 
 /**
  * Request Client
@@ -25,6 +53,15 @@ export class RequestClient {
 	readonly client: BaseClient;
 	endpoint: string;
 	userAgent: string;
+	/**
+	 * Endpoint candidates for connection-failure fallback: the configured
+	 * endpoint first, then the connInfo fallback hosts (legy-jp,
+	 * legy-backup). `endpoint` always mirrors the pool's current host, so
+	 * push/login/timeline code reading `request.endpoint` follows a switch.
+	 */
+	readonly endpointPool: EndpointPool;
+	/** Last connInfo applied via {@link RequestClient.applyConnInfo}, if any. */
+	connInfo?: ConnInfo;
 	#legyTransport?: LegyEncryptedTransport;
 	/**
 	 * x-line-application
@@ -47,9 +84,61 @@ export class RequestClient {
 	constructor(client: BaseClient) {
 		const deviceDetails = client.deviceDetails;
 		this.endpoint = client.endpoint ?? "legy.line-apps.com";
-		this.systemType = `${deviceDetails.device}\t${deviceDetails.appVersion}\t${deviceDetails.systemName}\t${deviceDetails.systemVersion}`;
-		this.userAgent = `Line/${deviceDetails.appVersion}`;
+		this.endpointPool = new EndpointPool([this.endpoint, ...DEFAULT_CONN_INFO.hosts.legy]);
+		this.systemType = formatXLineApplication(deviceDetails);
+		this.userAgent = formatUserAgent(deviceDetails);
 		this.client = client;
+	}
+
+	/**
+	 * Apply connInfo hosts: the LEGY candidates become the connInfo list
+	 * (the configured endpoint stays first if it is not in the list, so an
+	 * explicit endpoint choice is not silently dropped).
+	 */
+	applyConnInfo(info: ConnInfo): void {
+		this.connInfo = info;
+		const configured = this.endpointPool.candidates[0];
+		const candidates = info.hosts.legy.includes(configured)
+			? info.hosts.legy
+			: [configured, ...info.hosts.legy];
+		this.endpointPool.setCandidates(candidates);
+		this.endpoint = this.endpointPool.current;
+	}
+
+	/**
+	 * Best-effort connInfo refresh (see conn_info.ts for what is established
+	 * vs. estimated). Returns the applied connInfo, or null when the fetch
+	 * failed and the current candidates were kept. Never called implicitly.
+	 */
+	async refreshConnInfo(
+		options: Omit<FetchConnInfoOptions, "fetch" | "type" | "version"> = {},
+	): Promise<ConnInfo | null> {
+		const info = await fetchConnInfo({
+			...options,
+			fetch: (info, init) => this.client.fetch(info, init),
+			type: this.client.device,
+			version: this.client.deviceDetails.appVersion,
+		});
+		if (info) this.applyConnInfo(info);
+		return info;
+	}
+
+	// A caller assigning `request.endpoint` directly overrides the pool.
+	#syncEndpointFromField(): void {
+		if (this.endpoint === this.endpointPool.current) return;
+		if (this.endpointPool.candidates.includes(this.endpoint)) {
+			this.endpointPool.markSuccess(this.endpoint);
+		} else {
+			this.endpointPool.setCandidates([this.endpoint, ...this.endpointPool.candidates]);
+		}
+	}
+
+	#noteEndpointFailure(host: string): void {
+		const next = this.endpointPool.markFailure(host);
+		if (next) {
+			this.endpoint = next;
+			this.client.log("endpointFallback", { from: host, to: next });
+		}
 	}
 
 	/**
@@ -72,6 +161,7 @@ export class RequestClient {
 		path: string = "/S3",
 		headers: Record<string, string | undefined> = {},
 		timeout = this.client.config.timeout,
+		options: RequestOptions = {},
 	): Promise<T> {
 		if (this.client?.disabled) {
 			throw new InternalError(
@@ -79,17 +169,32 @@ export class RequestClient {
 				"Request aborted: client has been disabled (logged out)",
 			);
 		}
-		const res = await this.requestCore(
-			path,
-			value,
-			methodName,
-			protocolType,
-			headers,
-			undefined,
-			parse,
-			undefined,
-			timeout,
-		);
+		const run = () =>
+			this.requestCore(
+				path,
+				value,
+				methodName,
+				protocolType,
+				headers,
+				undefined,
+				parse,
+				undefined,
+				timeout,
+			);
+		// Retry only idempotent operations by default: repeating a send
+		// could deliver it twice, which is worse than failing once. A
+		// caller that knows an operation is safe to repeat opts in with
+		// `idempotent: true`; `retry: false` disables retries entirely.
+		const idempotent = options.idempotent ?? isIdempotentMethodName(methodName);
+		const policy = idempotent ? resolveRetryPolicy(options.retry) : null;
+		const res = policy
+			? await withRetry(run, {
+					policy,
+					onRetry: (error, attempt, delayMs) => {
+						this.client.log("requestRetry", { methodName, attempt, delayMs, error });
+					},
+				})
+			: await run();
 		return res.data.success;
 	}
 
@@ -120,6 +225,8 @@ export class RequestClient {
 		timeout: number = this.client.config.timeout,
 	): Promise<ParsedThrift> {
 		const protocol = Protocols[protocolType];
+		this.#syncEndpointFromField();
+		const host = this.endpoint;
 
 		const headers = {
 			...this.getHeader(overrideMethod),
@@ -150,13 +257,30 @@ export class RequestClient {
 			// @ts-expect-error: will fix cuz typescript version change
 			body: Trequest,
 		});
-		const response = this.shouldUseLegyEncryptedRequest(path, headers)
-			? await this.legyTransport.fetch(request, this.client.fetch, {
-					application: this.systemType,
-					userAgent: this.userAgent,
-					endpoint: this.client.legy.endpoint,
-				})
-			: await this.client.fetch(request);
+		let response: Response;
+		try {
+			response = this.shouldUseLegyEncryptedRequest(path, headers)
+				? await this.legyTransport.fetch(request, this.client.fetch, {
+						application: this.systemType,
+						userAgent: this.userAgent,
+						endpoint: this.client.legy.endpoint,
+					})
+				: await this.client.fetch(request);
+		} catch (error) {
+			// Connection-level failure: rotate to the next endpoint
+			// candidate so the retry (idempotent only) and later requests
+			// use the backup host. The original error is rethrown as-is.
+			// LEGY-encrypted requests go to a different gateway, so their
+			// failures do not rotate the LEGY endpoint.
+			if (!this.shouldUseLegyEncryptedRequest(path, headers)) {
+				this.#noteEndpointFailure(host);
+			}
+			throw error;
+		}
+		const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
+		if (response.status === 502 || response.status === 503 || response.status === 504) {
+			this.#noteEndpointFailure(host);
+		}
 		const nextToken = response.headers.get("x-line-next-access");
 		if (nextToken) {
 			this.client.emit("update:authtoken", nextToken);
@@ -176,9 +300,13 @@ export class RequestClient {
 			// Callers log and print this message, so it names no response
 			// headers (x-line-next-access carries the next access token), no
 			// body bytes and no path, which a caller may give a query string.
-			throw new Error(
-				`Request internal failed: status=${response.status} ` +
-					`method=${methodName} bodyLength=${parsedBody.length}`,
+			throw attachHttpInfo(
+				new Error(
+					`Request internal failed: status=${response.status} ` +
+						`method=${methodName} bodyLength=${parsedBody.length}`,
+				),
+				response.status,
+				retryAfterMs,
 			);
 		}
 		// Field 0 is the result. A result of false, 0 or "" is still a result,
@@ -226,10 +354,14 @@ export class RequestClient {
 		);
 
 		if (res.data.e && !isRefresh) {
-			throw new InternalError(
-				"RequestError",
-				`Request internal failed, ${methodName}(${path}) -> ` + JSON.stringify(res.data.e),
-				res.data.e,
+			throw attachHttpInfo(
+				new InternalError(
+					"RequestError",
+					`Request internal failed, ${methodName}(${path}) -> ` + JSON.stringify(res.data.e),
+					res.data.e,
+				),
+				response.status,
+				retryAfterMs,
 			);
 		}
 		if (hasError && !isRefresh) {
@@ -237,10 +369,14 @@ export class RequestClient {
 				delete this.client.authToken;
 				this.client.emit("end", this.client.profile!);
 			}
-			throw new InternalError(
-				"RequestError",
-				`Request internal failed, ${methodName}(${path}) -> ` + JSON.stringify(res.data),
-				res.data,
+			throw attachHttpInfo(
+				new InternalError(
+					"RequestError",
+					`Request internal failed, ${methodName}(${path}) -> ` + JSON.stringify(res.data),
+					res.data,
+				),
+				response.status,
+				retryAfterMs,
 			);
 		}
 
@@ -296,6 +432,19 @@ export class RequestClient {
 		if (mode === true) return true;
 		return isLegyTalkPath(path) && shouldUseLegyEncryptedAccess(headers["x-line-access"]);
 	}
+}
+
+/**
+ * Attach HTTP status / Retry-After to a thrown error as non-enumerable
+ * properties, so error classification and the retry policy can read them
+ * without changing the error's message, type, or serialized shape.
+ */
+function attachHttpInfo<T extends Error>(error: T, status: number, retryAfterMs?: number): T {
+	Object.defineProperty(error, "status", { value: status });
+	if (retryAfterMs !== undefined) {
+		Object.defineProperty(error, "retryAfterMs", { value: retryAfterMs });
+	}
+	return error;
 }
 
 function isLegyTalkPath(path: string): boolean {

@@ -149,7 +149,7 @@ export class AndromedaTransport implements CallTransport {
 	async bye(): Promise<void> {
 		if (!this.#callId || !this.#peerTarget || !this.#peerToTag) return;
 		const ep = routeEndpoint(this.#route!);
-		const ua = this.#opts.userAgent ?? "Line/26.6.2";
+		const ua = this.#opts.userAgent ?? "Line/26.18.2";
 		this.#cseq++;
 		await this.#sendTo(
 			{ host: ep.host, port: ep.port },
@@ -201,7 +201,7 @@ export class AndromedaTransport implements CallTransport {
 			To: `${to};tag=${toTag}`,
 			"Call-ID": callId,
 			CSeq: cseq,
-			"User-Agent": this.#opts.userAgent ?? "Line/26.6.2",
+			"User-Agent": this.#opts.userAgent ?? "Line/26.18.2",
 			"Content-Length": "0",
 		});
 		// 100 Trying immediately
@@ -295,7 +295,7 @@ export class AndromedaTransport implements CallTransport {
 	/** Send SIP OPTIONS as a keep-alive ping to the cscf. */
 	async optionsPing(): Promise<void> {
 		const ep = routeEndpoint(this.#route!);
-		const ua = this.#opts.userAgent ?? "Line/26.6.2";
+		const ua = this.#opts.userAgent ?? "Line/26.18.2";
 		this.#cseq++;
 		await this.#sendTo(
 			{ host: ep.host, port: ep.port },
@@ -359,7 +359,7 @@ export class AndromedaTransport implements CallTransport {
 		this.#callId = callId;
 		this.#sipFromTag = fromTag;
 		this.#sipFrom = `<sip:${this.#opts.localMid}@${ep.host}>`;
-		const ua = this.#opts.userAgent ?? "Line/26.6.2";
+		const ua = this.#opts.userAgent ?? "Line/26.18.2";
 
 		const baseHeaders = (cseq: number, auth?: string): Record<string, string> => ({
 			Via: `SIP/2.0/UDP ${this.#opts.localMid}.invalid;branch=${newBranch()};rport`,
@@ -461,7 +461,7 @@ export class AndromedaTransport implements CallTransport {
 
 		const target = `sip:${opts.to}@${ep.host}`;
 		this.#cseq++;
-		const ua = this.#opts.userAgent ?? "Line/26.6.2";
+		const ua = this.#opts.userAgent ?? "Line/26.18.2";
 		await this.#sendTo(
 			{ host: ep.host, port: ep.port },
 			{

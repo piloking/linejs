@@ -114,9 +114,12 @@ export class TalkService implements BaseService {
 				text || location || "invalid",
 				contentType,
 			);
+			const specVersion = (
+				await this.client.e2ee.getE2EEUsableInfo?.(to).catch(() => undefined)
+			)?.specVersion;
 			const _contentMetadata = {
 				...contentMetadata,
-				e2eeVersion: "2",
+				e2eeVersion: String(specVersion ?? 2),
 				contentType: (ContentType(contentType) || 0).toString(),
 				e2eeMark: "2",
 			};

@@ -421,6 +421,9 @@ export class LineObs {
 		// tag; other media keep the historical full length.
 		const fileSize = oType === "video" ? edata.size - 32 : edata.size;
 
+		const specVersion = (
+			await this.client.e2ee.getE2EEUsableInfo?.(to).catch(() => undefined)
+		)?.specVersion;
 		return await this.client.talk.sendMessage({
 			to,
 			chunks,
@@ -429,7 +432,7 @@ export class LineObs {
 				SID: obsNamespace,
 				OID: objId,
 				FILE_SIZE: fileSize.toString(),
-				e2eeVersion: "2",
+				e2eeVersion: String(specVersion ?? 2),
 				// The LINE app marks an E2EE video like this and sends no
 				// MEDIA_CONTENT_INFO for it (#291).
 				...(oType === "video" ? { e2eeMark: "2", contentType: "2" } : {}),

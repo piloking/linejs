@@ -211,3 +211,118 @@ test("stopLegyPusher ends the reconnect loop and closes the connection", async (
 	assert.isOk(closes >= 1);
 	assert.isFalse(polling.islisten);
 });
+
+test("sync cursors persist through storage and restore on a new Polling", async () => {
+	const base = new BaseClient({ device: "IOSIPAD" });
+	const polling = new Polling(base);
+	polling.updateSyncData({ square: "sq-token", talk: { revision: 9007199254740993n } });
+	await polling.persistSyncData();
+
+	const restored = new Polling(base);
+	await restored.loadSyncData();
+	assert.deepEqual(restored.sync.square, "sq-token");
+	assert.deepEqual(restored.sync.talk.revision, 9007199254740993n);
+
+	// Caller-set cursors are not overwritten by stored ones.
+	const preset = new Polling(base);
+	preset.sync.talk.revision = 5;
+	await preset.loadSyncData();
+	assert.deepEqual(preset.sync.talk.revision, 5);
+
+	// Opting out disables both directions.
+	const optedOut = new Polling(base, { persistSync: false });
+	await optedOut.loadSyncData();
+	assert.deepEqual(optedOut.sync.talk.revision, 0);
+});
+
+test("resyncTalk polls until caught up and reports revision gaps", async () => {
+	const gaps: unknown[] = [];
+	const batches = [
+		{ operationResponse: { operations: [{ revision: 11 }, { revision: 14 }] } },
+		{ operationResponse: { operations: [{ revision: 15 }] } },
+		{},
+	];
+	const client = {
+		authToken: "token",
+		talk: { sync: () => Promise.resolve(batches.shift() ?? {}) },
+		log() {},
+		emit() {},
+	};
+	const polling = new Polling(client as never, {
+		onSyncGap: (gap) => gaps.push(gap),
+	});
+	polling.sync.talk.revision = 10;
+	const received = await polling.resyncTalk();
+	assert.deepEqual(
+		received.map((op) => op.revision),
+		[11, 14, 15],
+	);
+	assert.deepEqual(polling.sync.talk.revision, 15);
+	assert.deepEqual(gaps, [{ expected: 12n, received: 14n, missing: 2n }]);
+});
+
+test("expired revision resets cursors and retries sync once", async () => {
+	const seenRevisions: unknown[] = [];
+	let calls = 0;
+	const client = {
+		authToken: "token",
+		talk: {
+			sync(options: { revision?: unknown }) {
+				calls++;
+				seenRevisions.push(options.revision);
+				if (calls === 1) {
+					return Promise.reject(
+						Object.assign(new Error("expired"), { data: { code: "EXPIRED_REVISION" } }),
+					);
+				}
+				return Promise.resolve({
+					fullSyncResponse: { nextRevision: 100 },
+					operationResponse: { operations: [] },
+				});
+			},
+		},
+		log() {},
+		emit() {},
+	};
+	const polling = new Polling(client as never);
+	polling.sync.talk.revision = 10;
+	await polling.resyncTalk();
+	assert.deepEqual(seenRevisions, [10, 0]);
+	assert.deepEqual(polling.sync.talk.revision, 100);
+});
+
+test("polling fallback feeds the talk stream when push cannot connect", async () => {
+	const base = new BaseClient({ device: "IOSIPAD" });
+	base.authToken = "token";
+	base.push.initializeConn = () => Promise.reject(new TypeError("streaming unsupported"));
+	base.square.fetchMyEvents = (() =>
+		Promise.resolve({ events: [], syncToken: "sq", subscription: {} })) as never;
+	let syncCalls = 0;
+	base.talk.sync = (() => {
+		syncCalls++;
+		if (syncCalls === 1) {
+			return Promise.resolve({
+				operationResponse: { operations: [{ revision: 1, type: "RECEIVE_MESSAGE" }] },
+			});
+		}
+		return Promise.resolve({});
+	}) as never;
+	const polling = new Polling(base, { reconnectDelayMs: 10 });
+	const reader = polling.listenTalkEvents({ fallbackToPolling: true }).getReader();
+	try {
+		const first = await Promise.race([
+			reader.read(),
+			new Promise((_, reject) =>
+				setTimeout(() => reject(new Error("fallback delivered nothing")), 1000),
+			),
+		]);
+		assert.deepEqual((first as { value: { revision: number } }).value.revision, 1);
+	} finally {
+		polling.stopLegyPusher();
+		await reader.cancel().catch(() => {});
+		reader.releaseLock();
+	}
+	// Give the loop a turn to observe the stop flag.
+	await new Promise((resolve) => setTimeout(resolve, 30));
+	assert.isFalse(polling.islisten);
+});

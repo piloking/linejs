@@ -68,6 +68,34 @@ export class ConnManager {
 		this.client.log("[LEGY/PUSH] " + text, data ?? "");
 	}
 
+	// Route cursor updates through Polling so they are persisted and
+	// announced consistently; fall back to direct assignment for minimal
+	// client stubs that only carry `poll.sync`.
+	#updateSync(patch: {
+		square?: string;
+		talk?: Partial<{
+			revision: number | bigint;
+			globalRev: number | bigint;
+			individualRev: number | bigint;
+		}>;
+	}): void {
+		const poll = this.client.poll;
+		if (typeof poll.updateSyncData === "function") {
+			poll.updateSyncData(patch);
+			return;
+		}
+		if (patch.square !== undefined) poll.sync.square = patch.square;
+		if (patch.talk) Object.assign(poll.sync.talk, patch.talk);
+		this.client.emit("update:syncdata", poll.sync);
+	}
+
+	#noteOperations(operations: Operation[]): void {
+		const poll = this.client.poll;
+		if (typeof poll.noteOperations === "function") {
+			poll.noteOperations(operations);
+		}
+	}
+
 	createAsyncReadableStream<T>(): ReadableStreamWriter<T> {
 		let controller: ReadableStreamDefaultController<T> | null = null;
 
@@ -285,8 +313,7 @@ export class ConnManager {
 					this.sqStream.enqueue(ev);
 				}
 
-				this.client.poll.sync.square = syncToken;
-				this.client.emit("update:syncdata", this.client.poll.sync);
+				this.#updateSync({ square: syncToken });
 				this.subscriptionId = subscriptionId;
 
 				if (!this._eventSynced) {
@@ -335,33 +362,37 @@ export class ConnManager {
 
 					this.client.log("sync_result", { res });
 
+					const talk: Partial<{
+						revision: number | bigint;
+						globalRev: number | bigint;
+						individualRev: number | bigint;
+					}> = {};
 					if (response.fullSyncResponse && response.fullSyncResponse.nextRevision) {
-						this.client.poll.sync.talk.revision = response.fullSyncResponse.nextRevision;
+						talk.revision = response.fullSyncResponse.nextRevision;
 					}
 					if (
 						response.operationResponse &&
 						response.operationResponse.globalEvents &&
 						response.operationResponse.globalEvents.lastRevision
 					) {
-						this.client.poll.sync.talk.globalRev =
-							response.operationResponse.globalEvents.lastRevision;
+						talk.globalRev = response.operationResponse.globalEvents.lastRevision;
 					}
 					if (
 						response.operationResponse &&
 						response.operationResponse.individualEvents &&
 						response.operationResponse.individualEvents.lastRevision
 					) {
-						this.client.poll.sync.talk.individualRev =
-							response.operationResponse.individualEvents.lastRevision;
+						talk.individualRev = response.operationResponse.individualEvents.lastRevision;
 					}
 					if (response.operationResponse && response.operationResponse.operations) {
+						this.#noteOperations(response.operationResponse.operations);
 						for (const event of response.operationResponse.operations) {
-							this.client.poll.sync.talk.revision = event.revision;
+							talk.revision = event.revision;
 							this.opStream.enqueue(event);
 						}
 					}
 
-					this.client.emit("update:syncdata", this.client.poll.sync);
+					this.#updateSync({ talk });
 
 					const ex_val: PartialDeep<sync_args> = {
 						request: {
@@ -452,8 +483,7 @@ export class ConnManager {
 				for (const ev of events) {
 					this.sqStream.enqueue(ev);
 				}
-				this.client.poll.sync.square = syncToken;
-				this.client.emit("update:syncdata", this.client.poll.sync);
+				this.#updateSync({ square: syncToken });
 
 				this.subscriptionId = Number(subscription.subscriptionId);
 
@@ -524,6 +554,11 @@ export class ConnManager {
 	async InitAndRead(initServices: number[] = [3, 5]) {
 		if (!this.conns || this.conns.length === 0) {
 			throw new Error("No valid connections found.");
+		}
+		// Sign-on requests carry the sync cursors; make sure persisted
+		// cursors are restored before they are read.
+		if (typeof this.client.poll.loadSyncData === "function") {
+			await this.client.poll.loadSyncData();
 		}
 		const _conn = this.conns[0];
 

@@ -102,3 +102,127 @@ test("request — an exception reply still throws", async () => {
 	);
 	assert.match(error.message, /isUseridAvailable\(\/S4\)/);
 });
+
+test("request — headers follow the updated device profile", () => {
+	const base = new BaseClient({ device: "ANDROID" });
+	const header = base.request.getHeader();
+	assert.deepEqual(header["x-line-application"], "ANDROID\t26.18.2\tAndroid OS\t16");
+	assert.deepEqual(header["user-agent"], "Line/26.18.2");
+	assert.deepEqual(base.request.endpointPool.candidates, [
+		"legy.line-apps.com",
+		"legy-jp.line-apps.com",
+		"legy-backup.line-apps.com",
+	]);
+});
+
+test("request — idempotent methods retry on connection failure and rotate endpoint", async () => {
+	const hosts: string[] = [];
+	const body = writeThrift([[11, 0, "ok"]], "getProfile", Protocols[4]);
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: (req) => {
+			hosts.push(new URL(req.url).host);
+			if (hosts.length === 1) return Promise.reject(new TypeError("fetch failed"));
+			return Promise.resolve(new Response(new Uint8Array(body)));
+		},
+	});
+	const result = await base.request.request([], "getProfile", 4, false, "/S4", {}, 30_000, {
+		retry: { baseDelayMs: 1, jitter: "none" },
+	});
+	assert.deepEqual(result, "ok");
+	assert.deepEqual(hosts, ["legy.line-apps.com", "legy-jp.line-apps.com"]);
+	assert.deepEqual(base.request.endpoint, "legy-jp.line-apps.com");
+});
+
+test("request — non-idempotent methods are not retried by default", async () => {
+	let calls = 0;
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: () => {
+			calls++;
+			return Promise.reject(new TypeError("fetch failed"));
+		},
+	});
+	await assertRejects(() =>
+		base.request.request([], "sendMessage", 4, false, "/S4", {}, 30_000, {
+			retry: { baseDelayMs: 1, jitter: "none" },
+		}),
+	);
+	// Even with a retry policy, a send is not repeated without an explicit
+	// idempotent assertion. The endpoint still rotates for later requests.
+	assert.deepEqual(calls, 1);
+	assert.deepEqual(base.request.endpoint, "legy-jp.line-apps.com");
+
+	// Explicit opt-in does retry.
+	calls = 0;
+	const body = writeThrift([[11, 0, "sent"]], "sendMessage", Protocols[4]);
+	const base2 = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: () => {
+			calls++;
+			if (calls === 1) return Promise.reject(new TypeError("fetch failed"));
+			return Promise.resolve(new Response(new Uint8Array(body)));
+		},
+	});
+	assert.deepEqual(
+		await base2.request.request([], "sendMessage", 4, false, "/S4", {}, 30_000, {
+			retry: { baseDelayMs: 1, jitter: "none" },
+			idempotent: true,
+		}),
+		"sent",
+	);
+	assert.deepEqual(calls, 2);
+});
+
+test("request — retry: false disables retries for idempotent methods", async () => {
+	let calls = 0;
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: () => {
+			calls++;
+			return Promise.reject(new TypeError("fetch failed"));
+		},
+	});
+	await assertRejects(() =>
+		base.request.request([], "getProfile", 4, false, "/S4", {}, 30_000, { retry: false }),
+	);
+	assert.deepEqual(calls, 1);
+});
+
+test("request — 503 with Retry-After is retried after the server delay", async () => {
+	let calls = 0;
+	const body = writeThrift([[11, 0, "ok"]], "getProfile", Protocols[4]);
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: () => {
+			calls++;
+			if (calls === 1) {
+				return Promise.resolve(
+					new Response("busy", { status: 503, headers: { "retry-after": "0" } }),
+				);
+			}
+			return Promise.resolve(new Response(new Uint8Array(body)));
+		},
+	});
+	assert.deepEqual(
+		await base.request.request([], "getProfile", 4, false, "/S4", {}, 30_000, {
+			retry: { baseDelayMs: 1, jitter: "none" },
+		}),
+		"ok",
+	);
+	assert.deepEqual(calls, 2);
+});
+
+test("request — applyConnInfo replaces fallback candidates", () => {
+	const base = new BaseClient({ device: "DESKTOPWIN" });
+	base.request.applyConnInfo({
+		hosts: { legy: ["legy-jp.line-apps.com", "legy-backup.line-apps.com"] },
+		revision: 3,
+	});
+	assert.deepEqual(base.request.endpointPool.candidates, [
+		"legy.line-apps.com",
+		"legy-jp.line-apps.com",
+		"legy-backup.line-apps.com",
+	]);
+	assert.deepEqual(base.request.connInfo?.revision, 3);
+});

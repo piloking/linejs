@@ -10,6 +10,31 @@ import { type Continuable, continueRequest } from "./utils/continue.ts";
 
 export type { Continuable, Device, DeviceDetails, Log };
 export { continueRequest, InternalError };
+export {
+	DEVICE_TOKEN_POLICIES,
+	type DeviceTokenPolicy,
+	formatUserAgent,
+	formatXLineApplication,
+	getDeviceDetails,
+	getDeviceTokenPolicy,
+	isV3Support,
+	type V3Device,
+} from "./utils/devices.ts";
+export {
+	type ClassifiedError,
+	classifyError,
+	classifyHttpStatus,
+	classifyServerErrorCode,
+	type ServerErrorCategory,
+} from "./utils/errors.ts";
+export {
+	DEFAULT_MALFORMED_CHAR_THRESHOLD,
+	isMalformedCharCodeUnit,
+	SANITIZER_REPLACEMENT,
+	type SanitizeOptions,
+	sanitizeDisplayText,
+	WHITESPACE_RUN_THRESHOLD,
+} from "./utils/sanitizer.ts";
 
 import {
 	AuthService,

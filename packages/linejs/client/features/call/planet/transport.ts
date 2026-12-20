@@ -524,7 +524,7 @@ function defaultAndroidUserAgent(deviceInfo?: string): PlanetUserAgent {
 		deviceName: "Pixel 6a",
 		appVersion: "12.1.13-63078245f",
 		engineVersion: "8.2.0-694e2367",
-		appReleaseInfo: deviceInfo ?? "ANDROID\t26.6.2\tAndroid OS\t16",
+		appReleaseInfo: deviceInfo ?? "ANDROID\t26.18.2\tAndroid OS\t16",
 		manufacturer: "google",
 	};
 }

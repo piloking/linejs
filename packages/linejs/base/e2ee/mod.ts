@@ -35,6 +35,146 @@ interface GroupKey {
 }
 
 /**
+ * Per-destination Letter Sealing sending info, mirroring the LINE apps'
+ * `E2EEUsableInfo`: what the server negotiation (1:1) or the group shared
+ * key response (group/room) said about this destination. Persisted through
+ * the storage adapter under `e2eeUsableInfo:${mid}` so the spec version and
+ * allowed content types survive restarts. The V2 nonce sequence number is
+ * kept separately under `e2eeSequenceNumbers:${mid}` (see
+ * {@link E2EE.nextE2EESequenceNumber}).
+ */
+export interface E2EEUsableInfo {
+	/** Key id of the peer account key (1:1) or group key (group/room). */
+	currentKeyId?: number;
+	/** Negotiated spec version: 1 (AES-CBC) or 2 (AES-GCM). */
+	specVersion?: number;
+	/** Content types the server allows E2EE for, as numeric values. */
+	allowedTypes?: number[];
+}
+
+/** `Long.MAX_VALUE`: the V2 sequence number wraps back to 0 past this. */
+const SEQUENCE_NUMBER_MAX = (1n << 63n) - 1n;
+
+/** Next V2 sequence number: pre-increment, wrapping `Long.MAX_VALUE` to 0. */
+function nextSequenceNumber(current: bigint): bigint {
+	return current < SEQUENCE_NUMBER_MAX ? current + 1n : 0n;
+}
+
+/**
+ * Builds a Letter Sealing V2 nonce the way the LINE apps do:
+ * `int64BE(sequenceNumber) || random4`, not 12 random bytes. The sequence
+ * number is per destination and pre-incremented before use, so the first
+ * V2 message to a destination carries sequence number 1.
+ */
+export function buildE2EEV2Nonce(sequenceNumber: bigint): Uint8Array {
+	if (sequenceNumber < 0n || sequenceNumber > SEQUENCE_NUMBER_MAX) {
+		throw new InternalError(
+			"E2EEInvalidArgument",
+			`V2 sequence number out of int64 range: ${sequenceNumber}`,
+		);
+	}
+	const nonce = new Uint8Array(12);
+	new DataView(nonce.buffer).setBigInt64(0, sequenceNumber);
+	nonce.set(randomBytes(4), 8);
+	return nonce;
+}
+
+/**
+ * Reads `contentMetadata.e2eeVersion` the way the LINE apps do: a decimal
+ * integer, 1 for V1 and 2 for V2. Anything else — missing, non-numeric, or
+ * another number — is UNKNOWN and the message must not be decrypted.
+ * (linejs used to treat a missing version as "2".)
+ */
+export function e2eeSpecVersionFromMetadata(
+	contentMetadata: Record<string, string> | undefined | null,
+): 1 | 2 | undefined {
+	const raw = contentMetadata?.e2eeVersion;
+	if (typeof raw !== "string" || !/^-?\d+$/.test(raw)) return undefined;
+	const value = Number(raw);
+	return value === 1 || value === 2 ? value : undefined;
+}
+
+/**
+ * Strict plaintext-JSON validation the LINE apps run after decrypting and
+ * before parsing (it exists because Android's `org.json` accepts loose
+ * syntax). Rules, from the smali extraction:
+ *
+ * - `'` (single quote), `/` and `#` outside a string are non-standard JSON.
+ * - A string may only start where the previous non-whitespace character is
+ *   `{`, `[`, `:` or `,`, or at the start of the text.
+ * - `{`/`[` nesting deeper than 64 is rejected.
+ *
+ * This is unrelated to the malformed-character display sanitizer.
+ */
+export function validateE2EEPlaintextJson(text: string): void {
+	let depth = 0;
+	let inString = false;
+	let escaped = false;
+	let prevNonWhitespace = "";
+	for (const ch of text) {
+		if (inString) {
+			if (escaped) {
+				escaped = false;
+			} else if (ch === "\\") {
+				escaped = true;
+			} else if (ch === '"') {
+				inString = false;
+				prevNonWhitespace = '"';
+			}
+			continue;
+		}
+		if (ch === '"') {
+			if (
+				prevNonWhitespace !== "" &&
+				prevNonWhitespace !== "{" &&
+				prevNonWhitespace !== "[" &&
+				prevNonWhitespace !== ":" &&
+				prevNonWhitespace !== ","
+			) {
+				throw new InternalError(
+					"E2EEInvalidPlaintext",
+					"E2EE content has a quote outside a value position",
+				);
+			}
+			inString = true;
+			prevNonWhitespace = '"';
+			continue;
+		}
+		if (ch === "'" || ch === "/" || ch === "#") {
+			throw new InternalError("E2EEInvalidPlaintext", "E2EE content uses non-standard JSON syntax");
+		}
+		if (ch === "{" || ch === "[") {
+			depth++;
+			if (depth > 64) {
+				throw new InternalError(
+					"E2EEInvalidPlaintext",
+					"E2EE content nesting depth exceeds max of 64",
+				);
+			}
+		} else if (ch === "}" || ch === "]") {
+			depth--;
+		}
+		if (ch !== " " && ch !== "\t" && ch !== "\n" && ch !== "\r") {
+			prevNonWhitespace = ch;
+		}
+	}
+}
+
+/** Normalises a server `allowedTypes` set to numeric content type values. */
+function normalizeAllowedTypes(raw: unknown): number[] | undefined {
+	if (!Array.isArray(raw)) return undefined;
+	const values: number[] = [];
+	for (const entry of raw) {
+		const value =
+			typeof entry === "string"
+				? LINETypes.enums.ContentType[entry as keyof typeof LINETypes.enums.ContentType]
+				: entry;
+		if (typeof value === "number" && Number.isInteger(value)) values.push(value);
+	}
+	return values;
+}
+
+/**
  * Chunk size for the E2EE video tag. LINE tags videos with an HMAC over the
  * SHA-256 of each 128 KiB ciphertext chunk, concatenated, so clients can
  * verify a video while streaming it (LINE Encryption Overview v2.2, "Video
@@ -140,8 +280,116 @@ export function x25519Unclamped(privateKey: Uint8Array, publicKey: Uint8Array): 
 export class E2EE {
 	readonly client: BaseClient;
 	private loginKey?: { keyId: number | string; privKey: Uint8Array };
+	/** Last V2 sequence number used per destination MID, in this process. */
+	private sequenceNumbers = new Map<string, bigint>();
+	/** Serialises sequence-number read-modify-write per destination. */
+	private sequenceChains = new Map<string, Promise<unknown>>();
 	constructor(client: BaseClient) {
 		this.client = client;
+	}
+
+	/**
+	 * Returns the next V2 nonce sequence number for a destination and
+	 * persists it through the storage adapter (`e2eeSequenceNumbers:${mid}`,
+	 * decimal string) before it is used, mirroring the LINE apps saving the
+	 * usable info before encrypting. The counter is pre-incremented (the
+	 * first V2 message to a destination uses 1) and wraps from
+	 * `Long.MAX_VALUE` back to 0.
+	 *
+	 * Unlike the apps, negotiation does not reset the counter to 0 here:
+	 * linejs negotiates on every 1:1 send instead of caching usable info,
+	 * so resetting would pin every nonce to sequence number 1.
+	 */
+	public async nextE2EESequenceNumber(to: string): Promise<bigint> {
+		const previous = this.sequenceChains.get(to) ?? Promise.resolve();
+		const run = previous.then(async () => {
+			let current = this.sequenceNumbers.get(to);
+			if (current === undefined) {
+				current = 0n;
+				const stored = await this.client.storage?.get(`e2eeSequenceNumbers:${to}`);
+				if (typeof stored === "string" && /^\d+$/.test(stored)) {
+					const parsed = BigInt(stored);
+					if (parsed <= SEQUENCE_NUMBER_MAX) {
+						current = parsed;
+					} else {
+						this.e2eeLog("nextE2EESequenceNumberStoredOutOfRange", to);
+					}
+				} else if (stored !== undefined && stored !== null) {
+					this.e2eeLog("nextE2EESequenceNumberStoredInvalid", to);
+				}
+			}
+			const next = nextSequenceNumber(current);
+			this.sequenceNumbers.set(to, next);
+			// Persist before use; a storage failure aborts the send rather
+			// than risking sequence reuse after a restart.
+			await this.client.storage?.set(`e2eeSequenceNumbers:${to}`, next.toString());
+			return next;
+		});
+		// Keep the chain alive for the next caller even if this run fails.
+		this.sequenceChains.set(
+			to,
+			run.catch(() => {}),
+		);
+		return run;
+	}
+
+	/**
+	 * Sequence number for the synchronous encrypt helpers. An explicitly
+	 * supplied number (from {@link nextE2EESequenceNumber}, via
+	 * `encryptE2EEMessage`) is used as-is; otherwise an in-process counter
+	 * is bumped, which keeps the nonce shape but does not persist across
+	 * restarts — direct callers who need persistence should go through
+	 * `encryptE2EEMessage` or pass `nextE2EESequenceNumber(to)`.
+	 */
+	#resolveSequenceNumber(to: string, supplied: bigint | undefined): bigint {
+		if (supplied !== undefined) {
+			this.sequenceNumbers.set(to, supplied);
+			return supplied;
+		}
+		const next = nextSequenceNumber(this.sequenceNumbers.get(to) ?? 0n);
+		this.sequenceNumbers.set(to, next);
+		return next;
+	}
+
+	/** Persisted usable info for a destination, if negotiation recorded any. */
+	public async getE2EEUsableInfo(mid: string): Promise<E2EEUsableInfo | undefined> {
+		try {
+			const raw = await this.client.storage?.get(`e2eeUsableInfo:${mid}`);
+			if (typeof raw !== "string") return undefined;
+			const parsed = JSON.parse(raw) as E2EEUsableInfo;
+			return {
+				currentKeyId: typeof parsed.currentKeyId === "number" ? parsed.currentKeyId : undefined,
+				specVersion: typeof parsed.specVersion === "number" ? parsed.specVersion : undefined,
+				allowedTypes: normalizeAllowedTypes(parsed.allowedTypes),
+			};
+		} catch (_e) {
+			return undefined;
+		}
+	}
+
+	private async saveE2EEUsableInfo(mid: string, info: E2EEUsableInfo): Promise<void> {
+		await this.client.storage?.set(`e2eeUsableInfo:${mid}`, JSON.stringify(info));
+	}
+
+	/**
+	 * The apps only encrypt a content type the destination's usable info
+	 * allows, and otherwise leave the message plain for the upper layer to
+	 * judge. linejs's encrypt entry points return chunks only, so the safe
+	 * equivalent is to throw — never silently fall back to plaintext.
+	 * An empty/absent allowed set means "not recorded" (older storages and
+	 * mocks), not "nothing allowed", and does not block encryption.
+	 */
+	private assertContentTypeAllowed(
+		to: string,
+		allowedTypes: number[] | undefined,
+		contentType: number,
+	): void {
+		if (allowedTypes && allowedTypes.length > 0 && !allowedTypes.includes(contentType)) {
+			throw new InternalError(
+				"E2EENotAllowedContentType",
+				`Content type ${contentType} is not E2EE-allowed for ${to}`,
+			);
+		}
 	}
 	public verifyE2EEKeyPair(privKey: Uint8Array, registeredPubKey: Uint8Array): boolean {
 		return timingSafeEqualBytes(x25519PublicKey(privKey), registeredPubKey);
@@ -259,6 +507,11 @@ export class E2EE {
 				}
 				const publicKey = receiverKeyData.publicKey;
 				const receiverKeyId = publicKey.keyId;
+				await this.saveE2EEUsableInfo(mid, {
+					currentKeyId: receiverKeyId,
+					specVersion,
+					allowedTypes: normalizeAllowedTypes(receiverKeyData.allowedTypes),
+				});
 				if (keyId === undefined || receiverKeyId == keyId) {
 					key = bytesToBase64(toBytes(publicKey.keyData));
 					await this.client.storage.set(`e2eePublicKeys:${mid}:${receiverKeyId}`, key);
@@ -387,6 +640,13 @@ export class E2EE {
 			keyId: groupKeyId,
 		};
 		const key = JSON.stringify(data);
+		// The group response is the group's usable info: its spec version and
+		// allowed content types decide how later sends are encrypted.
+		await this.saveE2EEUsableInfo(mid, {
+			currentKeyId: groupKeyId,
+			specVersion: e2eeGroupSharedKey.specVersion,
+			allowedTypes: normalizeAllowedTypes(e2eeGroupSharedKey.allowedTypes),
+		});
 		await this.client.storage.set(`e2eeGroupKeys:${mid}:${groupKeyId}`, key);
 		// Consumers that predate the per-keyId slot only know the unsuffixed
 		// one, so keep it pointing at the key used most recently.
@@ -610,7 +870,46 @@ export class E2EE {
 		return aesEcbEncrypt(aesKey, encryptedKeyChain, { padding: false });
 	}
 
+	/**
+	 * V2 additional authenticated data, built the way the LINE apps build
+	 * it: a fixed 82-byte buffer holding
+	 * `UTF8(to) || UTF8(from) || int32BE(senderKeyId) ||
+	 *  int32BE(receiverKeyId) || int32BE(2) || int32BE(contentType)`.
+	 * Real MIDs are 33 bytes each (33 + 33 + 4*4 = 82); shorter MIDs leave
+	 * zero bytes at the end of the buffer.
+	 *
+	 * If the MIDs do not fit, the apps' `ByteBuffer` overflows and throws.
+	 * We throw too instead of falling back to the old variable-length
+	 * concatenation: emitting an AAD no official client can reproduce would
+	 * produce undecryptable messages, and real MIDs always fit. Decryption
+	 * still tries the legacy variable-length AAD (see
+	 * {@link E2EE.decryptE2EEMessageV2}) so messages linejs sent before this
+	 * change — only distinguishable when a MID is not 33 bytes — stay
+	 * readable.
+	 */
 	public generateAAD(a: string, b: string, c: number, d: number, e = 2, f = 0): Uint8Array {
+		const aBytes = utf8Encode(a);
+		const bBytes = utf8Encode(b);
+		if (aBytes.length + bBytes.length + 16 > 82) {
+			throw new InternalError(
+				"E2EEInvalidArgument",
+				`MIDs too long for the fixed 82-byte V2 AAD (${aBytes.length} + ${bBytes.length} bytes)`,
+			);
+		}
+		const aad = new Uint8Array(82);
+		aad.set(aBytes, 0);
+		aad.set(bBytes, aBytes.length);
+		const view = new DataView(aad.buffer);
+		let offset = aBytes.length + bBytes.length;
+		for (const value of [c, d, e, f]) {
+			view.setInt32(offset, value);
+			offset += 4;
+		}
+		return aad;
+	}
+
+	/** Pre-82-byte linejs AAD: plain variable-length concatenation. */
+	#legacyAAD(a: string, b: string, c: number, d: number, e: number, f: number): Uint8Array {
 		return concatBytes([
 			utf8Encode(a),
 			utf8Encode(b),
@@ -619,6 +918,36 @@ export class E2EE {
 			this.getIntBytes(e),
 			this.getIntBytes(f),
 		]);
+	}
+
+	/**
+	 * AADs to try when decrypting V2: the fixed 82-byte form first, then
+	 * the legacy variable-length form when it differs (short MIDs) or when
+	 * the fixed form cannot be built at all (overlong MIDs only old linejs
+	 * could have encrypted to).
+	 */
+	#aadCandidates(
+		to: string,
+		_from: string,
+		senderKeyId: number,
+		receiverKeyId: number,
+		specVersion: number,
+		contentType: number,
+	): Uint8Array[] {
+		const legacy = this.#legacyAAD(to, _from, senderKeyId, receiverKeyId, specVersion, contentType);
+		try {
+			const fixed = this.generateAAD(
+				to,
+				_from,
+				senderKeyId,
+				receiverKeyId,
+				specVersion,
+				contentType,
+			);
+			return timingSafeEqualBytes(fixed, legacy) ? [fixed] : [fixed, legacy];
+		} catch (_e) {
+			return [legacy];
+		}
 	}
 	public getIntBytes(i: number): Uint8Array {
 		const j = 4;
@@ -654,20 +983,35 @@ export class E2EE {
 
 		const senderKeyId = selfKeyData.keyId;
 		let receiverKeyId, keyData;
+		let allowedTypes: number[] | undefined;
 
 		if (this.client.getToType(to) === LINETypes.enums.MIDType.USER) {
 			const privateKey = base64ToBytes(selfKeyData.privKey);
 			const receiverKeyData = await this.client.talk.negotiateE2EEPublicKey({
 				mid: to,
 			});
+			// The negotiated spec version and allowed content types are the
+			// destination's usable info; they, not the caller's default,
+			// decide how this message is encrypted. UNKNOWN (-1) or any
+			// other value means E2EE is not usable for this peer: throw
+			// rather than send plaintext or guess a version.
 			specVersion = receiverKeyData.specVersion;
+			allowedTypes = normalizeAllowedTypes(receiverKeyData.allowedTypes);
 
-			if (specVersion === -1) {
+			if (specVersion !== 1 && specVersion !== 2) {
 				throw new InternalError("Not support E2EE", `${to}`);
 			}
 
 			const publicKey = receiverKeyData.publicKey;
+			if (!publicKey) {
+				throw new InternalError("No E2EEKey", `No E2EE public key negotiated for ${to}`);
+			}
 			receiverKeyId = publicKey.keyId;
+			await this.saveE2EEUsableInfo(to, {
+				currentKeyId: receiverKeyId,
+				specVersion,
+				allowedTypes,
+			});
 			const receiverKeyDataBuffer = toBytes(publicKey.keyData);
 			keyData = this.generateSharedSecret(privateKey, receiverKeyDataBuffer);
 		} else {
@@ -676,7 +1020,24 @@ export class E2EE {
 			const pubK = base64ToBytes(selfKeyData.pubKey);
 			receiverKeyId = groupK.keyId;
 			keyData = this.generateGroupSharedSecret(privK, pubK);
+			// Fetching the group key recorded the group's usable info (spec
+			// version + allowed types from the shared-key response). Use it
+			// when present; a group key cached by an older version has none
+			// recorded, and the caller's specVersion stands as before.
+			const usableInfo = await this.getE2EEUsableInfo(to);
+			if (usableInfo?.specVersion !== undefined) {
+				if (usableInfo.specVersion !== 1 && usableInfo.specVersion !== 2) {
+					throw new InternalError("Not support E2EE", `${to}`);
+				}
+				specVersion = usableInfo.specVersion;
+			}
+			allowedTypes = usableInfo?.allowedTypes;
 		}
+		this.assertContentTypeAllowed(to, allowedTypes, contentType);
+		// V2 nonce sequence numbers are per destination, persisted and
+		// pre-incremented before encrypting, as in the LINE apps.
+		const options =
+			specVersion === 2 ? { sequenceNumber: await this.nextE2EESequenceNumber(to) } : {};
 		if (contentType === LINETypes.enums.ContentType.LOCATION && typeof data === "object") {
 			return this.encryptE2EELocationMessage(
 				senderKeyId,
@@ -686,13 +1047,8 @@ export class E2EE {
 				data as Location,
 				to,
 				_from,
+				options,
 			);
-		} else if (
-			specVersion === 1 &&
-			this.client.getToType(to) !== LINETypes.enums.MIDType.USER &&
-			(typeof data === "string" || data instanceof Uint8Array)
-		) {
-			return this.encryptE2EETextMessageV1(senderKeyId, receiverKeyId, keyData, data);
 		} else if (typeof data === "string" || data instanceof Uint8Array) {
 			return this.encryptE2EETextMessage(
 				senderKeyId,
@@ -702,6 +1058,7 @@ export class E2EE {
 				data,
 				to,
 				_from,
+				options,
 			);
 		} else {
 			return this.encryptE2EEMessageByData(
@@ -713,6 +1070,7 @@ export class E2EE {
 				to,
 				_from,
 				contentType,
+				options,
 			);
 		}
 	}
@@ -725,11 +1083,18 @@ export class E2EE {
 		text: string | Uint8Array,
 		to: string,
 		_from: string,
+		options: { sequenceNumber?: bigint } = {},
 	): Uint8Array[] {
+		if (specVersion === 1) {
+			return this.encryptE2EETextMessageV1(senderKeyId, receiverKeyId, keyData, text);
+		}
+		if (specVersion !== 2) {
+			throw new InternalError("Not support E2EE", `specVersion ${specVersion}`);
+		}
 		const salt = randomBytes(16);
 		const gcmKey = this.getSHA256Sum(keyData, salt, "Key");
 		const aad = this.generateAAD(to, _from, senderKeyId, receiverKeyId, specVersion, 0);
-		const sign = randomBytes(12);
+		const sign = buildE2EEV2Nonce(this.#resolveSequenceNumber(to, options.sequenceNumber));
 		const data = utf8Encode(
 			JSON.stringify({ text: typeof text === "string" ? text : utf8Decode(text) }),
 		);
@@ -765,14 +1130,25 @@ export class E2EE {
 		keyData: Uint8Array,
 		text: string | Uint8Array,
 	): Uint8Array[] {
+		return this.#encryptE2EEJsonV1(
+			senderKeyId,
+			receiverKeyId,
+			keyData,
+			JSON.stringify({ text: typeof text === "string" ? text : utf8Decode(text) }),
+		);
+	}
+
+	/** Letter Sealing spec-1 chunks for an already-built plaintext JSON. */
+	#encryptE2EEJsonV1(
+		senderKeyId: number,
+		receiverKeyId: number,
+		keyData: Uint8Array,
+		plaintextJson: string,
+	): Uint8Array[] {
 		const salt = randomBytes(8);
 		const key = this.getSHA256Sum(keyData, salt, "Key");
 		const iv = this.xor(this.getSHA256Sum(keyData, salt, "IV"));
-		const encData = aesCbcEncrypt(
-			key,
-			iv,
-			utf8Encode(JSON.stringify({ text: typeof text === "string" ? text : utf8Decode(text) })),
-		);
+		const encData = aesCbcEncrypt(key, iv, utf8Encode(plaintextJson));
 		const sign = aesEcbEncrypt(key, this.xor(this.getSHA256Sum(encData)), { padding: false });
 		return [salt, encData, sign, this.getIntBytes(senderKeyId), this.getIntBytes(receiverKeyId)];
 	}
@@ -786,11 +1162,18 @@ export class E2EE {
 		to: string,
 		_from: string,
 		contentType: number,
+		options: { sequenceNumber?: bigint } = {},
 	): Uint8Array[] {
+		if (specVersion === 1) {
+			return this.#encryptE2EEJsonV1(senderKeyId, receiverKeyId, keyData, JSON.stringify(rawdata));
+		}
+		if (specVersion !== 2) {
+			throw new InternalError("Not support E2EE", `specVersion ${specVersion}`);
+		}
 		const salt = randomBytes(16);
 		const gcmKey = this.getSHA256Sum(keyData, salt, "Key");
 		const aad = this.generateAAD(to, _from, senderKeyId, receiverKeyId, specVersion, contentType);
-		const sign = randomBytes(12);
+		const sign = buildE2EEV2Nonce(this.#resolveSequenceNumber(to, options.sequenceNumber));
 		const data = utf8Encode(JSON.stringify(rawdata));
 		const encData = this.encryptE2EEMessageV2(data, gcmKey, sign, aad);
 
@@ -817,11 +1200,23 @@ export class E2EE {
 		location: Location,
 		to: string,
 		_from: string,
+		options: { sequenceNumber?: bigint } = {},
 	): Uint8Array[] {
+		if (specVersion === 1) {
+			return this.#encryptE2EEJsonV1(
+				senderKeyId,
+				receiverKeyId,
+				keyData,
+				JSON.stringify({ location: location }),
+			);
+		}
+		if (specVersion !== 2) {
+			throw new InternalError("Not support E2EE", `specVersion ${specVersion}`);
+		}
 		const salt = randomBytes(16);
 		const gcmKey = this.getSHA256Sum(keyData, salt, "Key");
 		const aad = this.generateAAD(to, _from, senderKeyId, receiverKeyId, specVersion, 15);
-		const sign = randomBytes(12);
+		const sign = buildE2EEV2Nonce(this.#resolveSequenceNumber(to, options.sequenceNumber));
 		const data = utf8Encode(JSON.stringify({ location: location }));
 		const encData = this.encryptE2EEMessageV2(data, gcmKey, sign, aad);
 
@@ -850,7 +1245,36 @@ export class E2EE {
 		return aesGcmEncrypt(gcmKey, nonce, data, aad);
 	}
 
+	/**
+	 * Spec version for an explicit decrypt call. A missing or unknown
+	 * `e2eeVersion` is UNKNOWN in the LINE apps and is never decrypted
+	 * (linejs used to assume "2"); explicit decrypt entry points throw so
+	 * the caller cannot mistake the ciphertext for an empty plaintext.
+	 * Existing tests and the mock always set `e2eeVersion`, so no
+	 * assume-version-2 compatibility option is provided.
+	 */
+	#specVersionOrThrow(messageObj: Message): 1 | 2 {
+		const specVersion = e2eeSpecVersionFromMetadata(messageObj.contentMetadata);
+		if (specVersion === undefined) {
+			throw new InternalError(
+				"E2EEUnknownVersion",
+				`Unknown or missing e2eeVersion: ${messageObj.contentMetadata?.e2eeVersion}`,
+			);
+		}
+		return specVersion;
+	}
+
 	public async decryptE2EEMessage(messageObj: Message): Promise<Message> {
+		// Like the apps: UNKNOWN version or fewer than 5 chunks means this
+		// is not decrypted here at all; the message is returned unchanged
+		// instead of being treated as version 2 or as plaintext.
+		if (
+			!messageObj.chunks ||
+			messageObj.chunks.length < 5 ||
+			e2eeSpecVersionFromMetadata(messageObj.contentMetadata) === undefined
+		) {
+			return messageObj;
+		}
 		if (
 			(messageObj.contentType === "NONE" ||
 				messageObj.contentType === LINETypes.enums.ContentType.NONE) &&
@@ -883,9 +1307,13 @@ export class E2EE {
 			isSelf = true;
 		}
 		const toType = messageObj.toType;
-		const metadata = messageObj.contentMetadata;
-		const specVersion = metadata.e2eeVersion || "2";
-		const contentType = messageObj.contentType;
+		const specVersion = this.#specVersionOrThrow(messageObj);
+		// As in decryptE2EELocationMessage: incoming enum names must become
+		// the numeric value the AAD carries.
+		const contentType =
+			typeof messageObj.contentType === "string"
+				? LINETypes.enums.ContentType[messageObj.contentType]
+				: messageObj.contentType;
 		const chunks = messageObj.chunks.map((chunk) =>
 			typeof chunk === "string" ? utf8Encode(chunk) : chunk,
 		);
@@ -924,14 +1352,14 @@ export class E2EE {
 
 		const isGroupKey = !(toType === LINETypes.enums.MIDType.USER || toType === "USER");
 		let decrypted;
-		if (specVersion === "2") {
+		if (specVersion === 2) {
 			decrypted = this.decryptE2EEMessageV2(
 				to,
 				_from,
 				chunks,
 				privK,
 				pubK,
-				parseInt(specVersion),
+				specVersion,
 				contentType as number,
 				isGroupKey,
 			);
@@ -962,8 +1390,7 @@ export class E2EE {
 		}
 		const to = messageObj.to;
 		const toType = messageObj.toType;
-		const metadata = messageObj.contentMetadata;
-		const specVersion = metadata.e2eeVersion || "2";
+		const specVersion = this.#specVersionOrThrow(messageObj);
 		// Incoming messages carry the enum *name* (e.g. "LOCATION") because
 		// rename_thrift maps numeric enums back to strings. The AAD needs the
 		// numeric value (LOCATION = 15) — passing the string through produced
@@ -1008,14 +1435,14 @@ export class E2EE {
 
 		const isGroupKey = !(toType === LINETypes.enums.MIDType.USER || toType === "USER");
 		let decrypted;
-		if (specVersion === "2") {
+		if (specVersion === 2) {
 			decrypted = this.decryptE2EEMessageV2(
 				to,
 				_from,
 				chunks,
 				privK,
 				pubK,
-				parseInt(specVersion),
+				specVersion,
 				contentType as number,
 				isGroupKey,
 			);
@@ -1035,8 +1462,7 @@ export class E2EE {
 			isSelf = true;
 		}
 		const toType = messageObj.toType;
-		const metadata = messageObj.contentMetadata;
-		const specVersion = metadata.e2eeVersion || "2";
+		const specVersion = this.#specVersionOrThrow(messageObj);
 		const contentType =
 			typeof messageObj.contentType === "string"
 				? LINETypes.enums.ContentType[messageObj.contentType]
@@ -1076,14 +1502,14 @@ export class E2EE {
 
 		const isGroupKey = !(toType === LINETypes.enums.MIDType.USER || toType === "USER");
 		let decrypted;
-		if (specVersion === "2") {
+		if (specVersion === 2) {
 			decrypted = this.decryptE2EEMessageV2(
 				to,
 				_from,
 				chunks,
 				privK,
 				pubK,
-				parseInt(specVersion),
+				specVersion,
 				contentType as number,
 				isGroupKey,
 			);
@@ -1106,24 +1532,43 @@ export class E2EE {
 			privK,
 			pubK,
 		});
+		if (!chunks || chunks.length < 5) {
+			throw new InternalError("E2EEInvalidArgument", "E2EE message needs at least 5 chunks");
+		}
 		const salt = chunks[0];
 		const message = chunks[1];
-		const _sign = chunks[2];
+		const sign = chunks[2];
 		const [aesKey, ...fallbacks] = this.#decryptionSecrets(privK, pubK, isGroupKey);
 		if (fallbacks.length) {
 			try {
-				return this.#decryptV1WithSecret(salt, message, aesKey);
+				return this.#decryptV1WithSecret(salt, message, sign, aesKey);
 			} catch (error) {
 				this.e2eeLog("decryptE2EEMessageV1UnclampedFailed", String(error));
-				return this.#decryptV1WithSecret(salt, message, fallbacks[0]);
+				return this.#decryptV1WithSecret(salt, message, sign, fallbacks[0]);
 			}
 		}
-		return this.#decryptV1WithSecret(salt, message, aesKey);
+		return this.#decryptV1WithSecret(salt, message, sign, aesKey);
 	}
 
-	#decryptV1WithSecret(salt: Uint8Array, message: Uint8Array, aesKey: Uint8Array): LooseType {
+	#decryptV1WithSecret(
+		salt: Uint8Array,
+		message: Uint8Array,
+		sign: Uint8Array,
+		aesKey: Uint8Array,
+	): LooseType {
 		const aes_key = this.getSHA256Sum(aesKey, salt, "Key");
 		const aes_iv = this.xor(this.getSHA256Sum(aesKey, salt, "IV"));
+		// Verify the signature chunk before decrypting, as the LINE apps
+		// do: sign = AES-256-ECB(key, fold16(SHA-256(ciphertext))). The apps
+		// ECB-decrypt the chunk and compare the folded digest with
+		// Arrays.equals; re-encrypting and comparing in constant time is
+		// equivalent. A mismatch is a decryption failure, never plaintext.
+		const expectedSign = aesEcbEncrypt(aes_key, this.xor(this.getSHA256Sum(message)), {
+			padding: false,
+		});
+		if (!timingSafeEqualBytes(sign, expectedSign)) {
+			throw new InternalError("E2EESignatureError", "E2EE V1 signature verification failed");
+		}
 		this.e2eeLog("decryptE2EEMessageV1", {
 			aes_key,
 			aes_iv,
@@ -1138,7 +1583,14 @@ export class E2EE {
 		}
 
 		this.e2eeLog("decryptE2EEMessageV1DecryptedMessage", utf8Decode(decrypted));
-		return JSON.parse(utf8Decode(decrypted));
+		return this.#parseE2EEPlaintext(decrypted);
+	}
+
+	/** Strict-validate decrypted plaintext JSON, then parse it. */
+	#parseE2EEPlaintext(decrypted: Uint8Array): LooseType {
+		const text = utf8Decode(decrypted);
+		validateE2EEPlaintextJson(text);
+		return JSON.parse(text);
 	}
 
 	public decryptE2EEMessageV2(
@@ -1152,22 +1604,41 @@ export class E2EE {
 		/** True when `privK` is a group shared key. */
 		isGroupKey = false,
 	): LooseType {
+		if (!chunks || chunks.length < 5) {
+			throw new InternalError("E2EEInvalidArgument", "E2EE message needs at least 5 chunks");
+		}
 		const salt = chunks[0];
 		const message = chunks[1];
 		const sign = chunks[2];
 		const senderKeyId = byte2int(chunks[3]);
 		const receiverKeyId = byte2int(chunks[4]);
-		const aad = this.generateAAD(to, _from, senderKeyId, receiverKeyId, specVersion, contentType);
-		const [aesKey, ...fallbacks] = this.#decryptionSecrets(privK, pubK, isGroupKey);
-		if (fallbacks.length) {
-			try {
-				return this.#decryptV2WithSecret(salt, message, sign, aad, aesKey);
-			} catch (error) {
-				this.e2eeLog("decryptE2EEMessageV2UnclampedFailed", String(error));
-				return this.#decryptV2WithSecret(salt, message, sign, aad, fallbacks[0]);
+		// Fixed 82-byte AAD first; the legacy variable-length AAD second so
+		// messages linejs sent before the 82-byte change (only possible to
+		// tell apart when a MID is not 33 bytes) remain readable. GCM
+		// authentication decides which, if any, is right.
+		const aads = this.#aadCandidates(
+			to,
+			_from,
+			senderKeyId,
+			receiverKeyId,
+			specVersion,
+			contentType,
+		);
+		const secrets = this.#decryptionSecrets(privK, pubK, isGroupKey);
+		let firstError: unknown;
+		for (const [index, secret] of secrets.entries()) {
+			for (const aad of aads) {
+				try {
+					return this.#decryptV2WithSecret(salt, message, sign, aad, secret);
+				} catch (error) {
+					firstError ??= error;
+					if (index > 0 || aad !== aads[0]) {
+						this.e2eeLog("decryptE2EEMessageV2CandidateFailed", String(error));
+					}
+				}
 			}
 		}
-		return this.#decryptV2WithSecret(salt, message, sign, aad, aesKey);
+		throw firstError;
 	}
 
 	#decryptV2WithSecret(
@@ -1195,7 +1666,7 @@ export class E2EE {
 			throw error;
 		}
 		this.e2eeLog("decryptE2EEMessageV2DecryptedMessage", decrypted);
-		return JSON.parse(utf8Decode(decrypted));
+		return this.#parseE2EEPlaintext(decrypted);
 	}
 
 	private e2eeLog(type: string, message: LooseType) {

@@ -1,5 +1,13 @@
 import type { BaseClient } from "../core/mod.ts";
+import { classifyError } from "../core/utils/errors.ts";
 import type { Operation, SquareEvent } from "@evex-dev/linejs-types";
+import {
+	DEFAULT_SYNC_DATA_KEY,
+	detectRevisionGap,
+	loadSyncData as loadStoredSyncData,
+	type RevisionGap,
+	saveSyncData,
+} from "./sync_store.ts";
 
 export interface SyncData {
 	square?: string;
@@ -8,6 +16,35 @@ export interface SyncData {
 		globalRev?: number | bigint;
 		individualRev?: number | bigint;
 	};
+}
+
+export interface PollingOptions {
+	/**
+	 * Persist sync cursors (talk revision / square syncToken) through the
+	 * client's storage adapter and restore them when listening starts, so a
+	 * restart resumes instead of resyncing from zero. Default true; storage
+	 * failures are ignored.
+	 */
+	persistSync?: boolean;
+	/** Storage key for persisted sync cursors. Default `"syncData"`. */
+	syncStorageKey?: string;
+	/**
+	 * When the push (fetch stream) connection fails, fall back to polling
+	 * `talk.sync` / `square.fetchMyEvents` and feed the same streams,
+	 * retrying push on the reconnect cycle. Default false, which keeps the
+	 * historical behavior (initialization failure rejects the streams).
+	 * Can also be enabled per listen call.
+	 */
+	fallbackToPolling?: boolean;
+	/** Called when a revision jump suggests missed operations. */
+	onSyncGap?: (gap: RevisionGap) => void;
+	/** Delay between push reconnect attempts. Default 4000ms. */
+	reconnectDelayMs?: number;
+}
+
+export interface ListenOptions {
+	/** Enable the polling fallback for this listen session. */
+	fallbackToPolling?: boolean;
 }
 
 function sleep(time: number) {
@@ -21,9 +58,159 @@ export class Polling {
 	client: BaseClient;
 	islisten: boolean = false;
 	listenTarget: number[] = [3, 8];
+	readonly options: PollingOptions;
+	#squareContinuationToken: string | undefined;
+	#syncLoaded = false;
+	#persistQueue: Promise<void> = Promise.resolve();
+	#fallbackToPolling: boolean;
 
-	constructor(client: BaseClient) {
+	constructor(client: BaseClient, options: PollingOptions = {}) {
 		this.client = client;
+		this.options = options;
+		this.#fallbackToPolling = options.fallbackToPolling ?? false;
+	}
+
+	/**
+	 * Restore persisted sync cursors into `this.sync`. Fields the caller
+	 * already set (non-zero revision, a square token) are not overwritten.
+	 * Safe to call repeatedly; only the first call reads storage.
+	 */
+	async loadSyncData(): Promise<SyncData> {
+		if (this.#syncLoaded) return this.sync;
+		this.#syncLoaded = true;
+		if (this.options.persistSync === false) return this.sync;
+		const storage = this.client.storage;
+		if (!storage) return this.sync;
+		const stored = await loadStoredSyncData(
+			storage,
+			this.options.syncStorageKey ?? DEFAULT_SYNC_DATA_KEY,
+		);
+		if (!stored) return this.sync;
+		if (this.sync.square === undefined && stored.square !== undefined) {
+			this.sync.square = stored.square;
+		}
+		for (const field of ["revision", "globalRev", "individualRev"] as const) {
+			const current = this.sync.talk[field];
+			if ((current === undefined || current === 0 || current === 0n) && stored.talk[field]) {
+				this.sync.talk[field] = stored.talk[field];
+			}
+		}
+		return this.sync;
+	}
+
+	/** Persist the current sync cursors through the storage adapter. */
+	async persistSyncData(): Promise<void> {
+		if (this.options.persistSync === false) return;
+		const storage = this.client.storage;
+		if (!storage) return;
+		const snapshot: SyncData = {
+			square: this.sync.square,
+			talk: { ...this.sync.talk },
+		};
+		// Serialize writes so a slow adapter cannot persist stale cursors
+		// over newer ones.
+		this.#persistQueue = this.#persistQueue
+			.then(() =>
+				saveSyncData(storage, snapshot, this.options.syncStorageKey ?? DEFAULT_SYNC_DATA_KEY),
+			)
+			.catch(() => {});
+		await this.#persistQueue;
+	}
+
+	/**
+	 * Merge a sync-cursor update, emit `update:syncdata`, and persist.
+	 * Push and polling both route through here so cursors stay consistent.
+	 */
+	updateSyncData(patch: { square?: string; talk?: Partial<SyncData["talk"]> }): void {
+		if (patch.square !== undefined) this.sync.square = patch.square;
+		if (patch.talk) Object.assign(this.sync.talk, patch.talk);
+		try {
+			this.client.emit?.("update:syncdata", this.sync);
+		} catch {
+			// A throwing listener must not break sync bookkeeping.
+		}
+		void this.persistSyncData();
+	}
+
+	/**
+	 * Check a batch of operations for a revision jump against the current
+	 * cursor. Reports via log and `onSyncGap`; returns the gap, if any.
+	 * Call before advancing the cursor past the batch.
+	 */
+	noteOperations(operations: ReadonlyArray<Operation>): RevisionGap | null {
+		const gap = detectRevisionGap(this.sync.talk.revision, operations);
+		if (gap) {
+			try {
+				this.client.log("syncGap", { ...gap });
+			} catch {
+				// Log listeners must not break sync.
+			}
+			try {
+				this.options.onSyncGap?.(gap);
+			} catch {
+				// Same for the gap callback.
+			}
+		}
+		return gap;
+	}
+
+	async #pollSquareOnce(): Promise<SquareEvent[]> {
+		const response = await this.client.square.fetchMyEvents({
+			syncToken: this.sync.square,
+			continuationToken: this.#squareContinuationToken,
+			limit: 100,
+		});
+		this.#squareContinuationToken = response.continuationToken;
+		this.updateSyncData({ square: response.syncToken });
+		return response.events;
+	}
+
+	async #pollTalkOnce(): Promise<Operation[]> {
+		let response;
+		try {
+			response = await this.client.talk.sync({ ...this.sync.talk, limit: 100 });
+		} catch (error) {
+			if (classifyError(error).category !== "revision-expired") throw error;
+			// The stored revision is too old for incremental sync. Reset the
+			// cursors and retry once; syncing from revision 0 is expected to
+			// return a fullSyncResponse (estimated from the sync protocol,
+			// not verified against the real server).
+			this.updateSyncData({ talk: { revision: 0, globalRev: 0, individualRev: 0 } });
+			response = await this.client.talk.sync({ ...this.sync.talk, limit: 100 });
+		}
+		const operations = response.operationResponse?.operations ?? [];
+		this.noteOperations(operations);
+		const talk: Partial<SyncData["talk"]> = {};
+		if (response.fullSyncResponse?.nextRevision) {
+			talk.revision = response.fullSyncResponse.nextRevision;
+		}
+		if (response.operationResponse?.globalEvents?.lastRevision) {
+			talk.globalRev = response.operationResponse.globalEvents.lastRevision;
+		}
+		if (response.operationResponse?.individualEvents?.lastRevision) {
+			talk.individualRev = response.operationResponse.individualEvents.lastRevision;
+		}
+		for (const event of operations) {
+			talk.revision = event.revision;
+		}
+		if (Object.keys(talk).length) this.updateSyncData({ talk });
+		return operations;
+	}
+
+	/**
+	 * Catch up talk operations by polling sync until a round returns no
+	 * operations (or `maxRounds` is hit). Returns everything received.
+	 * Used to fill gaps after a push outage; does not enqueue to streams.
+	 */
+	async resyncTalk(maxRounds: number = 10): Promise<Operation[]> {
+		await this.loadSyncData();
+		const received: Operation[] = [];
+		for (let round = 0; round < maxRounds; round++) {
+			const operations = await this.#pollTalkOnce();
+			received.push(...operations);
+			if (operations.length === 0) break;
+		}
+		return received;
 	}
 
 	/**
@@ -49,17 +236,10 @@ export class Polling {
 			pollingInterval: 1000,
 			...options,
 		};
-		let continuationToken: string | undefined;
+		await this.loadSyncData();
 		while (true) {
 			try {
-				const response = await this.client.square.fetchMyEvents({
-					syncToken: this.sync.square,
-					continuationToken,
-					limit: 100,
-				});
-				this.sync.square = response.syncToken;
-				continuationToken = response.continuationToken;
-				for (const event of response.events) {
+				for (const event of await this.#pollSquareOnce()) {
 					yield event;
 				}
 			} catch (error) {
@@ -99,38 +279,15 @@ export class Polling {
 			pollingInterval: 100,
 			...options,
 		};
+		await this.loadSyncData();
 		while (true) {
 			try {
-				const response = await this.client.talk.sync({
-					...this.sync.talk,
-					limit: 100,
-				});
-				if (response.fullSyncResponse && response.fullSyncResponse.nextRevision) {
-					this.sync.talk.revision = response.fullSyncResponse.nextRevision;
-				}
-				if (
-					response.operationResponse &&
-					response.operationResponse.globalEvents &&
-					response.operationResponse.globalEvents.lastRevision
-				) {
-					this.sync.talk.globalRev = response.operationResponse.globalEvents.lastRevision;
-				}
-				if (
-					response.operationResponse &&
-					response.operationResponse.individualEvents &&
-					response.operationResponse.individualEvents.lastRevision
-				) {
-					this.sync.talk.individualRev = response.operationResponse.individualEvents.lastRevision;
-				}
 				// Only iterate operations when present; falling through to the
 				// shared sleep/abort tail is required — an early `continue` here
 				// used to busy-loop without delay and made the AbortSignal
 				// unobservable.
-				if (response.operationResponse && response.operationResponse.operations) {
-					for (const event of response.operationResponse.operations) {
-						this.sync.talk.revision = event.revision;
-						yield event;
-					}
+				for (const event of await this.#pollTalkOnce()) {
+					yield event;
 				}
 			} catch (error) {
 				if (onError) {
@@ -155,21 +312,65 @@ export class Polling {
 		this.client.push.closeAll();
 	}
 
+	// One polling round feeding the push streams. Cursor-based, so events
+	// already delivered over push are not repeated. Square and talk poll
+	// concurrently so a slow one does not starve the other.
+	async #pollFallbackOnce(): Promise<void> {
+		const rounds: Promise<void>[] = [];
+		if (this.listenTarget.includes(3)) {
+			rounds.push(
+				(async () => {
+					try {
+						for (const event of await this.#pollSquareOnce()) {
+							this.client.push.sqStream.enqueue(event);
+						}
+					} catch (error) {
+						this.#reportFailure("PollingFallbackError_square", error);
+					}
+				})(),
+			);
+		}
+		if (this.listenTarget.some((service) => service === 5 || service === 8)) {
+			rounds.push(
+				(async () => {
+					try {
+						for (const event of await this.resyncTalk()) {
+							this.client.push.opStream.enqueue(event);
+						}
+					} catch (error) {
+						this.#reportFailure("PollingFallbackError_talk", error);
+					}
+				})(),
+			);
+		}
+		await Promise.all(rounds);
+	}
+
 	async initLegyPusher(cb?: () => void) {
 		if (this.islisten) {
 			cb && cb();
 			return;
 		}
+		// Set synchronously: a second listen call in the same tick must see
+		// the loop as running even while sync cursors are still loading.
+		this.islisten = true;
 		this.#pusherStopped = false;
 		try {
+			await this.loadSyncData();
 			while (this.client.authToken && !this.#pusherStopped) {
-				this.islisten = true;
 				try {
 					await this.client.push.initializeConn(1, this.listenTarget);
 				} catch (error) {
 					if (this.#pusherStopped) break;
 					this.#reportFailure("LegyPusherError_cannot_init", error);
-					throw error;
+					if (!this.#fallbackToPolling) throw error;
+					// Push stream unavailable (e.g. fetch streaming not
+					// supported in this environment): keep events flowing
+					// via polling and retry push next cycle.
+					await this.#pollFallbackOnce();
+					if (this.#pusherStopped) break;
+					await sleep(this.options.reconnectDelayMs ?? 4000);
+					continue;
 				}
 				if (this.#pusherStopped) {
 					this.client.push.closeAll();
@@ -182,7 +383,13 @@ export class Polling {
 					if (!this.#pusherStopped) this.#reportFailure("LegyPusherError", error);
 				}
 				if (this.#pusherStopped) break;
-				await sleep(4000);
+				if (this.#fallbackToPolling) {
+					// Fill any gap left by the dropped stream before
+					// reconnecting; cursors prevent duplicate delivery.
+					await this.#pollFallbackOnce();
+					if (this.#pusherStopped) break;
+				}
+				await sleep(this.options.reconnectDelayMs ?? 4000);
 			}
 		} finally {
 			this.islisten = false;
@@ -215,13 +422,19 @@ export class Polling {
 		});
 	}
 
-	listenSquareEvents(): ReadableStream<SquareEvent> {
+	listenSquareEvents(options: ListenOptions = {}): ReadableStream<SquareEvent> {
+		if (options.fallbackToPolling !== undefined) {
+			this.#fallbackToPolling = options.fallbackToPolling;
+		}
 		this.client.push.sqStream.renew();
 		this.#startLegyPusher();
 		return this.client.push.sqStream.stream;
 	}
 
-	listenTalkEvents(): ReadableStream<Operation> {
+	listenTalkEvents(options: ListenOptions = {}): ReadableStream<Operation> {
+		if (options.fallbackToPolling !== undefined) {
+			this.#fallbackToPolling = options.fallbackToPolling;
+		}
 		this.client.push.opStream.renew();
 		this.#startLegyPusher();
 		return this.client.push.opStream.stream;
