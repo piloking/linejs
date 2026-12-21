@@ -4067,6 +4067,16 @@ export function GetMyAssetInformationV2Request(
 ): NestedArray {
 	return typeof param === "undefined" ? [] : [[2, 1, param.refresh]];
 }
+export function GetMyChatappsRequest(
+	param?: PartialDeep<LINETypes.GetMyChatappsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.language],
+				[11, 2, param.continuationToken],
+			];
+}
 export function GetMyDashboardRequest(
 	param?: PartialDeep<LINETypes.GetMyDashboardRequest> | undefined,
 ): NestedArray {
@@ -7820,7 +7830,9 @@ export function getMyAssetInformationV2_args(
 export function getMyChatapps_args(
 	param?: PartialDeep<LINETypes.getMyChatapps_args> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetMyChatappsRequest(param.request)]];
 }
 export function getMyDashboard_args(
 	param?: PartialDeep<LINETypes.getMyDashboard_args> | undefined,

@@ -40,6 +40,7 @@ import {
 	AuthService,
 	CallService,
 	ChannelService,
+	ChatAppService,
 	LiffService,
 	MoaService,
 	RelationService,
@@ -195,6 +196,7 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 	readonly auth: AuthService;
 	readonly call: CallService;
 	readonly channel: ChannelService;
+	readonly chatApp: ChatAppService;
 	readonly liff: LiffService;
 	readonly moa: MoaService;
 	readonly relation: RelationService;
@@ -272,6 +274,7 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 		this.auth = new AuthService(this);
 		this.call = new CallService(this);
 		this.channel = new ChannelService(this);
+		this.chatApp = new ChatAppService(this);
 		this.liff = new LiffService(this);
 		this.livetalk = new SquareLiveTalkService(this);
 		this.moa = new MoaService(this);

@@ -33264,8 +33264,8 @@ export const Thrift: LooseType = {
 	getMyChatapps_args: [
 		{
 			fid: 1,
-			name: "e",
-			struct: "u",
+			name: "request",
+			struct: "GetMyChatappsRequest",
 		},
 	],
 	getMyChatapps_result: [

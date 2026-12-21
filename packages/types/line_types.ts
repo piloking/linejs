@@ -18408,7 +18408,7 @@ export interface getMyAssetInformationV2_result {
 }
 
 export interface getMyChatapps_args {
-	e: any;
+	request: GetMyChatappsRequest;
 }
 
 export interface getMyChatapps_result {
