@@ -656,6 +656,7 @@ test("parseNotePost reads userInfo author, embedded comments and media-only cont
 	assert.deepEqual(post.homeId, "c-dummy-group");
 	assert.deepEqual(post.authorMid, "u-dummy-author");
 	assert.deepEqual(post.authorName, "Dummy Author");
+	assert.deepEqual(post.authorPictureUrl, "https://example.invalid/author.png");
 	assert.deepEqual(post.text, "");
 	assert.deepEqual(post.hasMedia, true);
 	assert.deepEqual("media" in post, false);
@@ -673,6 +674,10 @@ test("parseNotePost reads userInfo author, embedded comments and media-only cont
 	assert.deepEqual(post.comments[0].postId, "post-dummy-1");
 	assert.deepEqual(post.comments[0].authorMid, "u-dummy-commenter-1");
 	assert.deepEqual(post.comments[0].authorName, "Dummy Commenter One");
+	assert.deepEqual(
+		post.comments[0].authorPictureUrl,
+		"https://example.invalid/c1.png",
+	);
 	assert.deepEqual(post.comments[0].createdTime, 1700000002000);
 	assert.deepEqual(post.comments[1].authorMid, "u-dummy-commenter-2");
 	assert.deepEqual(post.comments[1].authorName, "Dummy Commenter Two");

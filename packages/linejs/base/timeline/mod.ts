@@ -49,6 +49,8 @@ export interface NotePost {
 	text: string;
 	authorMid: string;
 	authorName?: string;
+	/** Author profile image URL (userInfo.pictureUrl), when present. */
+	authorPictureUrl?: string;
 	/** Epoch milliseconds. */
 	createdTime: number;
 	/** Epoch milliseconds. */
@@ -78,6 +80,8 @@ export interface NoteComment {
 	text: string;
 	authorMid: string;
 	authorName?: string;
+	/** Author profile image URL (userInfo.pictureUrl), when present. */
+	authorPictureUrl?: string;
 	/** Epoch milliseconds. */
 	createdTime: number;
 	raw: LooseType;
@@ -134,8 +138,11 @@ function pickBool(raw: RawRecord, keys: string[]): boolean | undefined {
 	return undefined;
 }
 
-function noteAuthorOf(raw: RawRecord): { mid: string; name?: string } {
-	// Real wire form carries the author under userInfo { mid, nickname, ... }
+function noteAuthorOf(
+	raw: RawRecord,
+): { mid: string; name?: string; pictureUrl?: string } {
+	// Real wire form carries the author under
+	// userInfo { mid, nickname, pictureUrl, ... }
 	// on both posts and comments; older spellings stay as fallbacks.
 	const author = asRecord(raw.userInfo ?? raw.author ?? raw.writer ?? raw.user);
 	const mid =
@@ -161,7 +168,16 @@ function noteAuthorOf(raw: RawRecord): { mid: string; name?: string } {
 	const name =
 		pickString(author, ["nickname", "displayName", "name", "authorName"]) ??
 		pickString(raw, ["authorName", "writerName", "nickname", "displayName", "name"]);
-	return { mid, name };
+	const pictureUrl =
+		pickString(author, [
+			"pictureUrl",
+			"profileImageUrl",
+			"picturePath",
+			"thumbnailUrl",
+			"iconUrl",
+		]) ??
+		pickString(raw, ["authorPictureUrl", "pictureUrl", "profileImageUrl"]);
+	return { mid, name, pictureUrl };
 }
 
 function unwrapNotePost(rawInput: unknown): RawRecord {
@@ -264,6 +280,9 @@ export function parseNotePost(rawInput: unknown, fallback?: Partial<NotePost>): 
 		...((author.name ?? fallback?.authorName)
 			? { authorName: author.name ?? fallback?.authorName }
 			: {}),
+		...((author.pictureUrl ?? fallback?.authorPictureUrl)
+			? { authorPictureUrl: author.pictureUrl ?? fallback?.authorPictureUrl }
+			: {}),
 		createdTime,
 		updatedTime:
 			pickTime(merged, ["updatedAt", "updatedTime", "modifiedAt", "lastModifiedAt"]) ??
@@ -305,6 +324,9 @@ export function parseNoteComment(rawInput: unknown, fallback?: Partial<NoteComme
 		authorMid: author.mid || fallback?.authorMid || "",
 		...((author.name ?? fallback?.authorName)
 			? { authorName: author.name ?? fallback?.authorName }
+			: {}),
+		...((author.pictureUrl ?? fallback?.authorPictureUrl)
+			? { authorPictureUrl: author.pictureUrl ?? fallback?.authorPictureUrl }
 			: {}),
 		createdTime:
 			pickTime(raw, ["createdAt", "createdTime", "createTime", "timestamp"]) ??
