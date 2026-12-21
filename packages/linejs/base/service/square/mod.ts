@@ -313,14 +313,19 @@ export class SquareService implements BaseService {
 	async joinSquare(options: {
 		squareMid: string;
 		displayName: string;
+		/** Chat to enter (invitation tickets resolve to Square+Chat). */
+		squareChatMid?: string;
 		ableToReceiveMessage?: boolean;
+		/** CODE join method: joinToken from checkJoinCode. */
 		passCode?: string | undefined;
+		/** APPROVAL join method: answer stored as member.joinMessage. */
 		joinMessage?: string;
 	}): Promise<LINETypes.SquareService_joinSquare_result["success"]> {
 		return await this.client.request.request(
 			LINEStruct.SquareService_joinSquare_args({
 				request: {
 					squareMid: options.squareMid,
+					squareChatMid: options.squareChatMid,
 					joinValue: {
 						approvalValue: { message: options.joinMessage },
 						codeValue: { code: options.passCode },
