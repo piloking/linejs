@@ -248,11 +248,148 @@ test("request — encrypted 404 falls back to direct and stops encrypting", asyn
 	});
 	base.authToken = "opaque-token";
 	assert.strictEqual(await base.request.request([], "getServerTime", 4, false, "/S4"), 42);
-	assert.deepEqual(urls, [
-		"https://legy.line-apps.com/enc",
-		"https://legy.line-apps.com/S4",
-	]);
+	assert.deepEqual(urls, ["https://legy.line-apps.com/enc", "https://legy.line-apps.com/S4"]);
 	urls.length = 0;
 	assert.strictEqual(await base.request.request([], "getServerTime", 4, false, "/S4"), 42);
 	assert.deepEqual(urls, ["https://legy.line-apps.com/S4"]);
+});
+
+/** A fetch that never answers; it only settles when its signal aborts. */
+function hangingFetch(onCall?: (req: Request) => void) {
+	return (req: Request) =>
+		new Promise<Response>((_resolve, reject) => {
+			onCall?.(req);
+			if (req.signal.aborted) {
+				reject(req.signal.reason);
+				return;
+			}
+			req.signal.addEventListener("abort", () => reject(req.signal.reason), {
+				once: true,
+			});
+		});
+}
+
+test("request — caller abort rejects with the signal reason, no retry, no endpoint rotation", async () => {
+	const controller = new AbortController();
+	const reason = new Error("user cancelled");
+	let calls = 0;
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: hangingFetch(() => {
+			calls++;
+			queueMicrotask(() => controller.abort(reason));
+		}),
+	});
+	// getProfile is idempotent, so without cancellation handling this
+	// would be retried and would rotate the endpoint.
+	const error = await assertRejects(() =>
+		base.request.request([], "getProfile", 4, false, "/S4", {}, 30_000, {
+			signal: controller.signal,
+			retry: { baseDelayMs: 1, jitter: "none" },
+		}),
+	);
+	assert.strictEqual(error, reason);
+	assert.deepEqual(calls, 1);
+	assert.deepEqual(base.request.endpoint, "legy.line-apps.com");
+});
+
+test("request — a pre-aborted signal rejects before any fetch", async () => {
+	const controller = new AbortController();
+	const reason = new Error("already cancelled");
+	controller.abort(reason);
+	let calls = 0;
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: () => {
+			calls++;
+			return Promise.resolve(new Response(""));
+		},
+	});
+	const error = await assertRejects(() =>
+		base.request.request([], "getProfile", 4, false, "/S4", {}, 30_000, {
+			signal: controller.signal,
+		}),
+	);
+	assert.strictEqual(error, reason);
+	assert.deepEqual(calls, 0);
+});
+
+test("request — signal and timeout are combined: whichever fires first wins", async () => {
+	// Timeout fires while the caller signal stays pending.
+	const pending = new AbortController();
+	const timedOut = new BaseClient({ device: "DESKTOPWIN", fetch: hangingFetch() });
+	const timeoutError = await assertRejects(() =>
+		timedOut.request.request([], "sendMessage", 4, false, "/S4", {}, 20, {
+			signal: pending.signal,
+		}),
+	);
+	assert.deepEqual(timeoutError.name, "TimeoutError");
+	assert.equal(pending.signal.aborted, false);
+
+	// Caller abort fires well before a long timeout.
+	const controller = new AbortController();
+	const reason = new Error("cancel before timeout");
+	const cancelled = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: hangingFetch(() => queueMicrotask(() => controller.abort(reason))),
+	});
+	const abortError = await assertRejects(() =>
+		cancelled.request.request([], "sendMessage", 4, false, "/S4", {}, 30_000, {
+			signal: controller.signal,
+		}),
+	);
+	assert.strictEqual(abortError, reason);
+});
+
+test("request — abort reaches the LEGY-encrypted fetch and does not fall back", async () => {
+	const controller = new AbortController();
+	const reason = new Error("cancel encrypted");
+	const urls: string[] = [];
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		legy: { encrypted: true },
+		fetch: hangingFetch((req) => {
+			urls.push(req.url);
+			queueMicrotask(() => controller.abort(reason));
+		}),
+	});
+	base.authToken = "opaque-token";
+	const error = await assertRejects(() =>
+		base.request.request([], "getServerTime", 4, false, "/S4", {}, 30_000, {
+			signal: controller.signal,
+			retry: { baseDelayMs: 1, jitter: "none" },
+		}),
+	);
+	assert.strictEqual(error, reason);
+	assert.deepEqual(urls, ["https://legy.line-apps.com/enc"]);
+	assert.deepEqual(base.request.endpoint, "legy.line-apps.com");
+});
+
+test("request — abort during the encrypted-404 direct retry rejects with the reason", async () => {
+	const controller = new AbortController();
+	const reason = new Error("cancel direct retry");
+	const urls: string[] = [];
+	const hang = hangingFetch();
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		legy: { encrypted: true },
+		fetch: (req) => {
+			urls.push(req.url);
+			if (req.url.endsWith("/enc")) {
+				return Promise.resolve(new Response("", { status: 404 }));
+			}
+			controller.abort(reason);
+			return hang(req);
+		},
+	});
+	base.authToken = "opaque-token";
+	const error = await assertRejects(() =>
+		base.request.request([], "getServerTime", 4, false, "/S4", {}, 30_000, {
+			signal: controller.signal,
+			retry: { baseDelayMs: 1, jitter: "none" },
+		}),
+	);
+	assert.strictEqual(error, reason);
+	assert.deepEqual(urls, ["https://legy.line-apps.com/enc", "https://legy.line-apps.com/S4"]);
+	assert.deepEqual(base.request.endpoint, "legy.line-apps.com");
 });

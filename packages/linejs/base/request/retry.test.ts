@@ -142,3 +142,55 @@ test("withRetry stops at maxAttempts and honors Retry-After", async () => {
 	assert.deepEqual(calls, 2);
 	assert.deepEqual(delays, [4000]);
 });
+
+test("withRetry never retries an AbortError, but still retries a TimeoutError", async () => {
+	let calls = 0;
+	const aborted = new DOMException("aborted", "AbortError");
+	const error = await assertRejects(() =>
+		withRetry(
+			() => {
+				calls++;
+				return Promise.reject(aborted);
+			},
+			{ policy: DEFAULT_RETRY_POLICY, sleep: () => Promise.resolve() },
+		),
+	);
+	assert.strictEqual(error, aborted);
+	assert.deepEqual(calls, 1);
+
+	calls = 0;
+	const result = await withRetry(
+		() => {
+			calls++;
+			return calls === 1
+				? Promise.reject(new DOMException("timed out", "TimeoutError"))
+				: Promise.resolve("ok");
+		},
+		{ policy: DEFAULT_RETRY_POLICY, sleep: () => Promise.resolve() },
+	);
+	assert.deepEqual(result, "ok");
+	assert.deepEqual(calls, 2);
+});
+
+test("withRetry abort during backoff rejects with the reason and stops", async () => {
+	const controller = new AbortController();
+	const reason = new Error("cancel during backoff");
+	let calls = 0;
+	const started = Date.now();
+	const error = await assertRejects(() =>
+		withRetry(
+			() => {
+				calls++;
+				queueMicrotask(() => controller.abort(reason));
+				return Promise.reject(new TypeError("fetch failed"));
+			},
+			{
+				policy: { ...DEFAULT_RETRY_POLICY, baseDelayMs: 60_000, maxDelayMs: 60_000 },
+				signal: controller.signal,
+			},
+		),
+	);
+	assert.strictEqual(error, reason);
+	assert.deepEqual(calls, 1);
+	assert.isBelow(Date.now() - started, 5_000);
+});

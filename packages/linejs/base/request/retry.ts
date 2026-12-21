@@ -1,3 +1,4 @@
+import { abortReason, isAbortError, throwIfAborted } from "../core/utils/abort.ts";
 import { classifyError } from "../core/utils/errors.ts";
 
 /**
@@ -119,10 +120,41 @@ export interface WithRetryOptions {
 	sleep?: (ms: number) => Promise<void>;
 	random?: () => number;
 	onRetry?: (error: unknown, attempt: number, delayMs: number) => void;
+	/**
+	 * Cancels the whole operation: no further attempts are made and a
+	 * backoff sleep in progress is cut short. The signal's reason is
+	 * thrown unchanged. Cancellation is never retried, even when the
+	 * aborted attempt's error would otherwise be retryable.
+	 */
+	signal?: AbortSignal;
 }
 
 function defaultShouldRetry(error: unknown): boolean {
+	// A caller cancellation surfaces as AbortError and must not be
+	// retried; a timeout (TimeoutError) stays retryable.
+	if (isAbortError(error)) return false;
 	return classifyError(error).retryable;
+}
+
+async function sleepWithSignal(
+	ms: number,
+	signal: AbortSignal | undefined,
+	sleep: (ms: number) => Promise<void>,
+): Promise<void> {
+	if (!signal) return sleep(ms);
+	throwIfAborted(signal);
+	let onAbort: () => void = () => {};
+	try {
+		await Promise.race([
+			sleep(ms),
+			new Promise<never>((_resolve, reject) => {
+				onAbort = () => reject(abortReason(signal));
+				signal.addEventListener("abort", onAbort, { once: true });
+			}),
+		]);
+	} finally {
+		signal.removeEventListener("abort", onAbort);
+	}
 }
 
 /**
@@ -140,17 +172,21 @@ export async function withRetry<T>(
 		options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 	let attempt = 0;
 	for (;;) {
+		throwIfAborted(options.signal);
 		attempt++;
 		try {
 			return await fn(attempt);
 		} catch (error) {
+			// Cancellation wins over the attempt's own error and is
+			// never retried, whatever shouldRetry would say.
+			if (options.signal?.aborted) throw abortReason(options.signal);
 			if (attempt >= policy.maxAttempts || !shouldRetry(error, attempt)) {
 				throw error;
 			}
 			const retryAfterMs = classifyError(error).retryAfterMs;
 			const delayMs = computeRetryDelay(attempt, policy, retryAfterMs, options.random);
 			options.onRetry?.(error, attempt, delayMs);
-			await sleep(delayMs);
+			await sleepWithSignal(delayMs, options.signal, sleep);
 		}
 	}
 }

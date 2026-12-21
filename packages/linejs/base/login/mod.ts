@@ -8,6 +8,7 @@ import { LINEStruct, type ProtocolKey } from "../thrift/mod.ts";
 import type { BaseClient } from "../core/mod.ts";
 import type { LooseType } from "../types.ts";
 import { type AuthTokenInput, parseAuthTokenInput } from "../request/auth_token.ts";
+import { abortReason, isAbortError, throwIfAborted } from "../core/utils/abort.ts";
 
 export type LoginOption =
 	| PasswordLoginOption
@@ -16,8 +17,23 @@ export type LoginOption =
 			authToken: AuthTokenInput;
 			email?: undefined;
 			qr?: undefined;
+			v3?: undefined;
+			/** Cancellation is only supported on the QR login path. */
+			signal?: undefined;
 			skipCheck?: boolean;
 	  };
+
+/** Options accepted by the individual QR login steps. */
+export interface QrCodeLoginRequestOptions {
+	/**
+	 * Cancels the step. Aborting rejects with the signal's reason
+	 * unchanged; the QR flow checks it before every step and before
+	 * applying side effects (certificate registration, token
+	 * installation), so an aborted login does not install an
+	 * auth token.
+	 */
+	signal?: AbortSignal;
+}
 
 export function registrationAuthEndpoint(device: Device): "/api/v3p/rs" | "/api/v4p/rs" {
 	return device === "ANDROID" || device === "ANDROIDSECONDARY" ? "/api/v4p/rs" : "/api/v3p/rs";
@@ -57,6 +73,8 @@ export interface PasswordLoginOption {
 	qr?: undefined;
 	/** Skip the getProfile() check after login and keep the current profile. */
 	skipCheck?: boolean;
+	/** Cancellation is only supported on the QR login path. */
+	signal?: undefined;
 
 	authToken?: undefined;
 }
@@ -71,6 +89,12 @@ export interface QrCodeLoginOption {
 	v3?: boolean;
 	/** Skip the getProfile() check after login and keep the current profile. */
 	skipCheck?: boolean;
+	/**
+	 * Cancels the QR login. Aborting while waiting for the QR/PIN
+	 * scan (or at any other step) rejects with the signal's reason
+	 * and leaves `client.authToken` unset.
+	 */
+	signal?: AbortSignal;
 }
 
 export class Login {
@@ -171,7 +195,7 @@ export class Login {
 		if (!options) {
 			await this.withQrCode();
 		} else if (options.qr) {
-			await this.withQrCode({ v3: options.v3 });
+			await this.withQrCode({ v3: options.v3, signal: options.signal });
 		} else if (options.authToken) {
 			const credential = parseAuthTokenInput(options.authToken);
 			this.client.emit("update:authtoken", credential.accessToken);
@@ -185,69 +209,85 @@ export class Login {
 		} else if (options.email) {
 			await this.withPassword(options);
 		} else {
-			await this.withQrCode();
+			await this.withQrCode({ v3: options.v3, signal: options.signal });
 		}
 		await this.ready({ skipCheck: options?.skipCheck });
 	}
 	/**
 	 * Login with qrcode.
 	 * @param options.v3 use v3 login or not.
+	 * @param options.signal cancels the login; see {@link QrCodeLoginOption.signal}.
 	 */
 	async withQrCode(options?: QrCodeLoginOption): Promise<void> {
-		let authToken: string;
-		if (typeof options === "undefined" || typeof options.v3 === "undefined") {
-			if (isV3Support(this.client.device)) {
-				authToken = await this.requestSQR2();
-			} else {
-				authToken = await this.requestSQR();
-			}
-		} else {
-			if (options.v3) {
-				authToken = await this.requestSQR2();
-			} else {
-				authToken = await this.requestSQR();
-			}
-		}
+		const signal = options?.signal;
+		throwIfAborted(signal);
+		const v3 = options?.v3 ?? isV3Support(this.client.device);
+		const authToken = v3 ? await this.requestSQR2({ signal }) : await this.requestSQR({ signal });
+		// Token installation is the commit point: an abort that landed
+		// during the flow (e.g. right after the QR scan) must not
+		// install the token or emit it.
+		throwIfAborted(signal);
 		this.client.emit("update:authtoken", authToken);
 		this.client.authToken = authToken;
 		await this.client.e2ee.verifyLoginKey();
 	}
 
-	public async requestSQR(): Promise<string> {
-		const { 1: sqr } = await this.createSession();
-		let { 1: url } = await this.createQrCode(sqr);
+	public async requestSQR(options: QrCodeLoginRequestOptions = {}): Promise<string> {
+		const { signal } = options;
+		throwIfAborted(signal);
+		const { 1: sqr } = await this.createSession({ signal });
+		throwIfAborted(signal);
+		let { 1: url } = await this.createQrCode(sqr, { signal });
+		throwIfAborted(signal);
 		const [secret, secretUrl] = await this.client.e2ee.createSqrSecret();
 		url = url + secretUrl;
+		throwIfAborted(signal);
 		this.client.emit("qrcall", url);
-		if (await this.checkQrCodeVerified(sqr)) {
+		if (await this.checkQrCodeVerified(sqr, undefined, undefined, { signal })) {
+			throwIfAborted(signal);
 			try {
-				await this.verifyCertificate(sqr, await this.getQrCert());
-			} catch (_e) {
-				const { 1: pincode } = await this.createPinCode(sqr);
+				await this.verifyCertificate(sqr, await this.getQrCert(), { signal });
+			} catch (error) {
+				// Cancellation is not a certificate failure: do not fall
+				// through to the PIN flow.
+				if (signal?.aborted) throw abortReason(signal);
+				if (isAbortError(error)) throw error;
+				throwIfAborted(signal);
+				const { 1: pincode } = await this.createPinCode(sqr, { signal });
+				throwIfAborted(signal);
 				this.client.emit("pincall", pincode);
-				await this.checkPinCodeVerified(sqr);
+				await this.checkPinCodeVerified(sqr, undefined, undefined, { signal });
 			}
-			const response = await this.qrCodeLogin(sqr);
+			throwIfAborted(signal);
+			const response = await this.qrCodeLogin(sqr, true, { signal });
 			const { 1: pem, 2: authToken, 4: e2eeInfo, 5: _mid } = response;
+			throwIfAborted(signal);
 			if (pem) {
 				this.client.emit("update:qrcert", pem);
 				await this.registerQrCert(pem);
 			}
 			let e2eeKeyResult: LooseType = undefined;
 			if (e2eeInfo) {
+				throwIfAborted(signal);
 				e2eeKeyResult = await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo, secret);
 			}
 			if (!e2eeKeyResult) {
+				throwIfAborted(signal);
 				await this.client.e2ee.registerE2EEKeyPair();
 			}
+			throwIfAborted(signal);
 			return authToken;
 		}
 		throw new InternalError("TimeoutError", "checkQrCodeVerified timed out");
 	}
 
-	public async requestSQR2(): Promise<string> {
-		const { 1: sqr } = await this.createSession();
-		const forSecure = await this.createQrCodeForSecure(sqr);
+	public async requestSQR2(options: QrCodeLoginRequestOptions = {}): Promise<string> {
+		const { signal } = options;
+		throwIfAborted(signal);
+		const { 1: sqr } = await this.createSession({ signal });
+		throwIfAborted(signal);
+		const forSecure = await this.createQrCodeForSecure(sqr, { signal });
+		throwIfAborted(signal);
 		// Response shape per `oc4.i` (CreateQrCodeForSecureResponse):
 		//   1: callbackUrl, 2: longPollingMaxCount,
 		//   3: longPollingIntervalSec, 4: nonce
@@ -266,27 +306,50 @@ export class Login {
 		});
 		const [secret, secretUrl] = await this.client.e2ee.createSqrSecret();
 		url = url + secretUrl;
+		throwIfAborted(signal);
 		this.client.emit("qrcall", url);
 		// The ForSecure flow expects us to long-poll: the server holds
 		// each `checkQrCodeVerified` request open for `longPollingIntervalSec`
 		// and retries up to `longPollingMaxCount` times.  A single
 		// non-long-polling call (the legacy behaviour) makes the server
 		// expire the session almost immediately.
-		if (await this.checkQrCodeVerified(sqr, longPollingMaxCount, longPollingIntervalSec)) {
+		if (
+			await this.checkQrCodeVerified(sqr, longPollingMaxCount, longPollingIntervalSec, {
+				signal,
+			})
+		) {
+			throwIfAborted(signal);
 			try {
-				await this.verifyCertificate(sqr, await this.getQrCert());
-			} catch (_e) {
-				const { 1: pincode } = await this.createPinCode(sqr);
+				await this.verifyCertificate(sqr, await this.getQrCert(), { signal });
+			} catch (error) {
+				// Cancellation is not a certificate failure: do not fall
+				// through to the PIN flow.
+				if (signal?.aborted) throw abortReason(signal);
+				if (isAbortError(error)) throw error;
+				throwIfAborted(signal);
+				const { 1: pincode } = await this.createPinCode(sqr, { signal });
+				throwIfAborted(signal);
 				this.client.emit("pincall", pincode);
-				await this.checkPinCodeVerified(sqr, longPollingMaxCount, longPollingIntervalSec);
+				await this.checkPinCodeVerified(sqr, longPollingMaxCount, longPollingIntervalSec, {
+					signal,
+				});
 			}
-			const response = await this.qrCodeLoginV2ForSecure(sqr, nonce);
+			throwIfAborted(signal);
+			const response = await this.qrCodeLoginV2ForSecure(
+				sqr,
+				nonce,
+				undefined,
+				undefined,
+				undefined,
+				{ signal },
+			);
 			// Response shape per `oc4.q` (QrCodeLoginV2Response — reused
 			// by both V2 and V2ForSecure):
 			//   1: certificate, 2: accessTokenV2 (legacy str),
 			//   3: tokenV3IssueResult, 4: mid, 5: lastBindTimestamp,
 			//   6: metaData (map<string,string>)
 			const { 1: pem, 3: tokenInfo, 4: _mid, 6: metaData } = response;
+			throwIfAborted(signal);
 			if (pem) {
 				this.client.emit("update:qrcert", pem);
 				await this.registerQrCert(pem);
@@ -297,13 +360,17 @@ export class Login {
 			const e2eeInfo = response[10] ?? metaData?.["e2eeInfo"];
 			let e2eeKeyResult: LooseType = undefined;
 			if (e2eeInfo) {
+				throwIfAborted(signal);
 				e2eeKeyResult = await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo, secret);
 			}
 			if (!e2eeKeyResult) {
+				throwIfAborted(signal);
 				await this.client.e2ee.registerE2EEKeyPair();
 			}
+			throwIfAborted(signal);
 			await this.client.storage.set("refreshToken", tokenInfo[2]);
 			await this.client.storage.set("expire", tokenInfo[3] + tokenInfo[6]);
+			throwIfAborted(signal);
 			return tokenInfo[1];
 		}
 		throw new InternalError("TimeoutError", "checkQrCodeVerified timed out");
@@ -660,17 +727,36 @@ export class Login {
 		);
 	}
 
-	public async createSession(): Promise<LooseType> {
-		return await this.client.request.request([], "createSession", 4, false, "/acct/lgn/sq/v1");
+	public async createSession(options: QrCodeLoginRequestOptions = {}): Promise<LooseType> {
+		throwIfAborted(options.signal);
+		return await this.client.request.request(
+			[],
+			"createSession",
+			4,
+			false,
+			"/acct/lgn/sq/v1",
+			{},
+			undefined,
+			{
+				signal: options.signal,
+			},
+		);
 	}
 
-	public async createQrCode(qrcode: string): Promise<LooseType> {
+	public async createQrCode(
+		qrcode: string,
+		options: QrCodeLoginRequestOptions = {},
+	): Promise<LooseType> {
+		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[[12, 1, [[11, 1, qrcode]]]],
 			"createQrCode",
 			4,
 			false,
 			"/acct/lgn/sq/v1",
+			{},
+			undefined,
+			{ signal: options.signal },
 		);
 	}
 
@@ -678,9 +764,12 @@ export class Login {
 		qrcode: string,
 		maxCount: number = 1,
 		intervalSec: number = 30,
+		options: QrCodeLoginRequestOptions = {},
 	): Promise<boolean> {
+		const { signal } = options;
 		const intervalMs = intervalSec * 1000;
 		for (let i = 0; i < maxCount; i++) {
+			throwIfAborted(signal);
 			try {
 				await this.client.request.request(
 					[[12, 1, [[11, 1, qrcode]]]],
@@ -693,9 +782,15 @@ export class Login {
 						"x-line-access": qrcode,
 					},
 					intervalMs + 5000,
+					{ signal },
 				);
+				throwIfAborted(signal);
 				return true;
 			} catch (error) {
+				// Cancellation exits the long-poll loop immediately; it
+				// is not a poll timeout and must not be retried here.
+				if (signal?.aborted) throw abortReason(signal);
+				if (isAbortError(error)) throw error;
 				const msg = error instanceof Error ? error.message : String(error);
 				// Long-polling: a timed-out poll just means "no user
 				// action yet", keep looping.  Anything else is fatal.
@@ -708,7 +803,12 @@ export class Login {
 		return false;
 	}
 
-	public async verifyCertificate(qrcode: string, cert?: string | undefined): Promise<LooseType> {
+	public async verifyCertificate(
+		qrcode: string,
+		cert?: string | undefined,
+		options: QrCodeLoginRequestOptions = {},
+	): Promise<LooseType> {
+		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[
 				[
@@ -724,16 +824,26 @@ export class Login {
 			4,
 			false,
 			"/acct/lgn/sq/v1",
+			{},
+			undefined,
+			{ signal: options.signal },
 		);
 	}
 
-	public async createPinCode(qrcode: string): Promise<LooseType> {
+	public async createPinCode(
+		qrcode: string,
+		options: QrCodeLoginRequestOptions = {},
+	): Promise<LooseType> {
+		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[[12, 1, [[11, 1, qrcode]]]],
 			"createPinCode",
 			4,
 			false,
 			"/acct/lgn/sq/v1",
+			{},
+			undefined,
+			{ signal: options.signal },
 		);
 	}
 
@@ -741,9 +851,12 @@ export class Login {
 		qrcode: string,
 		maxCount: number = 1,
 		intervalSec: number = 30,
+		options: QrCodeLoginRequestOptions = {},
 	): Promise<boolean> {
+		const { signal } = options;
 		const intervalMs = intervalSec * 1000;
 		for (let i = 0; i < maxCount; i++) {
+			throwIfAborted(signal);
 			try {
 				await this.client.request.request(
 					[[12, 1, [[11, 1, qrcode]]]],
@@ -756,9 +869,15 @@ export class Login {
 						"x-line-access": qrcode,
 					},
 					intervalMs + 5000,
+					{ signal },
 				);
+				throwIfAborted(signal);
 				return true;
 			} catch (error) {
+				// Cancellation exits the long-poll loop immediately; it
+				// is not a poll timeout and must not be retried here.
+				if (signal?.aborted) throw abortReason(signal);
+				if (isAbortError(error)) throw error;
 				const msg = error instanceof Error ? error.message : String(error);
 				if (/Timeout|timed out|status=408|status=410/i.test(msg) && i < maxCount - 1) {
 					continue;
@@ -772,7 +891,9 @@ export class Login {
 	public async qrCodeLogin(
 		authSessionId: string,
 		autoLoginIsRequired: boolean = true,
+		options: QrCodeLoginRequestOptions = {},
 	): Promise<LooseType> {
+		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[
 				[
@@ -789,6 +910,9 @@ export class Login {
 			4,
 			false,
 			"/acct/lgn/sq/v1",
+			{},
+			undefined,
+			{ signal: options.signal },
 		);
 	}
 
@@ -797,7 +921,9 @@ export class Login {
 		modelName: string = "evex-device",
 		systemName: string = "linejs-v2",
 		autoLoginIsRequired: boolean = true,
+		options: QrCodeLoginRequestOptions = {},
 	): Promise<LooseType> {
+		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[
 				[
@@ -815,6 +941,9 @@ export class Login {
 			4,
 			false,
 			"/acct/lgn/sq/v1",
+			{},
+			undefined,
+			{ signal: options.signal },
 		);
 	}
 
@@ -832,13 +961,20 @@ export class Login {
 	 *
 	 * Schema source: smali `oc4.i.smali` in LINE Android 26.6.2.
 	 */
-	public async createQrCodeForSecure(authSessionId: string): Promise<LooseType> {
+	public async createQrCodeForSecure(
+		authSessionId: string,
+		options: QrCodeLoginRequestOptions = {},
+	): Promise<LooseType> {
+		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[[12, 1, [[11, 1, authSessionId]]]],
 			"createQrCodeForSecure",
 			4,
 			false,
 			"/acct/lgn/sq/v1",
+			{},
+			undefined,
+			{ signal: options.signal },
 		);
 	}
 
@@ -860,7 +996,9 @@ export class Login {
 		modelName: string = "evex-device",
 		systemName: string = "linejs-v2",
 		autoLoginIsRequired: boolean = true,
+		options: QrCodeLoginRequestOptions = {},
 	): Promise<LooseType> {
+		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[
 				[
@@ -879,6 +1017,9 @@ export class Login {
 			4,
 			false,
 			"/acct/lgn/sq/v1",
+			{},
+			undefined,
+			{ signal: options.signal },
 		);
 	}
 

@@ -1,5 +1,6 @@
 import { type NestedArray, type ParsedThrift, type ProtocolKey, Protocols } from "../thrift/mod.ts";
 import { type BaseClient, InternalError } from "../core/mod.ts";
+import { abortReason, combineAbortSignals, throwIfAborted } from "../core/utils/abort.ts";
 import { formatUserAgent, formatXLineApplication } from "../core/utils/devices.ts";
 import { shouldUseLegyEncryptedAccess } from "./auth_token.ts";
 import {
@@ -31,6 +32,14 @@ export interface RequestOptions {
 	retry?: Partial<RetryPolicy> | false;
 	/** Override the method-name idempotency heuristic. */
 	idempotent?: boolean;
+	/**
+	 * Cancels the request. Combined with the per-request timeout for
+	 * the underlying fetch (including the LEGY-encrypted and
+	 * encrypted-404 fallback paths). Aborting rejects with the
+	 * signal's reason unchanged, is never retried, and does not count
+	 * as an endpoint failure.
+	 */
+	signal?: AbortSignal;
 }
 
 /**
@@ -168,6 +177,7 @@ export class RequestClient {
 		timeout = this.client.config.timeout,
 		options: RequestOptions = {},
 	): Promise<T> {
+		throwIfAborted(options.signal);
 		if (this.client?.disabled) {
 			throw new InternalError(
 				"ClientClosed",
@@ -185,6 +195,7 @@ export class RequestClient {
 				parse,
 				undefined,
 				timeout,
+				options.signal,
 			);
 		// Retry only idempotent operations by default: repeating a send
 		// could deliver it twice, which is worse than failing once. A
@@ -195,6 +206,7 @@ export class RequestClient {
 		const res = policy
 			? await withRetry(run, {
 					policy,
+					signal: options.signal,
 					onRetry: (error, attempt, delayMs) => {
 						this.client.log("requestRetry", { methodName, attempt, delayMs, error });
 					},
@@ -228,7 +240,9 @@ export class RequestClient {
 		parse: boolean | string = true,
 		isReRequest: boolean = false,
 		timeout: number = this.client.config.timeout,
+		signal?: AbortSignal,
 	): Promise<ParsedThrift> {
+		throwIfAborted(signal);
 		const protocol = Protocols[protocolType];
 		this.#syncEndpointFromField();
 		const host = this.endpoint;
@@ -255,10 +269,14 @@ export class RequestClient {
 			body: Trequest,
 		});
 
+		// Fresh combined signal per fetch attempt, so the encrypted-404
+		// fallback below gets its own full timeout budget. The LEGY
+		// transport forwards request.signal to its outer request.
+		const fetchSignal = () => combineAbortSignals([signal, AbortSignal.timeout(timeout)]);
 		const request = new Request(`https://${this.endpoint}${path}`, {
 			method: overrideMethod,
 			headers,
-			signal: AbortSignal.timeout(timeout),
+			signal: fetchSignal(),
 			// @ts-expect-error: will fix cuz typescript version change
 			body: Trequest,
 		});
@@ -277,17 +295,23 @@ export class RequestClient {
 				// (empty 404). Retry once direct and stop encrypting
 				// for this client; the 404 means nothing was executed,
 				// so even non-idempotent calls are safe to repeat.
+				throwIfAborted(signal);
 				this.#legyEncryptedRejected = true;
 				this.client.log("legyEncryptedRejected", { methodName, path });
-				response = await this.client.fetch(new Request(`https://${this.endpoint}${path}`, {
-					method: overrideMethod,
-					headers,
-					signal: AbortSignal.timeout(timeout),
-					// @ts-expect-error: will fix cuz typescript version change
-					body: Trequest,
-				}));
+				response = await this.client.fetch(
+					new Request(`https://${this.endpoint}${path}`, {
+						method: overrideMethod,
+						headers,
+						signal: fetchSignal(),
+						// @ts-expect-error: will fix cuz typescript version change
+						body: Trequest,
+					}),
+				);
 			}
 		} catch (error) {
+			// Caller cancellation is not an endpoint failure: propagate
+			// the signal's reason unchanged and leave the pool alone.
+			if (signal?.aborted) throw abortReason(signal);
 			// Connection-level failure: rotate to the next endpoint
 			// candidate so the retry (idempotent only) and later requests
 			// use the backup host. The original error is rethrown as-is.
@@ -298,6 +322,9 @@ export class RequestClient {
 			}
 			throw error;
 		}
+		// Aborted while the response was in flight: do not apply its
+		// side effects (endpoint rotation, next-access token) below.
+		throwIfAborted(signal);
 		const retryAfterMs = parseRetryAfter(response.headers.get("retry-after"));
 		if (response.status === 502 || response.status === 503 || response.status === 504) {
 			this.#noteEndpointFailure(host);
@@ -402,6 +429,7 @@ export class RequestClient {
 		}
 
 		if (isRefresh && !isReRequest) {
+			throwIfAborted(signal);
 			await this.client.auth.tryRefreshToken();
 			return this.requestCore(
 				path,
@@ -412,6 +440,8 @@ export class RequestClient {
 				overrideMethod,
 				parse,
 				true,
+				timeout,
+				signal,
 			);
 		}
 		return res;
