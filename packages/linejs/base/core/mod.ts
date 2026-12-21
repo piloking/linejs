@@ -43,6 +43,7 @@ import {
 	LiffService,
 	MoaService,
 	RelationService,
+	SquareBotService,
 	SquareLiveTalkService,
 	SquareService,
 	TalkService,
@@ -56,6 +57,24 @@ import { E2EE } from "../e2ee/mod.ts";
 import { createNodeFetch } from "./node_fetch.ts";
 import { LineObs } from "../obs/mod.ts";
 import { Timeline } from "../timeline/mod.ts";
+export {
+	MOA_CHANNEL_ID,
+	type Album,
+	type AlbumCreateResult,
+	type AlbumMedia,
+	type AlbumObsResourceId,
+	type AlbumPhoto,
+	type AlbumPhotoCreateInput,
+	type AlbumPhotosResponse,
+	type AlbumPhotosResult,
+	type AlbumPreviewResult,
+	type AlbumUploadResult,
+	type MoaAlbum,
+	type MoaAlbumsResponse,
+	type MoaAlbumsResult,
+	type MoaResponse,
+} from "../service/moa/mod.ts";
+export type { GetSquareBotResponse, SquareBot } from "../service/squarebot/mod.ts";
 export { Timeline } from "../timeline/mod.ts";
 export {
 	HOME_CHANNEL_ID,
@@ -181,6 +200,7 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 	readonly relation: RelationService;
 	readonly livetalk: SquareLiveTalkService;
 	readonly square: SquareService;
+	readonly squareBot: SquareBotService;
 	readonly talk: TalkService;
 	#customFetch?: FetchLike;
 	#nodeFetch = createNodeFetch(false);
@@ -257,6 +277,7 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 		this.moa = new MoaService(this);
 		this.relation = new RelationService(this);
 		this.square = new SquareService(this);
+		this.squareBot = new SquareBotService(this);
 		this.talk = new TalkService(this);
 	}
 

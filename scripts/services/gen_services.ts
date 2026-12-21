@@ -83,6 +83,7 @@ const SKIP_LIST = new Set([
 	"ChannelService",
 	"LiffService",
 	"RelationService",
+	"SquareBotService",
 	"SquareLiveTalkService",
 	"SquareService",
 	"TalkService",

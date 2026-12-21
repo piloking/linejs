@@ -11,7 +11,23 @@ export { DeviceAttestationService } from "./deviceattestation/mod.ts";
 export { E2EEKeyBackupService } from "./e2eekeybackup/mod.ts";
 export { HomeSafetyCheckService } from "./homesafetycheck/mod.ts";
 export { LiffService } from "./liff/mod.ts";
-export { MoaService } from "./moa/mod.ts";
+export { MoaService, MOA_CHANNEL_ID, buildMoaUrl } from "./moa/mod.ts";
+export type {
+	Album,
+	AlbumCreateResult,
+	AlbumMedia,
+	AlbumObsResourceId,
+	AlbumPhoto,
+	AlbumPhotoCreateInput,
+	AlbumPhotosResponse,
+	AlbumPhotosResult,
+	AlbumPreviewResult,
+	AlbumUploadResult,
+	MoaAlbum,
+	MoaAlbumsResponse,
+	MoaAlbumsResult,
+	MoaResponse,
+} from "./moa/mod.ts";
 export { MultiProfileService } from "./multiprofile/mod.ts";
 export { OaChatService } from "./oachat/mod.ts";
 export { OaMembershipService } from "./oamembership/mod.ts";
@@ -34,6 +50,7 @@ export { ShopAuthService } from "./shopauth/mod.ts";
 export { ShopCollectionService } from "./shopcollection/mod.ts";
 export { ShopService } from "./shop/mod.ts";
 export { SquareBotService } from "./squarebot/mod.ts";
+export type { GetSquareBotResponse, SquareBot } from "./squarebot/mod.ts";
 export { SquareLiveTalkService } from "./livetalk/mod.ts";
 export { SquareService } from "./square/mod.ts";
 export { TalkService } from "./talk/mod.ts";

@@ -23,9 +23,19 @@ export type TimelineResponse<T = LooseType> = {
  */
 export const HOME_CHANNEL_ID = "1341209850";
 /**
- * Square notes channel. Square notes have no verified wire form yet:
- * the /sn + chatMid implementation below is retained as-is and remains
- * UNVERIFIED against the real server.
+ * Square (OpenChat) notes channel. Per APK analysis (2026-12-21) the
+ * Square note API is the same Note API client as group notes, routed
+ * by homeId: a Square mid ("s...") goes to /sn on this channel with
+ * its channelAccessToken, sourceType=SQUARE_POST_LIST for the list,
+ * and postInfo/contents bodies. The previous /sn + chatMid +
+ * { chatMid, title, body } form does not exist in the APK and drew
+ * envelope code 405. The APK form below is NOT live-verified yet;
+ * sourceType values beyond the list (create/update assumed
+ * SQUARE_POST_LIST, comment/like assumed POST_END, mirroring the
+ * group GROUPHOME / GROUPHOME_END split), actorId necessity,
+ * readPermission shape, and the delete/like-cancel gateway method
+ * (POST + x-lhm, following the group form, vs the APK's GET) remain
+ * assumptions marked at each call site.
  */
 export const SQUARE_NOTE_CHANNEL_ID = "1657618623";
 
@@ -33,13 +43,10 @@ export type NoteLikeType = "1001" | "1002" | "1003" | "1004" | "1005" | "1006";
 
 export interface NotePost {
 	postId: string;
-	/** Group mid (homeId) or Square chat mid the note belongs to. */
+	/** Home the note belongs to: group mid ("c...") or Square mid ("s..."). */
 	homeId: string;
-	/** Whole note text (contents.text); group notes have no title field. */
+	/** Whole note text (contents.text); notes have no title field. */
 	text: string;
-	/** Explicit title/body when the wire form carries them (Square). */
-	title?: string;
-	body?: string;
 	authorMid: string;
 	authorName?: string;
 	/** Epoch milliseconds. */
@@ -49,6 +56,10 @@ export interface NotePost {
 	likeCount: number;
 	likedByMe: boolean;
 	commentCount: number;
+	/** Comments embedded in the post object (post.comments); [] when absent. */
+	comments: NoteComment[];
+	/** True when contents.media is non-empty. Media itself is not modelled. */
+	hasMedia: boolean;
 	/** Raw post object as returned, for fields not modelled above. */
 	raw: LooseType;
 }
@@ -116,8 +127,19 @@ function pickBool(raw: RawRecord, keys: string[]): boolean | undefined {
 }
 
 function noteAuthorOf(raw: RawRecord): { mid: string; name?: string } {
-	const author = asRecord(raw.author ?? raw.writer ?? raw.user);
+	// Real wire form carries the author under userInfo { mid, nickname, ... }
+	// on both posts and comments; older spellings stay as fallbacks.
+	const author = asRecord(raw.userInfo ?? raw.author ?? raw.writer ?? raw.user);
 	const mid =
+		pickString(author, [
+			"mid",
+			"writerMid",
+			"authorMid",
+			"userMid",
+			"id",
+			"creatorMid",
+			"ownerMid",
+		]) ??
 		pickString(raw, [
 			"authorMid",
 			"authorId",
@@ -127,11 +149,10 @@ function noteAuthorOf(raw: RawRecord): { mid: string; name?: string } {
 			"creatorMid",
 			"ownerMid",
 		]) ??
-		pickString(author, ["mid", "authorMid", "userMid", "id", "creatorMid", "ownerMid"]) ??
 		"";
 	const name =
-		pickString(raw, ["authorName", "writerName", "displayName", "name"]) ??
-		pickString(author, ["displayName", "name", "authorName"]);
+		pickString(author, ["nickname", "displayName", "name", "authorName"]) ??
+		pickString(raw, ["authorName", "writerName", "nickname", "displayName", "name"]);
 	return { mid, name };
 }
 
@@ -141,14 +162,19 @@ function unwrapNotePost(rawInput: unknown): RawRecord {
 	if (Object.keys(post).length) return post;
 	const feedPost = asRecord(asRecord(raw.feed).post);
 	if (Object.keys(feedPost).length) return feedPost;
+	// Full envelope { code, message, result: { feed: { post } } }.
+	const result = asRecord(raw.result);
+	if (Object.keys(result).length) return unwrapNotePost(result);
 	return raw;
 }
 
 /**
  * Tolerant raw-post -> NotePost mapping, incl. the group-note
- * { post: { postInfo, contents } } nesting. Author / like-count /
- * comment-count field names are not live-verified yet, so several
- * plausible spellings are accepted across the raw object and postInfo.
+ * { post: { userInfo, postInfo, contents, comments } } nesting
+ * (also under feed / the result envelope). The author lives under
+ * userInfo { mid, nickname }; comments are embedded in post.comments
+ * and media in contents.media (only its presence is modelled).
+ * Several older spellings are still accepted as fallbacks.
  */
 export function parseNotePost(rawInput: unknown, fallback?: Partial<NotePost>): NotePost {
 	const raw = unwrapNotePost(rawInput);
@@ -163,14 +189,27 @@ export function parseNotePost(rawInput: unknown, fallback?: Partial<NotePost>): 
 		pickTime(merged, ["createdAt", "createdTime", "createTime", "timestamp", "postedAt"]) ??
 		fallback?.createdTime ??
 		0;
-	const title = pickString(merged, ["title", "postTitle"]) ?? fallback?.title;
-	const body = pickString(merged, ["body"]) ?? pickString(contents, ["body"]) ?? fallback?.body;
+	// Legacy title/body spellings are folded into text; NotePost has
+	// no separate title/body fields.
+	const title = pickString(merged, ["title", "postTitle"]);
+	const body = pickString(merged, ["body"]) ?? pickString(contents, ["body"]);
 	const text =
 		pickString(contents, ["text"]) ??
 		pickString(merged, ["text"]) ??
 		(title && body ? `${title}\n\n${body}` : (title ?? body ?? fallback?.text ?? ""));
+	const postId =
+		pickString(merged, ["postId", "id", "post_id", "contentId"]) ?? fallback?.postId ?? "";
+	const embeddedComments = Array.isArray(raw.comments) ? raw.comments : [];
+	const comments = embeddedComments.length
+		? embeddedComments
+				.map((comment) => parseNoteComment(comment, { postId }))
+				.sort((a, b) => a.createdTime - b.createdTime)
+		: (fallback?.comments ?? []);
+	const hasMedia = Array.isArray(contents.media)
+		? contents.media.length > 0
+		: (fallback?.hasMedia ?? false);
 	return {
-		postId: pickString(merged, ["postId", "id", "post_id", "contentId"]) ?? fallback?.postId ?? "",
+		postId,
 		homeId:
 			pickString(merged, [
 				"homeId",
@@ -184,8 +223,6 @@ export function parseNotePost(rawInput: unknown, fallback?: Partial<NotePost>): 
 			fallback?.homeId ??
 			"",
 		text,
-		...(title !== undefined ? { title } : {}),
-		...(body !== undefined ? { body } : {}),
 		authorMid: author.mid || fallback?.authorMid || "",
 		...((author.name ?? fallback?.authorName)
 			? { authorName: author.name ?? fallback?.authorName }
@@ -212,7 +249,9 @@ export function parseNotePost(rawInput: unknown, fallback?: Partial<NotePost>): 
 				"totalCommentCount",
 			]) ??
 			fallback?.commentCount ??
-			0,
+			comments.length,
+		comments,
+		hasMedia,
 		raw: rawInput as LooseType,
 	};
 }
@@ -253,13 +292,47 @@ interface NoteRequestOptions {
 	query?: Record<string, string | number | boolean | undefined>;
 	method?: "GET" | "POST";
 	body?: unknown;
-	/** x-lhm value; group-note delete sends GET on a POST. */
+	/** x-lhm value; note delete sends GET on a POST. */
 	lhm?: string;
-	/** Full Timeline header set (group) vs the legacy Square set. */
-	timelineHeaders?: boolean;
+	/** Extra headers (e.g. x-line-app-request-time on Square create). */
+	extraHeaders?: Record<string, string>;
 	allowEmptyResult?: boolean;
 	retry?: boolean;
 }
+
+/**
+ * One note home kind. Group and Square notes share every operation;
+ * only the channel, gateway prefix, and sourceType values differ,
+ * plus the APK-form query details Square follows where the group form
+ * verified so far differs (`apkForm`, see each call site).
+ */
+interface NoteHomeConfig {
+	channelId: string;
+	prefix: string;
+	/** sourceType for list/create (and Square update). */
+	homeSourceType: string;
+	/** sourceType for comment/like (the "post detail" context). */
+	endSourceType: string;
+	apkForm: boolean;
+}
+
+const GROUP_NOTE_HOME: NoteHomeConfig = {
+	channelId: HOME_CHANNEL_ID,
+	prefix: "/ext/note/nt",
+	homeSourceType: "GROUPHOME",
+	endSourceType: "GROUPHOME_END",
+	apkForm: false,
+};
+
+const SQUARE_NOTE_HOME: NoteHomeConfig = {
+	channelId: SQUARE_NOTE_CHANNEL_ID,
+	prefix: "/sn",
+	homeSourceType: "SQUARE_POST_LIST",
+	// Assumed: the APK enum's POST_END is the detail-screen context,
+	// mirroring GROUPHOME_END. Not confirmed for Square.
+	endSourceType: "POST_END",
+	apkForm: true,
+};
 
 function randomUuid(): string {
 	if (typeof globalThis.crypto?.randomUUID === "function") {
@@ -844,7 +917,7 @@ export class Timeline {
 	}
 
 	// ---------------------------------------------------------------------
-	// Notes (group: verified wire form; Square: unverified, see above)
+	// Notes (group: list live-verified; Square: APK form, unverified)
 	// ---------------------------------------------------------------------
 
 	async #noteRequest(options: NoteRequestOptions): Promise<LooseType> {
@@ -857,24 +930,17 @@ export class Timeline {
 			method = "GET",
 			body,
 			lhm,
-			timelineHeaders = true,
+			extraHeaders,
 			allowEmptyResult = false,
 			retry = true,
 		} = options;
 		const channelToken = await this.#channelToken(channelId, approveFallback);
-		const headers: Record<string, string> = timelineHeaders
-			? this.#timelineHeaderSet(channelToken)
-			: {
-					accept: "application/json",
-					"x-line-application": this.client.request.systemType,
-					"user-agent": this.client.request.userAgent,
-					"x-lal": "ja-JP",
-					"x-line-bdbtemplateversion": "v1",
-					"x-line-channeltoken": channelToken,
-				};
-		if (!timelineHeaders && this.client.profile?.mid) {
-			headers["x-line-mid"] = this.client.profile.mid;
-		}
+		// Group and Square notes send the same header set (the APK
+		// builds one header set for both note destinations).
+		const headers: Record<string, string> = {
+			...this.#timelineHeaderSet(channelToken),
+			...extraHeaders,
+		};
 		if (lhm) headers["x-lhm"] = lhm;
 		if (body !== undefined) {
 			headers["content-type"] = "application/json; charset=UTF-8";
@@ -923,44 +989,29 @@ export class Timeline {
 		return envelope?.result ?? null;
 	}
 
-	#groupNoteRequest(
+	#noteHomeRequest(
+		home: NoteHomeConfig,
 		path: string,
-		options: Omit<
-			NoteRequestOptions,
-			"channelId" | "approveFallback" | "prefix" | "path" | "timelineHeaders"
-		> = {},
+		options: Omit<NoteRequestOptions, "channelId" | "approveFallback" | "prefix" | "path"> = {},
 	): Promise<LooseType> {
 		return this.#noteRequest({
-			channelId: HOME_CHANNEL_ID,
+			channelId: home.channelId,
+			// Both channels may need approval before issuance on some
+			// accounts (vyline approves on issue failure for both).
 			approveFallback: true,
-			prefix: "/ext/note/nt",
+			prefix: home.prefix,
 			path,
-			timelineHeaders: true,
-			...options,
-		});
-	}
-
-	#squareNoteRequest(
-		path: string,
-		options: Omit<
-			NoteRequestOptions,
-			"channelId" | "approveFallback" | "prefix" | "path" | "timelineHeaders"
-		> = {},
-	): Promise<LooseType> {
-		return this.#noteRequest({
-			channelId: SQUARE_NOTE_CHANNEL_ID,
-			approveFallback: false,
-			prefix: "/sn",
-			path,
-			timelineHeaders: false,
 			...options,
 		});
 	}
 
 	#notePostsFrom(result: LooseType, homeId: string): NotePost[] {
+		// APK list parser reads result.feeds[] ({ post: {...} } elements);
+		// posts/items/postList stay as tolerant fallbacks (the group
+		// live-verified list uses posts).
 		const list = Array.isArray(result)
 			? result
-			: (result?.posts ?? result?.items ?? result?.postList ?? result?.feeds ?? []);
+			: (result?.feeds ?? result?.posts ?? result?.items ?? result?.postList ?? []);
 		if (!Array.isArray(list)) return [];
 		return list
 			.map((raw) => parseNotePost(raw, { homeId }))
@@ -984,15 +1035,14 @@ export class Timeline {
 			.sort((a, b) => a.createdTime - b.createdTime);
 	}
 
-	/** Group notes in a group chat (homeId = group mid). */
-	public async listGroupNotes(options: {
-		homeId: string;
-		postLimit?: number;
-	}): Promise<NotePost[]> {
-		const result = await this.#groupNoteRequest("/api/v57/post/list.json", {
+	async #listNotes(
+		home: NoteHomeConfig,
+		options: { homeId: string; postLimit?: number },
+	): Promise<NotePost[]> {
+		const result = await this.#noteHomeRequest(home, "/api/v57/post/list.json", {
 			query: {
 				homeId: options.homeId,
-				sourceType: "GROUPHOME",
+				sourceType: home.homeSourceType,
 				likeLimit: 0,
 				commentLimit: 0,
 				showVideoPostsOnly: false,
@@ -1000,13 +1050,23 @@ export class Timeline {
 			},
 			lhm: "GET",
 		});
-		// An empty group returns homeInfo only (live-verified).
+		// An empty group returns homeInfo only (live-verified); an empty
+		// Square list shape is unverified and parsed tolerantly.
 		return this.#notePostsFrom(result, options.homeId);
 	}
 
-	public async getGroupNote(options: { homeId: string; postId: string }): Promise<NotePost> {
-		const result = await this.#groupNoteRequest("/api/v57/post/get.json", {
-			query: { homeId: options.homeId, postId: options.postId },
+	async #getNote(
+		home: NoteHomeConfig,
+		options: { homeId: string; postId: string },
+	): Promise<NotePost> {
+		const result = await this.#noteHomeRequest(home, "/api/v57/post/get.json", {
+			query: {
+				homeId: options.homeId,
+				postId: options.postId,
+				// APK detail asks for all likes/comments embedded; the
+				// group form verified so far sends neither limit.
+				...(home.apkForm ? { likeLimit: -1, commentLimit: -1 } : {}),
+			},
 			lhm: "GET",
 		});
 		const post = this.#notePostFrom(result, {
@@ -1019,19 +1079,27 @@ export class Timeline {
 		return post;
 	}
 
-	public async createGroupNote(options: { homeId: string; text: string }): Promise<NotePost> {
+	async #createNote(
+		home: NoteHomeConfig,
+		options: { homeId: string; text: string },
+	): Promise<NotePost> {
 		const text = options.text.trim();
 		if (!text) throw new InternalError("NoteError", "Note text is required");
-		const result = await this.#groupNoteRequest("/api/v57/post/create.json", {
+		const result = await this.#noteHomeRequest(home, "/api/v57/post/create.json", {
 			method: "POST",
 			lhm: "POST",
+			// APK create/edit carry X-Line-App-Request-Time; the group
+			// form verified so far does not, so only Square sends it.
+			...(home.apkForm ? { extraHeaders: { "x-line-app-request-time": String(Date.now()) } } : {}),
 			query: {
 				homeId: options.homeId,
-				sourceType: "GROUPHOME",
+				sourceType: home.homeSourceType,
 				ruid: randomUuid(),
 			},
 			body: {
 				postInfo: {
+					// Square readPermission shape is unverified; the group
+					// form ({ homeID, type: "ALL", gids: [] }) is reused.
 					readPermission: {
 						homeID: options.homeId,
 						type: "ALL",
@@ -1051,40 +1119,37 @@ export class Timeline {
 					locations: [],
 					media: [],
 				},
-				sourceType: "GROUPHOME",
+				sourceType: home.homeSourceType,
 				relatedContents: {},
 			},
 		});
 		const now = Date.now();
-		return (
-			this.#notePostFrom(result, {
-				homeId: options.homeId,
-				text,
-				authorMid: this.client.profile?.mid ?? "",
-				createdTime: now,
-				updatedTime: now,
-			}) ??
-			parseNotePost(result, {
-				homeId: options.homeId,
-				text,
-				authorMid: this.client.profile?.mid ?? "",
-				createdTime: now,
-				updatedTime: now,
-			})
-		);
+		const fallback: Partial<NotePost> = {
+			homeId: options.homeId,
+			text,
+			authorMid: this.client.profile?.mid ?? "",
+			createdTime: now,
+			updatedTime: now,
+		};
+		return this.#notePostFrom(result, fallback) ?? parseNotePost(result, fallback);
 	}
 
-	public async updateGroupNote(options: {
-		homeId: string;
-		postId: string;
-		text: string;
-	}): Promise<NotePost> {
+	async #updateNote(
+		home: NoteHomeConfig,
+		options: { homeId: string; postId: string; text: string },
+	): Promise<NotePost> {
 		const text = options.text.trim();
 		if (!text) throw new InternalError("NoteError", "Note text is required");
-		const result = await this.#groupNoteRequest("/api/v57/post/update.json", {
+		const result = await this.#noteHomeRequest(home, "/api/v57/post/update.json", {
 			method: "POST",
 			lhm: "POST",
-			query: { homeId: options.homeId },
+			...(home.apkForm ? { extraHeaders: { "x-line-app-request-time": String(Date.now()) } } : {}),
+			// APK update carries sourceType in the query (value assumed
+			// SQUARE_POST_LIST for Square); the group form does not.
+			query: {
+				homeId: options.homeId,
+				...(home.apkForm ? { sourceType: home.homeSourceType } : {}),
+			},
 			body: {
 				postInfo: {
 					postId: options.postId,
@@ -1113,47 +1178,82 @@ export class Timeline {
 				postId: options.postId,
 				text,
 				updatedTime: Date.now(),
-			}) ?? (await this.getGroupNote(options))
+			}) ?? (await this.#getNote(home, options))
 		);
 	}
 
-	public async deleteGroupNote(options: { homeId: string; postId: string }): Promise<void> {
-		await this.#groupNoteRequest("/api/v57/post/delete.json", {
+	async #deleteNote(
+		home: NoteHomeConfig,
+		options: { homeId: string; postId: string },
+	): Promise<void> {
+		// APK marks delete as GET with a query and no body. Through the
+		// legy gateway the group form is POST + x-lhm: GET (no body);
+		// Square follows that gateway form. Whether a real GET also
+		// works on /sn is unverified.
+		await this.#noteHomeRequest(home, "/api/v57/post/delete.json", {
 			method: "POST",
-			// The gateway expects x-lhm: GET on this POST (no body).
 			lhm: "GET",
 			query: { homeId: options.homeId, postId: options.postId },
 			allowEmptyResult: true,
 		});
 	}
 
-	public async listGroupNoteComments(options: {
-		homeId: string;
-		postId: string;
-	}): Promise<NoteComment[]> {
-		const result = await this.#groupNoteRequest("/api/v57/comment/getList.json", {
-			query: {
-				contentId: options.postId,
-				homeId: options.homeId,
-				sourceType: "GROUPHOME_END",
-			},
+	async #listNoteComments(
+		home: NoteHomeConfig,
+		options: {
+			homeId: string;
+			postId: string;
+			actorId?: string;
+			scrollId?: string;
+			limit?: number;
+		},
+	): Promise<NoteComment[]> {
+		const result = await this.#noteHomeRequest(home, "/api/v57/comment/getList.json", {
+			// APK comment list: homeId + contentId (+ actorId/scrollId/
+			// limit when paging), no sourceType. The group form sends
+			// sourceType=GROUPHOME_END instead. actorId's necessity and
+			// exact value (squareMemberMid?) are unverified, so it is
+			// only sent when the caller provides it.
+			query: home.apkForm
+				? {
+						homeId: options.homeId,
+						contentId: options.postId,
+						actorId: options.actorId,
+						scrollId: options.scrollId,
+						limit: options.limit,
+					}
+				: {
+						contentId: options.postId,
+						homeId: options.homeId,
+						sourceType: home.endSourceType,
+					},
 			lhm: "GET",
 		});
 		return this.#noteCommentsFrom(result, options.postId);
 	}
 
-	public async createGroupNoteComment(options: {
-		homeId: string;
-		postId: string;
-		text: string;
-	}): Promise<NoteComment> {
+	async #createNoteComment(
+		home: NoteHomeConfig,
+		options: { homeId: string; postId: string; text: string; actorId?: string },
+	): Promise<NoteComment> {
 		const text = options.text.trim();
 		if (!text) throw new InternalError("NoteError", "Comment text is required");
-		const result = await this.#groupNoteRequest("/api/v57/comment/create.json", {
+		const result = await this.#noteHomeRequest(home, "/api/v57/comment/create.json", {
 			method: "POST",
 			lhm: "POST",
-			query: { sourceType: "GROUPHOME_END", homeId: options.homeId },
-			body: { commentText: text, contentId: options.postId, contentsList: [] },
+			// APK comment create also carries ruid in the query; the
+			// group form verified so far does not.
+			query: {
+				homeId: options.homeId,
+				sourceType: home.endSourceType,
+				...(home.apkForm ? { ruid: randomUuid() } : {}),
+			},
+			body: {
+				commentText: text,
+				contentId: options.postId,
+				contentsList: [],
+				...(options.actorId ? { actorId: options.actorId } : {}),
+			},
 			allowEmptyResult: true,
 		});
 		const raw = result?.comment ?? result?.comments?.at(-1) ?? result;
@@ -1165,37 +1265,64 @@ export class Timeline {
 		});
 	}
 
-	public async likeGroupNote(options: {
-		homeId: string;
-		postId: string;
-		likeType?: NoteLikeType;
-	}): Promise<NotePost> {
-		const result = await this.#groupNoteRequest("/api/v57/like/create.json", {
+	async #likeNote(
+		home: NoteHomeConfig,
+		options: {
+			homeId: string;
+			postId: string;
+			likeType?: NoteLikeType;
+			actorId?: string;
+		},
+	): Promise<NotePost> {
+		// APK like create: sourceType + ruid in the query, contentId /
+		// likeType (and optionally actorId) in the body. The group form
+		// puts sourceType in the body and sends no ruid.
+		const result = await this.#noteHomeRequest(home, "/api/v57/like/create.json", {
 			method: "POST",
 			lhm: "POST",
-			query: { homeId: options.homeId },
-			body: {
-				sourceType: "GROUPHOME_END",
-				likeType: options.likeType ?? "1003",
-				contentId: options.postId,
-			},
+			query: home.apkForm
+				? {
+						homeId: options.homeId,
+						sourceType: home.endSourceType,
+						ruid: randomUuid(),
+					}
+				: { homeId: options.homeId },
+			body: home.apkForm
+				? {
+						contentId: options.postId,
+						likeType: options.likeType ?? "1003",
+						...(options.actorId ? { actorId: options.actorId } : {}),
+					}
+				: {
+						sourceType: home.endSourceType,
+						likeType: options.likeType ?? "1003",
+						contentId: options.postId,
+					},
 			allowEmptyResult: true,
 		});
 		return (
 			this.#notePostFrom(result, {
 				homeId: options.homeId,
 				postId: options.postId,
-			}) ?? (await this.getGroupNote(options))
+			}) ?? (await this.#getNote(home, options))
 		);
 	}
 
-	public async unlikeGroupNote(options: { homeId: string; postId: string }): Promise<NotePost> {
-		const result = await this.#groupNoteRequest("/api/v57/like/cancel.json", {
+	async #unlikeNote(
+		home: NoteHomeConfig,
+		options: { homeId: string; postId: string },
+	): Promise<NotePost> {
+		// APK marks like-cancel as GET with a query and no body. The
+		// group gateway form is POST + x-lhm: POST with the same query;
+		// Square follows that form (unlike delete's x-lhm: GET, this
+		// mirrors the group cancel exactly). Whether a real GET, or
+		// x-lhm: GET, is what /sn expects is unverified.
+		const result = await this.#noteHomeRequest(home, "/api/v57/like/cancel.json", {
 			method: "POST",
 			lhm: "POST",
 			query: {
 				homeId: options.homeId,
-				sourceType: "GROUPHOME_END",
+				sourceType: home.endSourceType,
 				contentId: options.postId,
 			},
 			allowEmptyResult: true,
@@ -1204,156 +1331,125 @@ export class Timeline {
 			this.#notePostFrom(result, {
 				homeId: options.homeId,
 				postId: options.postId,
-			}) ?? (await this.getGroupNote(options))
+			}) ?? (await this.#getNote(home, options))
 		);
 	}
 
-	// Square notes: UNVERIFIED wire form (see SQUARE_NOTE_CHANNEL_ID).
-	// Retained from the previous implementation; only channelAccessToken
-	// extraction is shared with the group path.
-
-	public async listSquareNotes(options: { squareChatMid: string }): Promise<NotePost[]> {
-		const result = await this.#squareNoteRequest("/api/v57/post/list.json", {
-			query: { chatMid: options.squareChatMid },
-		});
-		return this.#notePostsFrom(result, options.squareChatMid);
+	/** Group notes in a group chat (homeId = group mid, "c..."). */
+	public listGroupNotes(options: { homeId: string; postLimit?: number }): Promise<NotePost[]> {
+		return this.#listNotes(GROUP_NOTE_HOME, options);
 	}
 
-	public async getSquareNote(options: {
-		squareChatMid: string;
+	public getGroupNote(options: { homeId: string; postId: string }): Promise<NotePost> {
+		return this.#getNote(GROUP_NOTE_HOME, options);
+	}
+
+	public createGroupNote(options: { homeId: string; text: string }): Promise<NotePost> {
+		return this.#createNote(GROUP_NOTE_HOME, options);
+	}
+
+	public updateGroupNote(options: {
+		homeId: string;
 		postId: string;
+		text: string;
 	}): Promise<NotePost> {
-		const result = await this.#squareNoteRequest("/api/v57/post/get.json", {
-			query: { postId: options.postId },
-		});
-		const post = this.#notePostFrom(result, {
-			homeId: options.squareChatMid,
-			postId: options.postId,
-		});
-		if (!post) {
-			throw new InternalError("NoteError", `Note not found: ${options.postId}`);
-		}
-		return post;
+		return this.#updateNote(GROUP_NOTE_HOME, options);
 	}
 
-	public async createSquareNote(options: {
-		squareChatMid: string;
-		title: string;
-		body: string;
-	}): Promise<NotePost> {
-		const result = await this.#squareNoteRequest("/api/v57/post/create.json", {
-			method: "POST",
-			body: {
-				chatMid: options.squareChatMid,
-				title: options.title,
-				body: options.body,
-			},
-		});
-		const now = Date.now();
-		const fallback: Partial<NotePost> = {
-			homeId: options.squareChatMid,
-			title: options.title,
-			body: options.body,
-			authorMid: this.client.profile?.mid ?? "",
-			createdTime: now,
-			updatedTime: now,
-		};
-		return this.#notePostFrom(result, fallback) ?? parseNotePost(result, fallback);
+	public deleteGroupNote(options: { homeId: string; postId: string }): Promise<void> {
+		return this.#deleteNote(GROUP_NOTE_HOME, options);
 	}
 
-	public async updateSquareNote(options: {
-		squareChatMid: string;
-		postId: string;
-		title: string;
-		body: string;
-	}): Promise<NotePost> {
-		const result = await this.#squareNoteRequest("/api/v57/post/update.json", {
-			method: "POST",
-			body: { postId: options.postId, title: options.title, body: options.body },
-			allowEmptyResult: true,
-		});
-		return (
-			this.#notePostFrom(result, {
-				homeId: options.squareChatMid,
-				postId: options.postId,
-				title: options.title,
-				body: options.body,
-				updatedTime: Date.now(),
-			}) ?? (await this.getSquareNote(options))
-		);
-	}
-
-	public async deleteSquareNote(options: { squareChatMid: string; postId: string }): Promise<void> {
-		await this.#squareNoteRequest("/api/v57/post/delete.json", {
-			method: "POST",
-			body: { postId: options.postId },
-			allowEmptyResult: true,
-		});
-	}
-
-	public async listSquareNoteComments(options: {
-		squareChatMid: string;
+	public listGroupNoteComments(options: {
+		homeId: string;
 		postId: string;
 	}): Promise<NoteComment[]> {
-		const result = await this.#squareNoteRequest("/api/v57/comment/getList.json", {
-			query: { postId: options.postId },
-		});
-		return this.#noteCommentsFrom(result, options.postId);
+		return this.#listNoteComments(GROUP_NOTE_HOME, options);
 	}
 
-	public async createSquareNoteComment(options: {
-		squareChatMid: string;
+	public createGroupNoteComment(options: {
+		homeId: string;
 		postId: string;
 		text: string;
 	}): Promise<NoteComment> {
-		const text = options.text.trim();
-		if (!text) throw new InternalError("NoteError", "Comment text is required");
-		const result = await this.#squareNoteRequest("/api/v57/comment/create.json", {
-			method: "POST",
-			body: { postId: options.postId, text },
-			allowEmptyResult: true,
-		});
-		const raw = result?.comment ?? result?.comments?.at(-1) ?? result;
-		return parseNoteComment(raw, {
-			postId: options.postId,
-			text,
-			authorMid: this.client.profile?.mid ?? "",
-			createdTime: Date.now(),
-		});
+		return this.#createNoteComment(GROUP_NOTE_HOME, options);
 	}
 
-	public async likeSquareNote(options: {
-		squareChatMid: string;
+	public likeGroupNote(options: {
+		homeId: string;
 		postId: string;
+		likeType?: NoteLikeType;
 	}): Promise<NotePost> {
-		const result = await this.#squareNoteRequest("/api/v57/like/create.json", {
-			method: "POST",
-			body: { postId: options.postId },
-			allowEmptyResult: true,
-		});
-		return (
-			this.#notePostFrom(result, {
-				homeId: options.squareChatMid,
-				postId: options.postId,
-			}) ?? (await this.getSquareNote(options))
-		);
+		return this.#likeNote(GROUP_NOTE_HOME, options);
 	}
 
-	public async unlikeSquareNote(options: {
-		squareChatMid: string;
+	public unlikeGroupNote(options: { homeId: string; postId: string }): Promise<NotePost> {
+		return this.#unlikeNote(GROUP_NOTE_HOME, options);
+	}
+
+	// Square (OpenChat) notes: same Note API as group notes, routed by
+	// homeId. homeId is the Square mid itself ("s..."), NOT a
+	// squareChatMid ("m...") or squareMemberMid ("p..."): notes belong
+	// to the Square, so every chat in one Square shares one list.
+	// Wire form follows the APK (see SQUARE_NOTE_CHANNEL_ID); it has
+	// not been live-verified yet. actorId (comment/like) is only sent
+	// when provided; whether the server requires it, and whether it is
+	// the squareMemberMid, is unverified.
+
+	public listSquareNotes(options: { homeId: string; postLimit?: number }): Promise<NotePost[]> {
+		return this.#listNotes(SQUARE_NOTE_HOME, options);
+	}
+
+	public getSquareNote(options: { homeId: string; postId: string }): Promise<NotePost> {
+		return this.#getNote(SQUARE_NOTE_HOME, options);
+	}
+
+	public createSquareNote(options: { homeId: string; text: string }): Promise<NotePost> {
+		return this.#createNote(SQUARE_NOTE_HOME, options);
+	}
+
+	public updateSquareNote(options: {
+		homeId: string;
 		postId: string;
+		text: string;
 	}): Promise<NotePost> {
-		const result = await this.#squareNoteRequest("/api/v57/like/cancel.json", {
-			method: "POST",
-			body: { postId: options.postId },
-			allowEmptyResult: true,
-		});
-		return (
-			this.#notePostFrom(result, {
-				homeId: options.squareChatMid,
-				postId: options.postId,
-			}) ?? (await this.getSquareNote(options))
-		);
+		return this.#updateNote(SQUARE_NOTE_HOME, options);
+	}
+
+	public deleteSquareNote(options: { homeId: string; postId: string }): Promise<void> {
+		return this.#deleteNote(SQUARE_NOTE_HOME, options);
+	}
+
+	public listSquareNoteComments(options: {
+		homeId: string;
+		postId: string;
+		actorId?: string;
+		scrollId?: string;
+		limit?: number;
+	}): Promise<NoteComment[]> {
+		return this.#listNoteComments(SQUARE_NOTE_HOME, options);
+	}
+
+	public createSquareNoteComment(options: {
+		homeId: string;
+		postId: string;
+		text: string;
+		actorId?: string;
+	}): Promise<NoteComment> {
+		return this.#createNoteComment(SQUARE_NOTE_HOME, options);
+	}
+
+	public likeSquareNote(options: {
+		homeId: string;
+		postId: string;
+		likeType?: NoteLikeType;
+		actorId?: string;
+	}): Promise<NotePost> {
+		return this.#likeNote(SQUARE_NOTE_HOME, options);
+	}
+
+	public unlikeSquareNote(options: { homeId: string; postId: string }): Promise<NotePost> {
+		return this.#unlikeNote(SQUARE_NOTE_HOME, options);
 	}
 
 	public async sharePost(options: {

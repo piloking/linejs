@@ -250,3 +250,189 @@ for (const download of [false, true]) {
 		);
 	});
 }
+
+test("Moa chat album list and preview send chat id with x-lhm GET", async () => {
+	const { base, requests } = setup();
+	await base.moa.getChatAlbums({ chatId: "c-chat" });
+	await base.moa.getChatAlbumsPreview({ chatId: "c-chat" });
+	assert.deepEqual(
+		requests[0].url,
+		"https://album.example.com/ext/album/api/v6/albums?cursor=&orderBy=createTimeDesc&include=",
+	);
+	assert.deepEqual(
+		requests[1].url,
+		"https://album.example.com/ext/album/api/v6/albums/preview?pageSize=2&thumbnailCount=1&viewType=chatMenu",
+	);
+	for (const request of requests) {
+		assert.deepEqual(request.method, "POST");
+		assert.deepEqual(request.headers.get("x-lhm"), "GET");
+		assert.deepEqual(request.headers.get("x-line-chat-id"), "c-chat");
+		assert.deepEqual(request.headers.get("x-line-mid"), "u-self");
+		assert.deepEqual(request.headers.get("x-line-channeltoken"), "channel-1");
+		assert.deepEqual((await request.arrayBuffer()).byteLength, 0);
+	}
+});
+
+test("Moa create/update/delete/share send x-lhm POST and JSON bodies", async () => {
+	const { base, requests } = setup();
+	await base.moa.createAlbum({ chatId: "c-chat", title: "旅行" });
+	await base.moa.createAlbum({ chatId: "c-chat", title: "旅行", modifyDuplicateTitle: false });
+	await base.moa.updateAlbum({ chatId: "c-chat", albumId: 42, title: "旅行2026" });
+	await base.moa.deleteAlbum({ chatId: "c-chat", albumId: 42 });
+	await base.moa.shareAlbum({ chatId: "c-chat", albumId: 42 });
+	const paths = requests.map((r) => new URL(r.url).pathname + new URL(r.url).search);
+	assert.deepEqual(paths, [
+		"/ext/album/api/v6/albums/create?modifyDuplicateTitle=true",
+		"/ext/album/api/v6/albums/create?modifyDuplicateTitle=false",
+		"/ext/album/api/v6/albums/42/update",
+		"/ext/album/api/v6/albums/42/delete",
+		"/ext/album/api/v6/albums/42/share",
+	]);
+	for (const request of requests) {
+		assert.deepEqual(request.headers.get("x-lhm"), "POST");
+		assert.deepEqual(request.headers.get("x-line-chat-id"), "c-chat");
+	}
+	assert.deepEqual(await requests[0].json(), { title: "旅行" });
+	assert.deepEqual(await requests[2].json(), { title: "旅行2026" });
+	assert.deepEqual((await requests[3].arrayBuffer()).byteLength, 0);
+	assert.deepEqual((await requests[4].arrayBuffer()).byteLength, 0);
+});
+
+test("Moa add/delete photos send vyline-observed bodies", async () => {
+	const { base, requests } = setup();
+	await base.moa.addPhotos({
+		chatId: "c-chat",
+		albumId: "42",
+		photos: [
+			{ obsResourceId: { oid: "oid-1" }, width: 800, height: 600, resourceType: "IMAGE" },
+			{
+				obsResourceId: { oid: "oid-2", sid: "v", svc: "album" },
+				width: 1920,
+				height: 1080,
+				shotTime: 123,
+				resourceType: "VIDEO",
+			},
+		],
+	});
+	await base.moa.deletePhotos({ chatId: "c-chat", albumId: "42", photoIds: ["p1", 2] });
+	assert.deepEqual(new URL(requests[0].url).pathname, "/ext/album/api/v6/albums/42/photos/create");
+	assert.deepEqual(requests[0].headers.get("x-lhm"), "POST");
+	assert.deepEqual(await requests[0].json(), {
+		photos: [
+			{
+				obsResourceId: { sid: "a", svc: "album", oid: "oid-1" },
+				width: 800,
+				height: 600,
+				resourceType: "IMAGE",
+			},
+			{
+				obsResourceId: { sid: "v", svc: "album", oid: "oid-2" },
+				width: 1920,
+				height: 1080,
+				shotTime: 123,
+				resourceType: "VIDEO",
+			},
+		],
+	});
+	assert.deepEqual(new URL(requests[1].url).pathname, "/ext/album/api/v6/albums/42/photos/delete");
+	assert.deepEqual(await requests[1].json(), { photoIds: ["p1", "2"] });
+});
+
+test("Moa rejects empty title/photos/photoIds before fetch", async () => {
+	const { base, requests } = setup();
+	assert.throws(() => base.moa.createAlbum({ chatId: "c", title: " " }), InternalError);
+	assert.throws(() => base.moa.updateAlbum({ chatId: "c", albumId: 1, title: "" }), InternalError);
+	assert.throws(() => base.moa.addPhotos({ chatId: "c", albumId: 1, photos: [] }), InternalError);
+	assert.throws(
+		() => base.moa.deletePhotos({ chatId: "c", albumId: 1, photoIds: [] }),
+		InternalError,
+	);
+	assert.deepEqual(requests.length, 0);
+});
+
+test("Moa re-issues the channel token once on HTTP 401 and envelope code 401", async () => {
+	let calls = 0;
+	const { base, requests, approvals } = setup(() => {
+		calls++;
+		if (calls === 1) return new Response("", { status: 401 });
+		if (calls === 3) return Response.json({ code: 401, message: "expired", result: null });
+		return Response.json({ code: 0, result: { albums: [] } });
+	});
+	await base.moa.getChatAlbums({ chatId: "c-chat" });
+	await base.moa.getChatAlbums({ chatId: "c-chat" });
+	assert.deepEqual(requests.length, 4);
+	assert.deepEqual(approvals(), 3);
+	assert.deepEqual(requests[0].headers.get("x-line-channeltoken"), "channel-1");
+	assert.deepEqual(requests[1].headers.get("x-line-channeltoken"), "channel-2");
+	assert.deepEqual(requests[3].headers.get("x-line-channeltoken"), "channel-3");
+});
+
+test("Moa does not retry a second auth failure", async () => {
+	const { base, requests, approvals } = setup(() => new Response("", { status: 401 }));
+	await assertRejects(
+		() => base.moa.getChatAlbums({ chatId: "c-chat" }),
+		InternalError,
+		"HTTP 401",
+	);
+	assert.deepEqual(requests.length, 2);
+	assert.deepEqual(approvals(), 2);
+});
+
+test("Moa uploads media to album OBS with a client-generated oid", async () => {
+	const { base, requests } = setup(
+		() => new Response("", { headers: { "x-obs-oid": "server-oid" } }),
+	);
+	const data = new Uint8Array([1, 2, 3]);
+	const result = await base.moa.uploadMedia({ chatId: "c-chat", albumId: "42", data });
+	assert.deepEqual(result, {
+		oid: "server-oid",
+		obsResourceId: { oid: "server-oid", sid: "a", svc: "album" },
+		resourceType: "IMAGE",
+	});
+	const request = requests[0];
+	const url = new URL(request.url);
+	assert.deepEqual(url.host, "obs-jp.line-apps.com");
+	assert.match(url.pathname, /^\/r\/album\/a\/[0-9a-f]{32}\.\d{8}$/);
+	assert.deepEqual(request.method, "POST");
+	assert.deepEqual(request.headers.get("x-line-channeltoken"), "channel-1");
+	assert.deepEqual(request.headers.get("x-line-mid"), "c-chat");
+	assert.deepEqual(request.headers.get("x-line-album"), "42");
+	assert.deepEqual(request.headers.get("upload-draft-interop-version"), "6");
+	assert.deepEqual(request.headers.get("upload-complete"), "?1");
+	assert.deepEqual(request.headers.get("content-type"), "application/octet-stream");
+	const oid = url.pathname.split("/").at(-1);
+	const params = JSON.parse(atob(request.headers.get("x-obs-params")!));
+	assert.deepEqual(params, { ver: "2.0", type: "image", name: `${oid}.jpeg` });
+	assert.deepEqual(new Uint8Array(await request.arrayBuffer()), data);
+});
+
+test("Moa uploads video under sid v and keeps the client oid without x-obs-oid", async () => {
+	const { base, requests } = setup(() => new Response(""));
+	const result = await base.moa.uploadMedia({
+		chatId: "c-chat",
+		albumId: 42,
+		data: new Blob(["movie"], { type: "video/mp4" }),
+		oid: "my-oid",
+		resourceType: "VIDEO",
+		contentType: "video/mp4",
+	});
+	assert.deepEqual(result.obsResourceId, { oid: "my-oid", sid: "v", svc: "album" });
+	assert.deepEqual(new URL(requests[0].url).pathname, "/r/album/v/my-oid");
+	const params = JSON.parse(atob(requests[0].headers.get("x-obs-params")!));
+	assert.deepEqual(params, { ver: "2.0", type: "video", name: "my-oid.mp4" });
+});
+
+test("Moa upload and download re-issue the channel token once on HTTP 401", async () => {
+	let calls = 0;
+	const { base, requests, approvals } = setup(() => {
+		calls++;
+		return calls % 2 === 1 ? new Response("", { status: 401 }) : new Response(new Uint8Array([9]));
+	});
+	await base.moa.uploadMedia({ chatId: "c", albumId: 1, data: new Uint8Array([1]) });
+	assert.deepEqual(
+		await base.moa.downloadPhoto({ chatId: "c", albumId: 1, oid: "photo" }),
+		new Uint8Array([9]),
+	);
+	assert.deepEqual(requests.length, 4);
+	assert.deepEqual(approvals(), 3);
+});

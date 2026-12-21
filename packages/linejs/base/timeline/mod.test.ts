@@ -1,7 +1,13 @@
 import { assert, test } from "vite-plus/test";
 import { assertRejects } from "../../test/assert.ts";
 import { BaseClient } from "../core/mod.ts";
-import { HOME_CHANNEL_ID, parseNotePost, SQUARE_NOTE_CHANNEL_ID, Timeline } from "./mod.ts";
+import {
+	HOME_CHANNEL_ID,
+	parseNoteComment,
+	parseNotePost,
+	SQUARE_NOTE_CHANNEL_ID,
+	Timeline,
+} from "./mod.ts";
 
 interface Captured {
 	url: URL;
@@ -312,63 +318,222 @@ test("envelope errors surface as NoteError", async () => {
 	assert.isOk(error.message.includes("boom"));
 });
 
-test("Square notes keep the unverified /sn form with shared token extraction", async () => {
+const squarePost = (overrides: Record<string, unknown> = {}) => ({
+	post: {
+		userInfo: { mid: "p-author", nickname: "Square Author" },
+		postInfo: {
+			postId: "sq-1",
+			homeId: "s-square",
+			createdTime: 1700000000000,
+			updatedTime: 1700000001000,
+			likeCount: 1,
+			liked: false,
+			commentCount: 1,
+			...overrides,
+		},
+		contents: { text: "Square note text" },
+	},
+});
+
+test("Square notes use the APK form: /sn, homeId=s..., SQUARE_POST_LIST, feeds", async () => {
 	const { base, requests, issued, approved } = setup((req) => {
 		if (req.url.pathname.endsWith("/post/list.json")) {
+			// APK list shape: result.feeds[] of { post: {...} }.
+			return ok({ feeds: [squarePost()] });
+		}
+		if (req.url.pathname.endsWith("/comment/getList.json")) {
 			return ok({
-				posts: [
+				comments: [
 					{
+						commentId: "sq-comment-1",
 						postId: "sq-1",
-						chatMid: "m-square",
-						title: "Square title",
-						body: "Square body",
-						authorMid: "u-author",
-						createdAt: 1700000000000,
-						likeCount: 1,
-						commentCount: 0,
+						commentText: "hello",
+						createdTime: 1700000002000,
+						userInfo: { mid: "p-author", nickname: "Square Author" },
 					},
 				],
 			});
 		}
-		return ok({
-			post: {
-				postId: "sq-1",
-				chatMid: "m-square",
-				title: "Square title",
-				body: "Square body",
-			},
-		});
+		if (req.url.pathname.endsWith("/comment/create.json")) {
+			return ok({
+				comment: {
+					commentId: "sq-comment-2",
+					postId: "sq-1",
+					commentText: "new",
+					createdTime: 1700000003000,
+					userInfo: { mid: "p-self", nickname: "Self" },
+				},
+			});
+		}
+		if (
+			req.url.pathname.endsWith("/post/delete.json") ||
+			req.url.pathname.endsWith("/like/create.json") ||
+			req.url.pathname.endsWith("/like/cancel.json")
+		) {
+			return ok(null);
+		}
+		if (req.url.pathname.endsWith("/post/get.json")) {
+			return ok({ feed: squarePost() });
+		}
+		return ok(squarePost());
 	});
-	const notes = await base.timeline.listSquareNotes({
-		squareChatMid: "m-square",
-	});
+	const timeline = base.timeline;
+	const notes = await timeline.listSquareNotes({ homeId: "s-square" });
 	assert.deepEqual(issued, [SQUARE_NOTE_CHANNEL_ID]);
 	assert.deepEqual(approved, []);
-	assert.deepEqual(requests[0].url.pathname, "/sn/api/v57/post/list.json");
-	assert.deepEqual(requests[0].url.searchParams.get("chatMid"), "m-square");
+	let req = requests[0];
+	assert.deepEqual(req.method, "GET");
+	assert.deepEqual(req.url.pathname, "/sn/api/v57/post/list.json");
+	assert.deepEqual(req.url.searchParams.get("homeId"), "s-square");
+	assert.deepEqual(req.url.searchParams.get("chatMid"), null);
+	assert.deepEqual(req.url.searchParams.get("sourceType"), "SQUARE_POST_LIST");
+	assert.deepEqual(req.url.searchParams.get("likeLimit"), "0");
+	assert.deepEqual(req.url.searchParams.get("commentLimit"), "0");
+	assert.deepEqual(req.url.searchParams.get("postLimit"), "20");
+	// Same header set as group notes, incl. x-lhm.
 	assert.deepEqual(
-		requests[0].headers.get("x-line-channeltoken"),
+		req.headers.get("x-line-channeltoken"),
 		`channel-access-token-${SQUARE_NOTE_CHANNEL_ID}`,
 	);
-	assert.deepEqual(notes[0].title, "Square title");
-	assert.deepEqual(notes[0].body, "Square body");
-	assert.deepEqual(notes[0].text, "Square title\n\nSquare body");
+	assert.deepEqual(req.headers.get("x-line-mid"), "u-self");
+	assert.deepEqual(req.headers.get("x-lhm"), "GET");
+	assert.deepEqual(req.headers.get("x-lsr"), "JP");
+	assert.deepEqual(req.headers.get("x-lal"), "ja_JP");
+	assert.deepEqual(notes.length, 1);
+	assert.deepEqual(notes[0].postId, "sq-1");
+	assert.deepEqual(notes[0].homeId, "s-square");
+	assert.deepEqual(notes[0].text, "Square note text");
+	assert.deepEqual(notes[0].authorMid, "p-author");
+	assert.deepEqual(notes[0].authorName, "Square Author");
 
-	await base.timeline.createSquareNote({
-		squareChatMid: "m-square",
-		title: "T",
-		body: "B",
-	});
-	const req = requests.at(-1)!;
+	const got = await timeline.getSquareNote({ homeId: "s-square", postId: "sq-1" });
+	req = requests.at(-1)!;
+	assert.deepEqual(req.url.pathname, "/sn/api/v57/post/get.json");
+	assert.deepEqual(req.url.searchParams.get("homeId"), "s-square");
+	assert.deepEqual(req.url.searchParams.get("postId"), "sq-1");
+	assert.deepEqual(req.url.searchParams.get("likeLimit"), "-1");
+	assert.deepEqual(req.url.searchParams.get("commentLimit"), "-1");
+	assert.deepEqual(got.postId, "sq-1");
+
+	const created = await timeline.createSquareNote({ homeId: "s-square", text: "New note" });
+	req = requests.at(-1)!;
+	assert.deepEqual(req.method, "POST");
 	assert.deepEqual(req.url.pathname, "/sn/api/v57/post/create.json");
-	assert.deepEqual(JSON.parse(req.body), {
-		chatMid: "m-square",
-		title: "T",
-		body: "B",
+	assert.deepEqual(req.url.searchParams.get("homeId"), "s-square");
+	assert.deepEqual(req.url.searchParams.get("sourceType"), "SQUARE_POST_LIST");
+	assert.isOk(req.url.searchParams.get("ruid"));
+	assert.isOk(Number(req.headers.get("x-line-app-request-time")) > 0);
+	assert.deepEqual(req.headers.get("x-lhm"), "POST");
+	let body = JSON.parse(req.body);
+	assert.deepEqual(body.chatMid, undefined);
+	assert.deepEqual(body.title, undefined);
+	assert.deepEqual(body.postInfo.readPermission, {
+		homeID: "s-square",
+		type: "ALL",
+		gids: [],
 	});
+	assert.deepEqual(body.contents.text, "New note");
+	assert.deepEqual(body.sourceType, "SQUARE_POST_LIST");
+	assert.deepEqual(created.postId, "sq-1");
+
+	await timeline.updateSquareNote({ homeId: "s-square", postId: "sq-1", text: "Edited" });
+	req = requests.at(-1)!;
+	assert.deepEqual(req.url.pathname, "/sn/api/v57/post/update.json");
+	assert.deepEqual(req.url.searchParams.get("homeId"), "s-square");
+	assert.deepEqual(req.url.searchParams.get("sourceType"), "SQUARE_POST_LIST");
+	assert.isOk(Number(req.headers.get("x-line-app-request-time")) > 0);
+	body = JSON.parse(req.body);
+	assert.deepEqual(body.postInfo.postId, "sq-1");
+	assert.deepEqual(body.contents.text, "Edited");
+
+	const comments = await timeline.listSquareNoteComments({
+		homeId: "s-square",
+		postId: "sq-1",
+	});
+	req = requests.at(-1)!;
+	assert.deepEqual(req.method, "GET");
+	assert.deepEqual(req.url.pathname, "/sn/api/v57/comment/getList.json");
+	assert.deepEqual(req.url.searchParams.get("homeId"), "s-square");
+	assert.deepEqual(req.url.searchParams.get("contentId"), "sq-1");
+	assert.deepEqual(req.url.searchParams.get("sourceType"), null);
+	assert.deepEqual(req.url.searchParams.get("actorId"), null);
+	assert.deepEqual(comments[0].text, "hello");
+	assert.deepEqual(comments[0].authorMid, "p-author");
+
+	const comment = await timeline.createSquareNoteComment({
+		homeId: "s-square",
+		postId: "sq-1",
+		text: "new",
+		actorId: "p-self",
+	});
+	req = requests.at(-1)!;
+	assert.deepEqual(req.url.pathname, "/sn/api/v57/comment/create.json");
+	assert.deepEqual(req.url.searchParams.get("homeId"), "s-square");
+	assert.deepEqual(req.url.searchParams.get("sourceType"), "POST_END");
+	assert.isOk(req.url.searchParams.get("ruid"));
+	assert.deepEqual(JSON.parse(req.body), {
+		commentText: "new",
+		contentId: "sq-1",
+		contentsList: [],
+		actorId: "p-self",
+	});
+	assert.deepEqual(comment.commentId, "sq-comment-2");
+
+	// Empty like result refetches the post.
+	await timeline.likeSquareNote({ homeId: "s-square", postId: "sq-1" });
+	req = requests.at(-2)!;
+	assert.deepEqual(req.url.pathname, "/sn/api/v57/like/create.json");
+	assert.deepEqual(req.url.searchParams.get("homeId"), "s-square");
+	assert.deepEqual(req.url.searchParams.get("sourceType"), "POST_END");
+	assert.isOk(req.url.searchParams.get("ruid"));
+	assert.deepEqual(JSON.parse(req.body), { contentId: "sq-1", likeType: "1003" });
+	assert.deepEqual(requests.at(-1)!.url.pathname, "/sn/api/v57/post/get.json");
+
+	// APK GET + query, sent as the group gateway form POST + x-lhm.
+	await timeline.unlikeSquareNote({ homeId: "s-square", postId: "sq-1" });
+	req = requests.at(-2)!;
+	assert.deepEqual(req.method, "POST");
+	assert.deepEqual(req.url.pathname, "/sn/api/v57/like/cancel.json");
+	assert.deepEqual(req.url.searchParams.get("homeId"), "s-square");
+	assert.deepEqual(req.url.searchParams.get("sourceType"), "POST_END");
+	assert.deepEqual(req.url.searchParams.get("contentId"), "sq-1");
+	assert.deepEqual(req.headers.get("x-lhm"), "POST");
+	assert.deepEqual(req.body, "");
+
+	await timeline.deleteSquareNote({ homeId: "s-square", postId: "sq-1" });
+	req = requests.at(-1)!;
+	assert.deepEqual(req.method, "POST");
+	assert.deepEqual(req.url.pathname, "/sn/api/v57/post/delete.json");
+	assert.deepEqual(req.url.searchParams.get("homeId"), "s-square");
+	assert.deepEqual(req.url.searchParams.get("postId"), "sq-1");
+	assert.deepEqual(req.headers.get("x-lhm"), "GET");
+	assert.deepEqual(req.body, "");
 });
 
-test("parseNotePost unwraps feed nesting and explicit title/body", () => {
+test("Square note issuance falls back to approve like the group channel", async () => {
+	const { base, requests, approved } = setup(() => ok({ feeds: [] }), {
+		issue: async () => {
+			throw new Error("not approved");
+		},
+	});
+	assert.deepEqual(await base.timeline.listSquareNotes({ homeId: "s-square" }), []);
+	assert.deepEqual(approved, [SQUARE_NOTE_CHANNEL_ID]);
+	assert.deepEqual(
+		requests[0].headers.get("x-line-channeltoken"),
+		`approved-token-${SQUARE_NOTE_CHANNEL_ID}`,
+	);
+});
+
+test("Square note list still tolerates posts/items shapes", async () => {
+	for (const result of [{ posts: [squarePost()] }, { items: [squarePost()] }]) {
+		const { base } = setup(() => ok(result));
+		const notes = await base.timeline.listSquareNotes({ homeId: "s-square" });
+		assert.deepEqual(notes.length, 1);
+		assert.deepEqual(notes[0].text, "Square note text");
+	}
+});
+
+test("parseNotePost unwraps feed nesting", () => {
 	const post = parseNotePost({
 		feed: {
 			post: {
@@ -380,4 +545,180 @@ test("parseNotePost unwraps feed nesting and explicit title/body", () => {
 	assert.deepEqual(post.postId, "p2");
 	assert.deepEqual(post.text, "hello");
 	assert.deepEqual(post.createdTime, 1700000000000);
+});
+
+// Anonymised fixture mirroring the real wire structure (dummy values only):
+// author under userInfo, comments embedded in post.comments, media-only
+// contents with no text.
+const realShapeEnvelope = () => ({
+	code: 0,
+	message: "success",
+	result: {
+		feed: {
+			post: {
+				userInfo: {
+					mid: "u-dummy-author",
+					nickname: "Dummy Author",
+					pictureUrl: "https://example.invalid/author.png",
+					userValid: true,
+					writerMid: "u-dummy-author",
+				},
+				postInfo: {
+					appSn: "dummy",
+					homeId: "c-dummy-group",
+					postId: "post-dummy-1",
+					status: "NORMAL",
+					likeCount: 3,
+					commentCount: 2,
+					liked: true,
+					url: "https://example.invalid/post-dummy-1",
+					readPermission: { type: "ALL", gids: [] },
+					allowComment: true,
+					allowLike: true,
+					groupHome: {
+						groupId: "c-dummy-group",
+						name: "Dummy Group",
+						pictureUrl: "https://example.invalid/group.png",
+						groupType: "GROUP",
+					},
+					editableContents: ["ALL"],
+					allowEdit: true,
+					createdTime: 1700000000000,
+					updatedTime: 1700000005000,
+				},
+				contents: {
+					contentsStyle: { mediaStyle: { displayType: "GRID_1_A" } },
+					media: [
+						{
+							width: 100,
+							height: 100,
+							preferCdn: true,
+							type: "PHOTO",
+							size: 12345,
+							objectId: "dummy-object-id",
+							postId: "post-dummy-1",
+							serviceName: "myhome",
+							obsNamespace: "h",
+						},
+					],
+				},
+				comments: [
+					{
+						commentText: "second",
+						contentsList: [],
+						userInfo: {
+							mid: "u-dummy-commenter-2",
+							nickname: "Dummy Commenter Two",
+							pictureUrl: "https://example.invalid/c2.png",
+							userValid: true,
+							writerMid: "u-dummy-commenter-2",
+						},
+						postId: "post-dummy-1",
+						liked: false,
+						likedType: null,
+						likeCount: 0,
+						createdTime: 1700000003000,
+						updatedTime: 1700000003000,
+						statisticInfo: {},
+						cpInfo: {},
+						commentId: "comment-dummy-2",
+					},
+					{
+						commentText: "first",
+						contentsList: [],
+						userInfo: {
+							mid: "u-dummy-commenter-1",
+							nickname: "Dummy Commenter One",
+							pictureUrl: "https://example.invalid/c1.png",
+							userValid: true,
+							writerMid: "u-dummy-commenter-1",
+						},
+						postId: "post-dummy-1",
+						liked: false,
+						likedType: null,
+						likeCount: 1,
+						createdTime: 1700000002000,
+						updatedTime: 1700000002000,
+						statisticInfo: {},
+						cpInfo: {},
+						commentId: "comment-dummy-1",
+					},
+				],
+				statisticInfo: { contentType: "POST" },
+			},
+		},
+	},
+});
+
+test("parseNotePost reads userInfo author, embedded comments and media-only contents", () => {
+	const post = parseNotePost(realShapeEnvelope());
+	assert.deepEqual(post.postId, "post-dummy-1");
+	assert.deepEqual(post.homeId, "c-dummy-group");
+	assert.deepEqual(post.authorMid, "u-dummy-author");
+	assert.deepEqual(post.authorName, "Dummy Author");
+	assert.deepEqual(post.text, "");
+	assert.deepEqual(post.hasMedia, true);
+	assert.deepEqual("media" in post, false);
+	assert.deepEqual(post.likeCount, 3);
+	assert.deepEqual(post.likedByMe, true);
+	assert.deepEqual(post.commentCount, 2);
+	assert.deepEqual(post.createdTime, 1700000000000);
+	assert.deepEqual(post.updatedTime, 1700000005000);
+	// Embedded comments come out in createdTime ascending order.
+	assert.deepEqual(
+		post.comments.map((comment) => comment.commentId),
+		["comment-dummy-1", "comment-dummy-2"],
+	);
+	assert.deepEqual(post.comments[0].text, "first");
+	assert.deepEqual(post.comments[0].postId, "post-dummy-1");
+	assert.deepEqual(post.comments[0].authorMid, "u-dummy-commenter-1");
+	assert.deepEqual(post.comments[0].authorName, "Dummy Commenter One");
+	assert.deepEqual(post.comments[0].createdTime, 1700000002000);
+	assert.deepEqual(post.comments[1].authorMid, "u-dummy-commenter-2");
+	assert.deepEqual(post.comments[1].authorName, "Dummy Commenter Two");
+});
+
+test("parseNotePost defaults comments to [] and hasMedia to false without them", () => {
+	const post = parseNotePost({
+		post: {
+			userInfo: { mid: "u-dummy-author", nickname: "Dummy Author" },
+			postInfo: {
+				postId: "post-dummy-2",
+				homeId: "c-dummy-group",
+				createdTime: 1700000000000,
+				updatedTime: 1700000000000,
+				likeCount: 0,
+				commentCount: 0,
+				liked: false,
+			},
+			contents: { text: "hello", media: [] },
+		},
+	});
+	assert.deepEqual(post.text, "hello");
+	assert.deepEqual(post.authorMid, "u-dummy-author");
+	assert.deepEqual(post.authorName, "Dummy Author");
+	assert.deepEqual(post.comments, []);
+	assert.deepEqual(post.hasMedia, false);
+});
+
+test("parseNoteComment reads the author from userInfo", () => {
+	const comment = parseNoteComment({
+		commentText: "hi",
+		contentsList: [],
+		userInfo: {
+			mid: "u-dummy-commenter",
+			nickname: "Dummy Commenter",
+			userValid: true,
+			writerMid: "u-dummy-commenter",
+		},
+		postId: "post-dummy-1",
+		createdTime: 1700000002000,
+		commentId: "comment-dummy-1",
+	});
+	assert.deepEqual(comment.commentId, "comment-dummy-1");
+	assert.deepEqual(comment.postId, "post-dummy-1");
+	assert.deepEqual(comment.text, "hi");
+	assert.deepEqual(comment.authorMid, "u-dummy-commenter");
+	assert.deepEqual(comment.authorName, "Dummy Commenter");
+	assert.deepEqual(comment.createdTime, 1700000002000);
 });
