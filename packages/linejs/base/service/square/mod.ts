@@ -887,6 +887,226 @@ export class SquareService implements BaseService {
 			},
 		});
 	}
+	/**
+	 * Searches Square members in one membership state (e.g. `BANNED` for
+	 * the rejoin-ban list, `JOIN_REQUESTED` for pending join requests).
+	 * Mirrors the official app: `limit` defaults to 200 and the next page
+	 * is fetched by passing the response `continuationToken` back in.
+	 */
+	async searchSquareMembersByState(
+		squareMid: string,
+		membershipState: LINETypes.SquareMembershipState,
+		options: {
+			memberRoles?: LINETypes.SquareMemberRole[];
+			continuationToken?: string;
+			limit?: number;
+		} = {},
+	): Promise<LINETypes.SquareService_searchSquareMembers_result["success"]> {
+		return await this.searchSquareMembers({
+			request: {
+				squareMid,
+				searchOption: {
+					membershipState,
+					memberRoles: options.memberRoles,
+				},
+				continuationToken: options.continuationToken,
+				limit: options.limit ?? 200,
+			},
+		});
+	}
+
+	/**
+	 * Lists the Square's co-admins (`JOINED` + `memberRoles: [CO_ADMIN]`,
+	 * limit 200), as the official member-management screen does.
+	 */
+	async searchSquareCoAdmins(
+		squareMid: string,
+		options: {
+			continuationToken?: string;
+			limit?: number;
+		} = {},
+	): Promise<LINETypes.SquareService_searchSquareMembers_result["success"]> {
+		return await this.searchSquareMembersByState(squareMid, "JOINED", {
+			memberRoles: ["CO_ADMIN"],
+			continuationToken: options.continuationToken,
+			limit: options.limit,
+		});
+	}
+
+	async #resolveSquareMember(
+		member: string | LINETypes.SquareMember,
+	): Promise<LINETypes.SquareMember> {
+		if (typeof member !== "string") return member;
+		if (!member.startsWith("p")) {
+			throw new Error("Invalid value: squareMemberMid");
+		}
+		const response = await this.getSquareMember({ squareMemberMid: member });
+		return response.squareMember;
+	}
+
+	async #setSquareMembershipState(
+		member: string | LINETypes.SquareMember,
+		membershipState: LINETypes.SquareMembershipState,
+	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+		const squareMember = await this.#resolveSquareMember(member);
+		return await this.updateSquareMember({
+			request: {
+				updatedAttrs: ["MEMBERSHIP_STATE"],
+				updatedPreferenceAttrs: [],
+				squareMember: {
+					...squareMember,
+					membershipState,
+				},
+			},
+		});
+	}
+
+	/**
+	 * Bans a member from rejoining the Square (`membershipState: BANNED`).
+	 * This is what the official app's forced-removal action sends; there
+	 * is no dedicated ban RPC. Accepts a `squareMemberMid` or an already
+	 * fetched `SquareMember` (its current `revision` is sent back).
+	 */
+	async banSquareMember(
+		member: string | LINETypes.SquareMember,
+	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+		return await this.#setSquareMembershipState(member, "BANNED");
+	}
+
+	/**
+	 * Lifts a rejoin ban by moving the member back to `KICK_OUT`
+	 * (forced-removed but allowed to rejoin), matching the official
+	 * banned-list unban action.
+	 */
+	async unbanSquareMember(
+		member: string | LINETypes.SquareMember,
+	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+		return await this.#setSquareMembershipState(member, "KICK_OUT");
+	}
+
+	/**
+	 * Force-removes a member while still allowing rejoin
+	 * (`membershipState: KICK_OUT`, same transition as
+	 * {@link deleteOtherFromSquare}).
+	 *
+	 * Unverified against the real server: the official app only sends
+	 * `BANNED` for forced removal and has no rejoinable-kick UI, so
+	 * whether the server accepts `KICK_OUT` for a joined member is
+	 * unconfirmed.
+	 */
+	async kickSquareMember(
+		member: string | LINETypes.SquareMember,
+	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+		return await this.#setSquareMembershipState(member, "KICK_OUT");
+	}
+
+	/**
+	 * Changes one member's role via the singular `updateSquareMember`
+	 * (full member copy with `role` replaced, `updatedAttrs: [ROLE]`).
+	 * The official app uses this form for co-admin removal and for
+	 * member-popup role changes in both directions.
+	 */
+	async setSquareMemberRole(
+		member: string | LINETypes.SquareMember,
+		role: LINETypes.SquareMemberRole,
+	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+		const squareMember = await this.#resolveSquareMember(member);
+		return await this.updateSquareMember({
+			request: {
+				updatedAttrs: ["ROLE"],
+				updatedPreferenceAttrs: [],
+				squareMember: {
+					...squareMember,
+					role,
+				},
+			},
+		});
+	}
+
+	/**
+	 * Changes several members' roles via the plural
+	 * `updateSquareMembers`, sending the minimal member objects the
+	 * official co-admin picker sends (empty display name / profile
+	 * image hash / join message, `membershipState: JOINED`, current
+	 * `revision`; fields outside `updatedAttrs: [ROLE]` are ignored).
+	 */
+	async updateSquareMembersRole(
+		members: {
+			squareMemberMid: string;
+			squareMid: string;
+			revision: LINETypes.SquareMember["revision"];
+			role: LINETypes.SquareMemberRole;
+		}[],
+	): Promise<LINETypes.SquareService_updateSquareMembers_result["success"]> {
+		return await this.updateSquareMembers({
+			request: {
+				updatedAttrs: ["ROLE"],
+				members: members.map((member) => ({
+					squareMemberMid: member.squareMemberMid,
+					squareMid: member.squareMid,
+					displayName: "",
+					profileImageObsHash: "",
+					membershipState: "JOINED" as const,
+					role: member.role,
+					revision: member.revision,
+					joinMessage: "",
+				})),
+			},
+		});
+	}
+
+	/**
+	 * Updates my own profile within one Square (Square-scoped, so it
+	 * applies to every chat in that Square).
+	 *
+	 * - `displayName`: `updateSquareMember` with
+	 *   `updatedAttrs: [DISPLAY_NAME]` and a copy of my current member.
+	 * - `profileImage`: OBS upload only (`g2/member/<squareMemberMid>`),
+	 *   matching the official app — no `PROFILE_IMAGE` RPC is sent; the
+	 *   OBS edge updates the member's image by `squareMemberMid`.
+	 */
+	async updateMySquareProfile(
+		squareMemberMid: string,
+		update: {
+			displayName?: string;
+			profileImage?: Blob;
+		},
+	): Promise<{
+		squareMember?: LINETypes.SquareMember;
+		profileImageObsHash?: string;
+	}> {
+		if (typeof squareMemberMid !== "string" || !squareMemberMid.startsWith("p")) {
+			throw new Error("Invalid value: squareMemberMid");
+		}
+		const result: {
+			squareMember?: LINETypes.SquareMember;
+			profileImageObsHash?: string;
+		} = {};
+		if (update.displayName !== undefined) {
+			const current = await this.#resolveSquareMember(squareMemberMid);
+			const response = await this.updateSquareMember({
+				request: {
+					updatedAttrs: ["DISPLAY_NAME"],
+					updatedPreferenceAttrs: [],
+					squareMember: {
+						...current,
+						displayName: update.displayName,
+					},
+				},
+			});
+			result.squareMember = response.squareMember;
+		}
+		if (update.profileImage !== undefined) {
+			const uploaded = await this.client.obs.uploadObjectForService({
+				data: update.profileImage,
+				oType: "image",
+				obsPath: `g2/member/${squareMemberMid}`,
+			});
+			result.profileImageObsHash = uploaded.objHash;
+		}
+		return result;
+	}
+
 	async destroyMessages(
 		...param: Parameters<typeof LINEStruct.SquareService_destroyMessages_args>
 	): Promise<LINETypes.SquareService_destroyMessages_result["success"]> {

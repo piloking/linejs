@@ -645,6 +645,32 @@ export class TalkService implements BaseService {
 		);
 	}
 
+	/**
+	 * Returns the LIFF/WebView scheme for the Square "recently left
+	 * members" screen, read from the server-delivered configuration
+	 * (`function.square.left_square_members_webview.scheme` in
+	 * `getConfigurations`' `configMap`). The official app appends
+	 * `?to=leftSquareMember&squareEmid=<squareEmid>` (see
+	 * `square.getSquareEmid`) and opens it as a scheme URL.
+	 *
+	 * Returns `null` when the key is absent or empty (the app then
+	 * does nothing). The scheme value itself is server-delivered, so
+	 * its exact form (e.g. `line://app/<liffId>`) is unverified.
+	 */
+	async getLeftSquareMembersWebviewScheme(
+		options: {
+			revision?: number;
+		} = {},
+	): Promise<string | null> {
+		const configurations = await this.getConfigurations({
+			revision: options.revision ?? 0,
+			syncReason: "INTERNAL",
+		});
+		const scheme =
+			configurations?.configMap?.["function.square.left_square_members_webview.scheme"];
+		return scheme ? scheme : null;
+	}
+
 	async fetchOperations(
 		...param: Parameters<typeof LINEStruct.fetchOperations_args>
 	): Promise<LINETypes.fetchOperations_result["success"]> {
