@@ -722,3 +722,79 @@ test("parseNoteComment reads the author from userInfo", () => {
 	assert.deepEqual(comment.authorName, "Dummy Commenter");
 	assert.deepEqual(comment.createdTime, 1700000002000);
 });
+
+// Anonymised fixture mirroring the real wire structure (dummy values
+// only): the URL preview lives in post.additionalContents as
+// { title, main, sub, url: { type: "WEB", targetUrl, marketUrl } }
+// with no thumbnail field.
+test("parseNotePost extracts the URL preview from additionalContents", () => {
+	const post = parseNotePost({
+		code: 0,
+		message: "success",
+		result: {
+			feed: {
+				post: {
+					userInfo: { mid: "u-dummy-author", nickname: "Dummy Author" },
+					postInfo: {
+						postId: "post-dummy-link",
+						homeId: "c-dummy-group",
+						createdTime: 1700000000000,
+						updatedTime: 1700000000000,
+					},
+					contents: { text: "https://example.invalid/page" },
+					additionalContents: {
+						title: "Dummy Page Title",
+						main: "Dummy page description.",
+						sub: "example.invalid",
+						url: {
+							type: "WEB",
+							targetUrl: "https://example.invalid/page",
+							marketUrl: "https://example.invalid/market",
+						},
+					},
+				},
+			},
+		},
+	});
+	assert.deepEqual(post.text, "https://example.invalid/page");
+	assert.deepEqual(post.linkPreview, {
+		url: "https://example.invalid/page",
+		title: "Dummy Page Title",
+		description: "Dummy page description.",
+		siteName: "example.invalid",
+	});
+});
+
+test("parseNotePost omits linkPreview without additionalContents or targetUrl", () => {
+	const base = {
+		post: {
+			postInfo: {
+				postId: "post-dummy-nolink",
+				homeId: "c-dummy-group",
+				createdTime: 1700000000000,
+				updatedTime: 1700000000000,
+			},
+			contents: { text: "plain note" },
+		},
+	};
+	assert.deepEqual("linkPreview" in parseNotePost(base), false);
+	// additionalContents present but targetUrl missing/empty: no preview.
+	for (const url of [
+		{ type: "WEB", marketUrl: "https://example.invalid/market" },
+		{ type: "WEB", targetUrl: "" },
+	]) {
+		const post = parseNotePost({
+			post: {
+				...base.post,
+				additionalContents: { title: "Dummy", main: "Dummy", sub: "example.invalid", url },
+			},
+		});
+		assert.deepEqual("linkPreview" in post, false);
+	}
+	// A fallback preview is kept when the raw post has none.
+	const fallbackPreview = { url: "https://example.invalid/fallback", title: "Fallback" };
+	assert.deepEqual(
+		parseNotePost(base, { linkPreview: fallbackPreview }).linkPreview,
+		fallbackPreview,
+	);
+});

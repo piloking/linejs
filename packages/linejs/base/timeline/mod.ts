@@ -60,6 +60,14 @@ export interface NotePost {
 	comments: NoteComment[];
 	/** True when contents.media is non-empty. Media itself is not modelled. */
 	hasMedia: boolean;
+	/**
+	 * URL preview from post.additionalContents, when the note carries
+	 * one: { title, main, sub, url: { type: "WEB", targetUrl,
+	 * marketUrl } } (title = page title, main = description,
+	 * sub = host name; there is no thumbnail field). Absent when
+	 * additionalContents or its url.targetUrl is missing/empty.
+	 */
+	linkPreview?: { url: string; title?: string; description?: string; siteName?: string };
 	/** Raw post object as returned, for fields not modelled above. */
 	raw: LooseType;
 }
@@ -169,11 +177,39 @@ function unwrapNotePost(rawInput: unknown): RawRecord {
 }
 
 /**
+ * URL preview from post.additionalContents:
+ * { title: string, main: string, sub: string,
+ *   url: { type: "WEB", targetUrl: string, marketUrl: string } }
+ * where title is the page title, main the description and sub the
+ * host name; there is no thumbnail field. Returns undefined when
+ * additionalContents or url.targetUrl is missing/empty, so callers
+ * omit linkPreview entirely instead of attaching an empty preview.
+ */
+function parseNoteLinkPreview(
+	raw: RawRecord,
+	fallback?: NotePost["linkPreview"],
+): NotePost["linkPreview"] {
+	const additional = asRecord(raw.additionalContents);
+	const url = pickString(asRecord(additional.url), ["targetUrl"]);
+	if (!url) return fallback?.url ? fallback : undefined;
+	const title = pickString(additional, ["title"]);
+	const description = pickString(additional, ["main"]);
+	const siteName = pickString(additional, ["sub"]);
+	return {
+		url,
+		...(title ? { title } : {}),
+		...(description ? { description } : {}),
+		...(siteName ? { siteName } : {}),
+	};
+}
+
+/**
  * Tolerant raw-post -> NotePost mapping, incl. the group-note
  * { post: { userInfo, postInfo, contents, comments } } nesting
  * (also under feed / the result envelope). The author lives under
- * userInfo { mid, nickname }; comments are embedded in post.comments
- * and media in contents.media (only its presence is modelled).
+ * userInfo { mid, nickname }; comments are embedded in post.comments,
+ * media in contents.media (only its presence is modelled) and a URL
+ * preview in post.additionalContents (see parseNoteLinkPreview).
  * Several older spellings are still accepted as fallbacks.
  */
 export function parseNotePost(rawInput: unknown, fallback?: Partial<NotePost>): NotePost {
@@ -208,6 +244,7 @@ export function parseNotePost(rawInput: unknown, fallback?: Partial<NotePost>): 
 	const hasMedia = Array.isArray(contents.media)
 		? contents.media.length > 0
 		: (fallback?.hasMedia ?? false);
+	const linkPreview = parseNoteLinkPreview(raw, fallback?.linkPreview);
 	return {
 		postId,
 		homeId:
@@ -252,6 +289,7 @@ export function parseNotePost(rawInput: unknown, fallback?: Partial<NotePost>): 
 			comments.length,
 		comments,
 		hasMedia,
+		...(linkPreview ? { linkPreview } : {}),
 		raw: rawInput as LooseType,
 	};
 }
