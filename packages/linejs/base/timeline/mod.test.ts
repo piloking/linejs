@@ -131,6 +131,40 @@ test("listGroupNotes tolerates the live-verified homeInfo-only empty result", as
 	assert.deepEqual(await base.timeline.listGroupNotes({ homeId: "c-group" }), []);
 });
 
+test("listGroupNotes puts the paging cursor on the query", async () => {
+	const { base, requests } = setup(() => ok({ homeInfo: {}, posts: [groupPost()] }));
+	// No cursor: first-page query carries no paging params.
+	await base.timeline.listGroupNotes({ homeId: "c-group" });
+	assert.deepEqual(requests[0].url.searchParams.get("postId"), null);
+	assert.deepEqual(requests[0].url.searchParams.get("updatedTime"), null);
+	assert.deepEqual(requests[0].url.searchParams.get("createdTime"), null);
+	// Cursor = last note of the previous page (postId + updatedTime).
+	const notes = await base.timeline.listGroupNotes({
+		homeId: "c-group",
+		postLimit: 20,
+		postId: "post-1",
+		updatedTime: 1700000001000,
+	});
+	const req = requests[1];
+	assert.deepEqual(req.url.pathname, "/ext/note/nt/api/v57/post/list.json");
+	assert.deepEqual(req.url.searchParams.get("homeId"), "c-group");
+	assert.deepEqual(req.url.searchParams.get("sourceType"), "GROUPHOME");
+	assert.deepEqual(req.url.searchParams.get("postLimit"), "20");
+	assert.deepEqual(req.url.searchParams.get("postId"), "post-1");
+	assert.deepEqual(req.url.searchParams.get("updatedTime"), "1700000001000");
+	assert.deepEqual(req.url.searchParams.get("createdTime"), null);
+	assert.deepEqual(notes.length, 1);
+	// createdTime cursor variant.
+	await base.timeline.listGroupNotes({
+		homeId: "c-group",
+		postId: "post-1",
+		createdTime: 1700000000000,
+	});
+	assert.deepEqual(requests[2].url.searchParams.get("postId"), "post-1");
+	assert.deepEqual(requests[2].url.searchParams.get("createdTime"), "1700000000000");
+	assert.deepEqual(requests[2].url.searchParams.get("updatedTime"), null);
+});
+
 test("group note create/update/delete/comment/like use the vyline wire form", async () => {
 	const { base, requests } = setup((req) => {
 		if (req.url.pathname.endsWith("/comment/getList.json")) {
@@ -531,6 +565,40 @@ test("Square note list still tolerates posts/items shapes", async () => {
 		assert.deepEqual(notes.length, 1);
 		assert.deepEqual(notes[0].text, "Square note text");
 	}
+});
+
+test("listSquareNotes puts the paging cursor on the query", async () => {
+	const { base, requests } = setup(() => ok({ feeds: [squarePost()] }));
+	// No cursor: first-page query carries no paging params.
+	await base.timeline.listSquareNotes({ homeId: "s-square" });
+	assert.deepEqual(requests[0].url.searchParams.get("postId"), null);
+	assert.deepEqual(requests[0].url.searchParams.get("updatedTime"), null);
+	assert.deepEqual(requests[0].url.searchParams.get("createdTime"), null);
+	// Cursor = last note of the previous page (postId + updatedTime).
+	const notes = await base.timeline.listSquareNotes({
+		homeId: "s-square",
+		postLimit: 20,
+		postId: "sq-1",
+		updatedTime: 1700000001000,
+	});
+	const req = requests[1];
+	assert.deepEqual(req.url.pathname, "/sn/api/v57/post/list.json");
+	assert.deepEqual(req.url.searchParams.get("homeId"), "s-square");
+	assert.deepEqual(req.url.searchParams.get("sourceType"), "SQUARE_POST_LIST");
+	assert.deepEqual(req.url.searchParams.get("postLimit"), "20");
+	assert.deepEqual(req.url.searchParams.get("postId"), "sq-1");
+	assert.deepEqual(req.url.searchParams.get("updatedTime"), "1700000001000");
+	assert.deepEqual(req.url.searchParams.get("createdTime"), null);
+	assert.deepEqual(notes.length, 1);
+	// createdTime cursor variant.
+	await base.timeline.listSquareNotes({
+		homeId: "s-square",
+		postId: "sq-1",
+		createdTime: 1700000000000,
+	});
+	assert.deepEqual(requests[2].url.searchParams.get("postId"), "sq-1");
+	assert.deepEqual(requests[2].url.searchParams.get("createdTime"), "1700000000000");
+	assert.deepEqual(requests[2].url.searchParams.get("updatedTime"), null);
 });
 
 test("parseNotePost unwraps feed nesting", () => {
