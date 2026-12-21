@@ -7447,10 +7447,22 @@ export function getChatRoomBGMs_args(
 				[8, 3, Pb1_V7(param.syncReason)],
 			];
 }
+export function GetChatappRequest(
+	param?: PartialDeep<LINETypes.GetChatappRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.chatappId],
+				[11, 2, param.language],
+			];
+}
 export function getChatapp_args(
 	param?: PartialDeep<LINETypes.getChatapp_args> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [[2, 1, param.favorite]];
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetChatappRequest(param.request)]];
 }
 export function getChats_args(
 	param?: PartialDeep<LINETypes.getChats_args> | undefined,

@@ -31719,8 +31719,8 @@ export const Thrift: LooseType = {
 	getChatapp_args: [
 		{
 			fid: 1,
-			name: "favorite",
-			type: 2,
+			name: "request",
+			struct: "GetChatappRequest",
 		},
 	],
 	getChatapp_result: [
@@ -31731,48 +31731,8 @@ export const Thrift: LooseType = {
 		},
 		{
 			fid: 1,
-			name: "hwid",
-			type: 11,
-		},
-		{
-			fid: 2,
-			name: "secureMessage",
-			type: 11,
-		},
-		{
-			fid: 3,
-			name: "applicationType",
-			type: 8,
-		},
-		{
-			fid: 4,
-			name: "applicationVersion",
-			type: 11,
-		},
-		{
-			fid: 5,
-			name: "userSessionId",
-			type: 11,
-		},
-		{
-			fid: 6,
-			name: "actionId",
-			type: 10,
-		},
-		{
-			fid: 7,
-			name: "screen",
-			type: 11,
-		},
-		{
-			fid: 8,
-			name: "bannerStartedAt",
-			type: 10,
-		},
-		{
-			fid: 9,
-			name: "bannerShownFor",
-			type: 10,
+			name: "e",
+			struct: "ChatappException",
 		},
 	],
 	getChats_args: [

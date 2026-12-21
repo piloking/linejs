@@ -17777,20 +17777,12 @@ export interface getChatRoomBGMs_result {
 }
 
 export interface getChatapp_args {
-	favorite: boolean;
+	request: GetChatappRequest;
 }
 
 export interface getChatapp_result {
 	success: GetChatappResponse;
-	hwid: string;
-	secureMessage: string;
-	applicationType: number;
-	applicationVersion: string;
-	userSessionId: string;
-	actionId: Int64;
-	screen: string;
-	bannerStartedAt: Int64;
-	bannerShownFor: Int64;
+	e: ChatappException;
 }
 
 export interface getChats_args {
