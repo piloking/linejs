@@ -36,7 +36,15 @@ export class LiffService implements BaseService {
 			...options,
 		};
 
-		let context: NestedArray[0] = [12, 1, []];
+		// LiffContext union fid 1 is LiffNoneContext (empty struct).
+		// The writer omits empty struct fields, so [12, 1, []] would
+		// emit nothing and leave an empty union (STOP only), which
+		// the server rejects with TApplicationException
+		// PROTOCOL_ERROR "Unrecognized type 0". [null] is the sentinel
+		// that writes the field header + STOP. None is the correct
+		// context outside a talk (APK majority); chat/squareChat only
+		// when launched from that talk.
+		let context: NestedArray[0] = [12, 1, [null]];
 		let chaLINETypes;
 		let chat: NestedArray[0];
 		if (chatMid) {

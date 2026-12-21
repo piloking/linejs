@@ -357,6 +357,28 @@ export class RequestClient {
 				retryAfterMs,
 			);
 		}
+		// Thrift EXCEPTION mtype (3): body is TApplicationException
+		// {1: message, 2: type}, not the declared _result struct.
+		// Renaming it as _result mislabels message/type as the
+		// declared exception fields (e.g. issueLiffView none-context
+		// PROTOCOL_ERROR showed as liffException/talkException).
+		if (res._info?.mtype === 3) {
+			const appError = {
+				name: "TApplicationException",
+				message: typeof res.data[1] === "string" ? res.data[1] : undefined,
+				type: typeof res.data[2] === "number" ? res.data[2] : undefined,
+			};
+			throw attachHttpInfo(
+				new InternalError(
+					"RequestError",
+					`Request internal failed, ${methodName}(${path}) -> ` +
+						`TApplicationException: ${JSON.stringify(appError)}`,
+					appError,
+				),
+				response.status,
+				retryAfterMs,
+			);
+		}
 		// Field 0 is the result. A result of false, 0 or "" is still a result,
 		// so only a missing field 0 next to other fields (an exception) is an
 		// error; a void method replies with no fields at all.

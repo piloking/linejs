@@ -393,3 +393,26 @@ test("request — abort during the encrypted-404 direct retry rejects with the r
 	assert.deepEqual(urls, ["https://legy.line-apps.com/enc", "https://legy.line-apps.com/S4"]);
 	assert.deepEqual(base.request.endpoint, "legy.line-apps.com");
 });
+
+// Thrift EXCEPTION mtype body is TApplicationException
+// {1: message, 2: type}; renaming it as the declared _result
+// mislabels it (issueLiffView PROTOCOL_ERROR showed as
+// liffException/talkException).
+test("request — EXCEPTION mtype surfaces as TApplicationException", async () => {
+	const body = writeThrift(
+		[[11, 1, "Unrecognized type 0"], [8, 2, 7]] as NestedArray,
+		"issueLiffView",
+		Protocols[4],
+	);
+	body[1] = 0x61; // compact header: mtype 3 (EXCEPTION), version 1
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: () => Promise.resolve(new Response(new Uint8Array(body))),
+	});
+	const error = await assertRejects(() =>
+		base.request.request([], "issueLiffView", 4, true, "/LIFF1")
+	);
+	assert.include(error.message, "TApplicationException");
+	assert.include(error.message, "Unrecognized type 0");
+	assert.notInclude(error.message, "liffException");
+});

@@ -4597,10 +4597,19 @@ export function LiffSquareChatContext(
 ): NestedArray {
 	return typeof param === "undefined" ? [] : [[11, 1, param.squareChatMid]];
 }
+export function LiffNoneContext(param?: unknown): NestedArray {
+	// Empty struct: [null] sentinel so the writer emits the field
+	// header + STOP instead of omitting the field entirely.
+	return typeof param === "undefined" ? [] : [null];
+}
 export function Qj_C13595l(param?: PartialDeep<LINETypes.Qj_C13595l> | undefined): NestedArray {
 	return typeof param === "undefined"
 		? []
-		: [, [12, 2, LiffChatContext(param.chat)], [12, 3, LiffSquareChatContext(param.squareChat)]];
+		: [
+				[12, 1, LiffNoneContext(param.none)],
+				[12, 2, LiffChatContext(param.chat)],
+				[12, 3, LiffSquareChatContext(param.squareChat)],
+			];
 }
 export function Qj_EnumC13584a(
 	param: LINETypes.Qj_EnumC13584a | undefined,
