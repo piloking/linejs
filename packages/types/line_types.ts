@@ -16901,7 +16901,7 @@ export interface Mentionable {
 }
 
 export interface MessageStatusContents {
-	messageReactionStatus: any;
+	messageReactionStatus: SquareMessageReactionStatus;
 }
 
 export interface SquareActivityScore {

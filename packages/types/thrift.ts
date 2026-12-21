@@ -29731,7 +29731,7 @@ export const Thrift: LooseType = {
 		{
 			fid: 1,
 			name: "messageReactionStatus",
-			struct: "_any",
+			struct: "SquareMessageReactionStatus",
 		},
 	],
 	SquareActivityScore: [
