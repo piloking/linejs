@@ -31866,16 +31866,6 @@ export const Thrift: LooseType = {
 			name: "syncReason",
 			struct: "Pb1_V7",
 		},
-		{
-			fid: 0,
-			name: "success",
-			struct: "Configurations",
-		},
-		{
-			fid: 1,
-			name: "e",
-			struct: "ChannelException",
-		},
 	],
 	getConfigurations_result: [
 		{

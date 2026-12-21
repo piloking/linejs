@@ -17838,8 +17838,6 @@ export interface getConfigurations_args {
 	regionOfLocale: string;
 	carrier: string;
 	syncReason: Pb1_V7;
-	success: Configurations;
-	e: ChannelException;
 }
 
 export interface getConfigurations_result {

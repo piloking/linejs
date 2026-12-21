@@ -7506,8 +7506,6 @@ export function getConfigurations_args(
 				[11, 5, param.regionOfLocale],
 				[11, 6, param.carrier],
 				[8, 7, Pb1_V7(param.syncReason)],
-				[12, 0, Configurations(param.success)],
-				[12, 1, ChannelException(param.e)],
 			];
 }
 export function getContactCalendarEvents_args(
