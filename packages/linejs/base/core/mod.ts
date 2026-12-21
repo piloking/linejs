@@ -79,9 +79,12 @@ export type { GetSquareBotResponse, SquareBot } from "../service/squarebot/mod.t
 export { Timeline } from "../timeline/mod.ts";
 export {
 	HOME_CHANNEL_ID,
+	parseHomeCover,
 	parseNoteComment,
 	parseNotePost,
 	SQUARE_NOTE_CHANNEL_ID,
+	TIMELINE_CHANNEL_ID,
+	type HomeCover,
 	type NoteComment,
 	type NoteLikeType,
 	type NotePost,

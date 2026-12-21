@@ -128,9 +128,12 @@ export const VoomEndpoints = {
 	// TIMELINE prefix
 	timelineStatus: "/api/v57/timeline/tab/status.json",
 	timelineContents: "/api/v57/timeline/tab/contents.json",
-	// HOMEAPI prefix
+	// MYHOME_RENEWAL (/hm) prefix. Prefer base.timeline
+	// getHomeCover/getGroupCover for covers; these constants are
+	// the raw paths only.
 	homeProfile: "/api/v1/home/profile.json",
 	homeCover: "/api/v1/home/cover.json",
+	groupProfile: "/api/v1/home/groupprofile.json",
 } as const;
 
 export interface VoomClient {

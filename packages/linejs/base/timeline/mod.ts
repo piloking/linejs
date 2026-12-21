@@ -39,6 +39,59 @@ export const HOME_CHANNEL_ID = "1341209850";
  */
 export const SQUARE_NOTE_CHANNEL_ID = "1657618623";
 
+/**
+ * TIMELINE channel. The APK (26.19.2 smali) issues this channel's
+ * token for the /hm (MYHOME_RENEWAL) home-cover endpoints below,
+ * while vyline live-verified the user cover endpoint with the HOME
+ * channel (1341209850) and the official Chrome extension also issues
+ * HOME for its cover call. The sources disagree and neither form
+ * has been re-measured from linejs, so getHomeCover/getGroupCover
+ * try HOME first (the live-verified one) and retry exactly once
+ * with TIMELINE only on an auth failure (HTTP or envelope
+ * 401/403, or HOME token issuance failing). This is a deliberate,
+ * documented two-channel probe, not a silent fallback: any other
+ * error surfaces immediately, and once one channel is measured
+ * live the other attempt should be removed.
+ */
+export const TIMELINE_CHANNEL_ID = "1341209950";
+
+/**
+ * Profile/group cover (背景画像) as returned by
+ * GET /hm/api/v1/home/cover.json (user) and
+ * GET /hm/api/v1/home/groupprofile.json (group), both on
+ * gw.line.naver.jp. `url` is the display URL built from
+ * coverObsInfo as https://obs.line-apps.com/r/<serviceName>/
+ * <obsNamespace>/<objectId> (serviceName/obsNamespace default to
+ * myhome/c, the vyline live-verified values, when the response
+ * omits them). A cover that was never set (isDefaultCover=true,
+ * or no coverObsInfo/objectId) is reported as null by the
+ * getters, never as a HomeCover.
+ */
+export interface HomeCover {
+	/** Display URL of the cover image. */
+	url: string;
+	/** coverObsInfo.objectId. */
+	objectId: string;
+	/** coverObsInfo.serviceName (default "myhome"). */
+	serviceName: string;
+	/** coverObsInfo.obsNamespace (default "c"). */
+	obsNamespace: string;
+	/** coverObsInfo.type: "PHOTO" | "VIDEO" | "ANIGIF" | "SNAP". */
+	type?: string;
+	width?: number;
+	height?: number;
+	/** coverObsInfo.hash, when present. */
+	hash?: string;
+	/** Display URL of videoCoverObsInfo, when the cover has one. */
+	videoUrl?: string;
+	/** homeId from the response, or the requested one. */
+	homeId: string;
+	/** profileId from the response (multi-profile), when present. */
+	profileId?: string;
+	/** Raw ProfileCover object as returned, for unmodelled fields. */
+	raw: LooseType;
+}
+
 export type NoteLikeType = "1001" | "1002" | "1003" | "1004" | "1005" | "1006";
 
 export interface NotePost {
@@ -162,9 +215,7 @@ function pickBool(raw: RawRecord, keys: string[]): boolean | undefined {
 	return undefined;
 }
 
-function noteAuthorOf(
-	raw: RawRecord,
-): { mid: string; name?: string; pictureUrl?: string } {
+function noteAuthorOf(raw: RawRecord): { mid: string; name?: string; pictureUrl?: string } {
 	// Real wire form carries the author under
 	// userInfo { mid, nickname, pictureUrl, ... }
 	// on both posts and comments; older spellings stay as fallbacks.
@@ -199,8 +250,7 @@ function noteAuthorOf(
 			"picturePath",
 			"thumbnailUrl",
 			"iconUrl",
-		]) ??
-		pickString(raw, ["authorPictureUrl", "pictureUrl", "profileImageUrl"]);
+		]) ?? pickString(raw, ["authorPictureUrl", "pictureUrl", "profileImageUrl"]);
 	return { mid, name, pictureUrl };
 }
 
@@ -360,12 +410,76 @@ export function parseNoteComment(rawInput: unknown, fallback?: Partial<NoteComme
 	};
 }
 
+function coverObsUrl(obs: RawRecord): string | undefined {
+	const objectId = pickString(obs, ["objectId"]);
+	if (!objectId) return undefined;
+	const serviceName = pickString(obs, ["serviceName"]) ?? "myhome";
+	const obsNamespace = pickString(obs, ["obsNamespace"]) ?? "c";
+	return (
+		"https://obs.line-apps.com/r/" +
+		[serviceName, obsNamespace, objectId].map(encodeURIComponent).join("/")
+	);
+}
+
+/**
+ * Tolerant ProfileCover -> HomeCover mapping. Accepts the bare
+ * ProfileCover object and the envelopes seen around it
+ * ({ code, message, result } from the /hm gateway, { message,
+ * data } from the Chrome extension's timeline cover call).
+ * Returns null when the cover was never set: isDefaultCover=true
+ * (vyline treats the default cover as unset and does not display
+ * it), or coverObsInfo/objectId is missing.
+ */
+export function parseHomeCover(rawInput: unknown, fallbackHomeId = ""): HomeCover | null {
+	let raw = asRecord(rawInput);
+	// Unwrap one envelope level at a time; the ProfileCover fields
+	// themselves decide when to stop.
+	for (let depth = 0; depth < 3; depth++) {
+		if ("coverObsInfo" in raw || "isDefaultCover" in raw) break;
+		const inner = asRecord(raw.result ?? raw.data);
+		if (!Object.keys(inner).length) break;
+		raw = inner;
+	}
+	if (pickBool(raw, ["isDefaultCover"]) === true) return null;
+	const obs = asRecord(raw.coverObsInfo);
+	const url = coverObsUrl(obs);
+	const objectId = pickString(obs, ["objectId"]);
+	if (!url || !objectId) return null;
+	const videoUrl = coverObsUrl(asRecord(raw.videoCoverObsInfo));
+	const type = pickString(obs, ["type"]);
+	const width = pickNumber(obs, ["width"]);
+	const height = pickNumber(obs, ["height"]);
+	const hash = pickString(obs, ["hash"]);
+	const profileId = pickString(raw, ["profileId"]);
+	return {
+		url,
+		objectId,
+		serviceName: pickString(obs, ["serviceName"]) ?? "myhome",
+		obsNamespace: pickString(obs, ["obsNamespace"]) ?? "c",
+		...(type ? { type } : {}),
+		...(width !== undefined ? { width } : {}),
+		...(height !== undefined ? { height } : {}),
+		...(hash ? { hash } : {}),
+		...(videoUrl ? { videoUrl } : {}),
+		homeId: pickString(raw, ["homeId"]) ?? fallbackHomeId,
+		...(profileId ? { profileId } : {}),
+		raw: raw as LooseType,
+	};
+}
+
 function channelAccessTokenOf(response: unknown): string {
 	if (typeof response === "string") return response;
 	const raw = asRecord(response);
 	// channelAccessToken is the token the note/timeline gateways accept;
 	// the legacy token field is only a compatibility fallback.
 	return pickString(raw, ["channelAccessToken", "token"]) ?? "";
+}
+
+interface CoverRequestResult {
+	status: number;
+	code?: number;
+	message?: string;
+	body: unknown;
 }
 
 interface NoteRequestOptions {
@@ -1546,6 +1660,106 @@ export class Timeline {
 
 	public unlikeSquareNote(options: { homeId: string; postId: string }): Promise<NotePost> {
 		return this.#unlikeNote(SQUARE_NOTE_HOME, options);
+	}
+
+	// ---------------------------------------------------------------------
+	// Home covers (user/group 背景画像): /hm on gw.line.naver.jp.
+	// Channel choice is the documented HOME-then-TIMELINE probe
+	// described at TIMELINE_CHANNEL_ID; not live-verified from
+	// linejs yet (vyline verified HOME for the user endpoint).
+	// ---------------------------------------------------------------------
+
+	async #coverRequest(
+		channelId: string,
+		path: string,
+		query: Record<string, string | undefined>,
+	): Promise<CoverRequestResult> {
+		const channelToken = await this.#channelToken(channelId, true);
+		const params = new URLSearchParams();
+		for (const [key, value] of Object.entries(query)) {
+			if (value !== undefined) params.set(key, value);
+		}
+		const response = await this.client.fetch(`https://gw.line.naver.jp/hm${path}?${params}`, {
+			method: "GET",
+			headers: this.#timelineHeaderSet(channelToken),
+		});
+		const text = await response.text();
+		let body: unknown = null;
+		if (text) {
+			try {
+				body = JSON.parse(text);
+			} catch {
+				body = null;
+			}
+		}
+		const envelope = asRecord(body);
+		return {
+			status: response.status,
+			code: typeof envelope.code === "number" ? envelope.code : undefined,
+			message: typeof envelope.message === "string" ? envelope.message : undefined,
+			body,
+		};
+	}
+
+	async #getCover(path: string, homeId: string, profileId?: string): Promise<HomeCover | null> {
+		if (!homeId) throw new InternalError("CoverError", "homeId is required");
+		const query = { homeId, profileId };
+		// HOME first (vyline live-verified, Chrome extension agrees);
+		// on an auth failure only, retry once with TIMELINE (the
+		// APK's channel for /hm). See TIMELINE_CHANNEL_ID. A HOME
+		// token-issuance failure counts as an auth failure here:
+		// if the account cannot mint HOME at all, TIMELINE is the
+		// only remaining documented route, and its own failure
+		// still surfaces.
+		let first: CoverRequestResult | undefined;
+		let firstError: unknown;
+		try {
+			first = await this.#coverRequest(HOME_CHANNEL_ID, path, query);
+		} catch (error) {
+			firstError = error;
+		}
+		const authFailure =
+			firstError !== undefined ||
+			first!.status === 401 ||
+			first!.status === 403 ||
+			first!.code === 401 ||
+			first!.code === 403;
+		const res = authFailure ? await this.#coverRequest(TIMELINE_CHANNEL_ID, path, query) : first!;
+		const okCode = res.code === undefined || res.code === 0 || res.code === 200;
+		if (res.status < 200 || res.status >= 300 || !okCode) {
+			throw new InternalError(
+				"CoverError",
+				`Cover API error (HTTP ${res.status}${
+					res.code !== undefined ? `, code ${res.code}` : ""
+				}): ${res.message ?? ""}`,
+				{ status: res.status, code: res.code },
+			);
+		}
+		return parseHomeCover(res.body, homeId);
+	}
+
+	/**
+	 * User cover (背景画像): GET /hm/api/v1/home/cover.json?homeId=
+	 * <mid>. profileId is only sent for multi-profile accounts
+	 * (APK form). Returns null when no cover is set
+	 * (isDefaultCover=true or no coverObsInfo).
+	 */
+	public getHomeCover(
+		homeId: string,
+		options: { profileId?: string } = {},
+	): Promise<HomeCover | null> {
+		return this.#getCover("/api/v1/home/cover.json", homeId, options.profileId);
+	}
+
+	/**
+	 * Group cover (背景画像): GET /hm/api/v1/home/groupprofile.json?
+	 * homeId=<groupMid>. Same ProfileCover shape as the user cover;
+	 * returns null when no cover is set. Not live-verified yet
+	 * (APK form; the Chrome extension does not call this and reuses
+	 * the group picturePath instead).
+	 */
+	public getGroupCover(groupMid: string): Promise<HomeCover | null> {
+		return this.#getCover("/api/v1/home/groupprofile.json", groupMid);
 	}
 
 	public async sharePost(options: {

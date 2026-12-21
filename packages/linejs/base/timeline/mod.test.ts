@@ -3,9 +3,11 @@ import { assertRejects } from "../../test/assert.ts";
 import { BaseClient } from "../core/mod.ts";
 import {
 	HOME_CHANNEL_ID,
+	parseHomeCover,
 	parseNoteComment,
 	parseNotePost,
 	SQUARE_NOTE_CHANNEL_ID,
+	TIMELINE_CHANNEL_ID,
 	Timeline,
 } from "./mod.ts";
 
@@ -742,10 +744,7 @@ test("parseNotePost reads userInfo author, embedded comments and media-only cont
 	assert.deepEqual(post.comments[0].postId, "post-dummy-1");
 	assert.deepEqual(post.comments[0].authorMid, "u-dummy-commenter-1");
 	assert.deepEqual(post.comments[0].authorName, "Dummy Commenter One");
-	assert.deepEqual(
-		post.comments[0].authorPictureUrl,
-		"https://example.invalid/c1.png",
-	);
+	assert.deepEqual(post.comments[0].authorPictureUrl, "https://example.invalid/c1.png");
 	assert.deepEqual(post.comments[0].createdTime, 1700000002000);
 	assert.deepEqual(post.comments[1].authorMid, "u-dummy-commenter-2");
 	assert.deepEqual(post.comments[1].authorName, "Dummy Commenter Two");
@@ -870,4 +869,153 @@ test("parseNotePost omits linkPreview without additionalContents or targetUrl", 
 		parseNotePost(base, { linkPreview: fallbackPreview }).linkPreview,
 		fallbackPreview,
 	);
+});
+
+// ---------------------------------------------------------------------
+// Home covers (user/group 背景画像)
+// ---------------------------------------------------------------------
+
+const coverResult = (overrides: Record<string, unknown> = {}) => ({
+	homeId: "u-target",
+	coverObsInfo: {
+		type: "PHOTO",
+		objectId: "cover-obj-1",
+		serviceName: "myhome",
+		obsNamespace: "c",
+		hash: "cover-hash",
+		width: 1080,
+		height: 878,
+	},
+	isDefaultCover: false,
+	...overrides,
+});
+
+test("getHomeCover uses HOME channel on gw /hm cover.json and builds the OBS url", async () => {
+	const { base, requests, issued } = setup(() => ok(coverResult()));
+	const cover = await base.timeline.getHomeCover("u-target");
+	assert.deepEqual(issued, [HOME_CHANNEL_ID]);
+	assert.deepEqual(requests.length, 1);
+	assert.deepEqual(requests[0].method, "GET");
+	assert.deepEqual(requests[0].url.origin, "https://gw.line.naver.jp");
+	assert.deepEqual(requests[0].url.pathname, "/hm/api/v1/home/cover.json");
+	assert.deepEqual(requests[0].url.searchParams.get("homeId"), "u-target");
+	assert.deepEqual(requests[0].url.searchParams.get("profileId"), null);
+	assert.deepEqual(
+		requests[0].headers.get("x-line-channeltoken"),
+		`channel-access-token-${HOME_CHANNEL_ID}`,
+	);
+	assert.isOk(cover);
+	assert.deepEqual(cover!.url, "https://obs.line-apps.com/r/myhome/c/cover-obj-1");
+	assert.deepEqual(cover!.objectId, "cover-obj-1");
+	assert.deepEqual(cover!.serviceName, "myhome");
+	assert.deepEqual(cover!.obsNamespace, "c");
+	assert.deepEqual(cover!.type, "PHOTO");
+	assert.deepEqual(cover!.width, 1080);
+	assert.deepEqual(cover!.height, 878);
+	assert.deepEqual(cover!.homeId, "u-target");
+});
+
+test("getHomeCover sends profileId only when given", async () => {
+	const { base, requests } = setup(() => ok(coverResult({ profileId: "p-1" })));
+	const cover = await base.timeline.getHomeCover("u-target", { profileId: "p-1" });
+	assert.deepEqual(requests[0].url.searchParams.get("profileId"), "p-1");
+	assert.deepEqual(cover!.profileId, "p-1");
+});
+
+test("getGroupCover uses groupprofile.json with homeId=groupMid", async () => {
+	const { base, requests, issued } = setup(() => ok(coverResult({ homeId: "c-group" })));
+	const cover = await base.timeline.getGroupCover("c-group");
+	assert.deepEqual(issued, [HOME_CHANNEL_ID]);
+	assert.deepEqual(requests[0].url.pathname, "/hm/api/v1/home/groupprofile.json");
+	assert.deepEqual(requests[0].url.searchParams.get("homeId"), "c-group");
+	assert.deepEqual(cover!.url, "https://obs.line-apps.com/r/myhome/c/cover-obj-1");
+	assert.deepEqual(cover!.homeId, "c-group");
+});
+
+test("cover getters return null for a default/unset cover", async () => {
+	for (const result of [
+		coverResult({ isDefaultCover: true }),
+		{ homeId: "u-target", isDefaultCover: false },
+		coverResult({ coverObsInfo: { serviceName: "myhome", obsNamespace: "c" } }),
+	]) {
+		const { base } = setup(() => ok(result));
+		assert.deepEqual(await base.timeline.getHomeCover("u-target"), null);
+	}
+	const { base } = setup(() => ok(coverResult({ isDefaultCover: true })));
+	assert.deepEqual(await base.timeline.getGroupCover("c-group"), null);
+});
+
+test("getHomeCover retries once with TIMELINE on a HOME auth failure", async () => {
+	// Sources disagree on the /hm channel (APK: TIMELINE, vyline/
+	// Chrome extension: HOME); an envelope 401 on HOME must probe
+	// TIMELINE exactly once, with the TIMELINE channel token.
+	const { base, requests, issued } = setup((req) =>
+		req.headers.get("x-line-channeltoken") === `channel-access-token-${HOME_CHANNEL_ID}`
+			? Response.json({ code: 401, message: "unauthorized", result: null })
+			: ok(coverResult()),
+	);
+	const cover = await base.timeline.getHomeCover("u-target");
+	assert.deepEqual(issued, [HOME_CHANNEL_ID, TIMELINE_CHANNEL_ID]);
+	assert.deepEqual(requests.length, 2);
+	assert.deepEqual(
+		requests[1].headers.get("x-line-channeltoken"),
+		`channel-access-token-${TIMELINE_CHANNEL_ID}`,
+	);
+	assert.deepEqual(cover!.url, "https://obs.line-apps.com/r/myhome/c/cover-obj-1");
+});
+
+test("getHomeCover retries with TIMELINE when HOME token issuance fails", async () => {
+	const { base, issued } = setup(() => ok(coverResult()), {
+		issue: (channelId) =>
+			channelId === HOME_CHANNEL_ID
+				? Promise.reject(new Error("issue failed"))
+				: Promise.resolve({
+						channelAccessToken: `channel-access-token-${channelId}`,
+					}),
+		approve: () => Promise.reject(new Error("approve failed")),
+	});
+	const cover = await base.timeline.getHomeCover("u-target");
+	assert.deepEqual(issued, [HOME_CHANNEL_ID, TIMELINE_CHANNEL_ID]);
+	assert.isOk(cover);
+});
+
+test("getHomeCover does not retry TIMELINE on a non-auth error", async () => {
+	const { base, requests, issued } = setup(() =>
+		Response.json({ code: 500, message: "boom", result: null }, { status: 500 }),
+	);
+	await assertRejects(() => base.timeline.getHomeCover("u-target"), /Cover API error/);
+	assert.deepEqual(issued, [HOME_CHANNEL_ID]);
+	assert.deepEqual(requests.length, 1);
+});
+
+test("getHomeCover surfaces the TIMELINE error when both channels fail auth", async () => {
+	const { base, requests } = setup(() =>
+		Response.json({ code: 403, message: "forbidden", result: null }, { status: 403 }),
+	);
+	await assertRejects(() => base.timeline.getHomeCover("u-target"), /HTTP 403, code 403/);
+	assert.deepEqual(requests.length, 2);
+});
+
+test("parseHomeCover defaults serviceName/obsNamespace and unwraps data envelope", () => {
+	const cover = parseHomeCover(
+		{ message: "OK", data: { coverObsInfo: { objectId: "obj-2" } } },
+		"u-target",
+	);
+	assert.deepEqual(cover!.url, "https://obs.line-apps.com/r/myhome/c/obj-2");
+	assert.deepEqual(cover!.homeId, "u-target");
+	assert.deepEqual(parseHomeCover(null), null);
+	assert.deepEqual(parseHomeCover({ isDefaultCover: true }), null);
+});
+
+test("parseHomeCover exposes videoCoverObsInfo as videoUrl", () => {
+	const cover = parseHomeCover(
+		coverResult({
+			videoCoverObsInfo: {
+				objectId: "video-obj",
+				serviceName: "myhome",
+				obsNamespace: "vc",
+			},
+		}),
+	);
+	assert.deepEqual(cover!.videoUrl, "https://obs.line-apps.com/r/myhome/vc/video-obj");
 });
