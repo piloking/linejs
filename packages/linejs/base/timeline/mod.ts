@@ -74,6 +74,30 @@ export interface NotePost {
 	raw: LooseType;
 }
 
+/**
+ * Options for listGroupNotes / listSquareNotes.
+ *
+ * Paging (APK analysis 2026-12-21, not live-verified): the list
+ * query accepts an optional cursor — postId plus updatedTime and/or
+ * createdTime (epoch milliseconds, as on NotePost) — alongside
+ * postLimit. To fetch the next page, pass the last (oldest) note of
+ * the current page as the cursor: its postId and updatedTime, or
+ * createdTime. Whether the server includes the cursor note itself
+ * in the next page or starts strictly after it is unverified, so
+ * callers should dedupe by postId when appending pages. Omitting
+ * the cursor fetches the first (newest) page, as before.
+ */
+export interface NoteListOptions {
+	homeId: string;
+	postLimit?: number;
+	/** Paging cursor: postId of the last note of the previous page. */
+	postId?: string;
+	/** Paging cursor: that note's updatedTime (epoch milliseconds). */
+	updatedTime?: number;
+	/** Paging cursor alternative: that note's createdTime (epoch ms). */
+	createdTime?: number;
+}
+
 export interface NoteComment {
 	commentId: string;
 	postId: string;
@@ -1095,10 +1119,7 @@ export class Timeline {
 			.sort((a, b) => a.createdTime - b.createdTime);
 	}
 
-	async #listNotes(
-		home: NoteHomeConfig,
-		options: { homeId: string; postLimit?: number },
-	): Promise<NotePost[]> {
+	async #listNotes(home: NoteHomeConfig, options: NoteListOptions): Promise<NotePost[]> {
 		const result = await this.#noteHomeRequest(home, "/api/v57/post/list.json", {
 			query: {
 				homeId: options.homeId,
@@ -1107,6 +1128,12 @@ export class Timeline {
 				commentLimit: 0,
 				showVideoPostsOnly: false,
 				postLimit: options.postLimit ?? 20,
+				// Paging cursor (see NoteListOptions); empty/0 values
+				// are omitted so a cursor-less call stays the plain
+				// first-page query.
+				postId: options.postId || undefined,
+				updatedTime: options.updatedTime || undefined,
+				createdTime: options.createdTime || undefined,
 			},
 			lhm: "GET",
 		});
@@ -1395,8 +1422,12 @@ export class Timeline {
 		);
 	}
 
-	/** Group notes in a group chat (homeId = group mid, "c..."). */
-	public listGroupNotes(options: { homeId: string; postLimit?: number }): Promise<NotePost[]> {
+	/**
+	 * Group notes in a group chat (homeId = group mid, "c...").
+	 * Pass a paging cursor (postId + updatedTime/createdTime of the
+	 * last note seen) for the next page; see NoteListOptions.
+	 */
+	public listGroupNotes(options: NoteListOptions): Promise<NotePost[]> {
 		return this.#listNotes(GROUP_NOTE_HOME, options);
 	}
 
@@ -1456,7 +1487,12 @@ export class Timeline {
 	// when provided; whether the server requires it, and whether it is
 	// the squareMemberMid, is unverified.
 
-	public listSquareNotes(options: { homeId: string; postLimit?: number }): Promise<NotePost[]> {
+	/**
+	 * Square notes (homeId = Square mid, "s..."). Pass a paging
+	 * cursor (postId + updatedTime/createdTime of the last note
+	 * seen) for the next page; see NoteListOptions.
+	 */
+	public listSquareNotes(options: NoteListOptions): Promise<NotePost[]> {
 		return this.#listNotes(SQUARE_NOTE_HOME, options);
 	}
 
