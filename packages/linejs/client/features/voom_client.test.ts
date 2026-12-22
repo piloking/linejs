@@ -8,6 +8,7 @@ function makeFake() {
 		base: {
 			profile: { mid: "u-test-mid" },
 			request: {
+				endpoint: "legy-jp.line-apps.com",
 				systemType: "ANDROID\t26.6.2",
 				userAgent: "Line/26.6.2",
 			},
@@ -60,7 +61,7 @@ test("VoomClient.call — X-Line-ChannelToken + X-Line-Mid headers (live-verifie
 	assert.deepEqual(r.code, 200);
 	assert.isOk(r.result);
 	assert.deepEqual(fetched.length, 1);
-	assert.deepEqual(fetched[0].url, "https://gw.line.naver.jp/mh/api/v57/post/list.json");
+	assert.deepEqual(fetched[0].url, "https://legy-jp.line-apps.com/mh/api/v57/post/list.json");
 	assert.deepEqual(fetched[0].headers["X-Line-ChannelToken"], "tok-1341209950");
 	assert.deepEqual(fetched[0].headers["X-Line-Mid"], "u-test-mid");
 });

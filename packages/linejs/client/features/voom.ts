@@ -1,6 +1,6 @@
 // VOOM / MyHome / Note / Album REST helpers. Routing prefix table +
 // X-Line-ChannelToken auth — all from smali (m98/v$a, ps5/j) and
-// live-verified against gw.line.naver.jp.
+// live-verified against gw.line.naver.jp (same content as legy-jp).
 import type { Client } from "../mod.ts";
 
 /** Channel ids from smali t98.a$b. */
@@ -15,7 +15,7 @@ export const VoomChannelId = {
 
 /**
  * Routing prefix per MH-family service, from smali ps5/j enum.
- * All 11 prefixes live-verified against gw.line.naver.jp — gateway
+ * All 11 prefixes live-verified against gw.line.naver.jp — the gateway
  * routes the request and returns a structured response (LINE code or
  * Spring error from the right upstream).
  */
@@ -44,7 +44,7 @@ export interface VoomRestOptions {
 	body?: unknown;
 	channelToken?: string;
 	extraHeaders?: Record<string, string>;
-	/** Full host override (default gw.line.naver.jp). */
+	/** Full host override (default: configured RPC host, request.endpoint). */
 	host?: string;
 }
 
@@ -58,7 +58,7 @@ export async function voomRest<T = unknown>(
 	client: Client,
 	opts: VoomRestOptions,
 ): Promise<VoomRestResponse<T>> {
-	const host = opts.host ?? "gw.line.naver.jp";
+	const host = opts.host ?? client.base.request.endpoint;
 	const prefix = VoomRoutingPrefix[opts.routing ?? "MYHOME"];
 	const method = opts.method ?? (opts.body !== undefined ? "POST" : "GET");
 	const path = opts.path.startsWith("/") ? opts.path : "/" + opts.path;

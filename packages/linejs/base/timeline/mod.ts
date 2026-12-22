@@ -51,8 +51,9 @@ export const TIMELINE_CHANNEL_ID = "1341209950";
 /**
  * Profile/group cover (背景画像) as returned by
  * GET /hm/api/v1/home/cover.json (user) and
- * GET /hm/api/v1/home/groupprofile.json (group), both on
- * gw.line.naver.jp. `url` is the display URL built from
+ * GET /hm/api/v1/home/groupprofile.json (group), both on the
+ * configured RPC host (request.endpoint; gw.line.naver.jp and
+ * legy-jp.line-apps.com serve the same content). `url` is the display URL built from
  * coverObsInfo as https://obs.line-apps.com/r/<serviceName>/
  * <obsNamespace>/<objectId> (serviceName/obsNamespace default to
  * myhome/c, the vyline live-verified values, when the response
@@ -1656,7 +1657,7 @@ export class Timeline {
 	}
 
 	// ---------------------------------------------------------------------
-	// Home covers (user/group 背景画像): /hm on gw.line.naver.jp,
+	// Home covers (user/group 背景画像): /hm on the configured RPC host,
 	// HOME channel (1341209850) fixed; live-verified on a real
 	// device 2026-12-22.
 	// ---------------------------------------------------------------------
@@ -1671,7 +1672,7 @@ export class Timeline {
 		for (const [key, value] of Object.entries(query)) {
 			if (value !== undefined) params.set(key, value);
 		}
-		const response = await this.client.fetch(`https://gw.line.naver.jp/hm${path}?${params}`, {
+		const response = await this.client.fetch(`https://${this.client.request.endpoint}/hm${path}?${params}`, {
 			method: "GET",
 			headers: this.#timelineHeaderSet(channelToken),
 		});

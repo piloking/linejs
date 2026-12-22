@@ -889,13 +889,13 @@ const coverResult = (overrides: Record<string, unknown> = {}) => ({
 	...overrides,
 });
 
-test("getHomeCover uses HOME channel on gw /hm cover.json and builds the OBS url", async () => {
+test("getHomeCover uses HOME channel on the RPC host /hm cover.json and builds the OBS url", async () => {
 	const { base, requests, issued } = setup(() => ok(coverResult()));
 	const cover = await base.timeline.getHomeCover("u-target");
 	assert.deepEqual(issued, [HOME_CHANNEL_ID]);
 	assert.deepEqual(requests.length, 1);
 	assert.deepEqual(requests[0].method, "GET");
-	assert.deepEqual(requests[0].url.origin, "https://gw.line.naver.jp");
+	assert.deepEqual(requests[0].url.origin, "https://legy-jp.line-apps.com");
 	assert.deepEqual(requests[0].url.pathname, "/hm/api/v1/home/cover.json");
 	assert.deepEqual(requests[0].url.searchParams.get("homeId"), "u-target");
 	assert.deepEqual(requests[0].url.searchParams.get("profileId"), null);
