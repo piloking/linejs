@@ -7,7 +7,6 @@ import {
 	parseNoteComment,
 	parseNotePost,
 	SQUARE_NOTE_CHANNEL_ID,
-	TIMELINE_CHANNEL_ID,
 	Timeline,
 } from "./mod.ts";
 
@@ -945,55 +944,34 @@ test("cover getters return null for a default/unset cover", async () => {
 	assert.deepEqual(await base.timeline.getGroupCover("c-group"), null);
 });
 
-test("getHomeCover retries once with TIMELINE on a HOME auth failure", async () => {
-	// Sources disagree on the /hm channel (APK: TIMELINE, vyline/
-	// Chrome extension: HOME); an envelope 401 on HOME must probe
-	// TIMELINE exactly once, with the TIMELINE channel token.
-	const { base, requests, issued } = setup((req) =>
-		req.headers.get("x-line-channeltoken") === `channel-access-token-${HOME_CHANNEL_ID}`
-			? Response.json({ code: 401, message: "unauthorized", result: null })
-			: ok(coverResult()),
+test("getHomeCover surfaces an auth failure without trying another channel", async () => {
+	// HOME (1341209850) is fixed for covers, live-verified
+	// 2026-12-22; an envelope 401 must surface, not probe TIMELINE.
+	const { base, requests, issued } = setup(() =>
+		Response.json({ code: 401, message: "unauthorized", result: null }),
 	);
-	const cover = await base.timeline.getHomeCover("u-target");
-	assert.deepEqual(issued, [HOME_CHANNEL_ID, TIMELINE_CHANNEL_ID]);
-	assert.deepEqual(requests.length, 2);
-	assert.deepEqual(
-		requests[1].headers.get("x-line-channeltoken"),
-		`channel-access-token-${TIMELINE_CHANNEL_ID}`,
-	);
-	assert.deepEqual(cover!.url, "https://obs.line-apps.com/r/myhome/c/cover-obj-1");
+	await assertRejects(() => base.timeline.getHomeCover("u-target"), /code 401/);
+	assert.deepEqual(issued, [HOME_CHANNEL_ID]);
+	assert.deepEqual(requests.length, 1);
 });
 
-test("getHomeCover retries with TIMELINE when HOME token issuance fails", async () => {
-	const { base, issued } = setup(() => ok(coverResult()), {
-		issue: (channelId) =>
-			channelId === HOME_CHANNEL_ID
-				? Promise.reject(new Error("issue failed"))
-				: Promise.resolve({
-						channelAccessToken: `channel-access-token-${channelId}`,
-					}),
+test("getHomeCover surfaces a HOME token issuance failure", async () => {
+	const { base, requests, issued } = setup(() => ok(coverResult()), {
+		issue: () => Promise.reject(new Error("issue failed")),
 		approve: () => Promise.reject(new Error("approve failed")),
 	});
-	const cover = await base.timeline.getHomeCover("u-target");
-	assert.deepEqual(issued, [HOME_CHANNEL_ID, TIMELINE_CHANNEL_ID]);
-	assert.isOk(cover);
+	await assertRejects(() => base.timeline.getHomeCover("u-target"));
+	assert.deepEqual(issued, [HOME_CHANNEL_ID]);
+	assert.deepEqual(requests.length, 0);
 });
 
-test("getHomeCover does not retry TIMELINE on a non-auth error", async () => {
+test("getHomeCover does not retry on a non-auth error", async () => {
 	const { base, requests, issued } = setup(() =>
 		Response.json({ code: 500, message: "boom", result: null }, { status: 500 }),
 	);
 	await assertRejects(() => base.timeline.getHomeCover("u-target"), /Cover API error/);
 	assert.deepEqual(issued, [HOME_CHANNEL_ID]);
 	assert.deepEqual(requests.length, 1);
-});
-
-test("getHomeCover surfaces the TIMELINE error when both channels fail auth", async () => {
-	const { base, requests } = setup(() =>
-		Response.json({ code: 403, message: "forbidden", result: null }, { status: 403 }),
-	);
-	await assertRejects(() => base.timeline.getHomeCover("u-target"), /HTTP 403, code 403/);
-	assert.deepEqual(requests.length, 2);
 });
 
 test("parseHomeCover defaults serviceName/obsNamespace and unwraps data envelope", () => {

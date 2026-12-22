@@ -40,18 +40,11 @@ export const HOME_CHANNEL_ID = "1341209850";
 export const SQUARE_NOTE_CHANNEL_ID = "1657618623";
 
 /**
- * TIMELINE channel. The APK (26.19.2 smali) issues this channel's
- * token for the /hm (MYHOME_RENEWAL) home-cover endpoints below,
- * while vyline live-verified the user cover endpoint with the HOME
- * channel (1341209850) and the official Chrome extension also issues
- * HOME for its cover call. The sources disagree and neither form
- * has been re-measured from linejs, so getHomeCover/getGroupCover
- * try HOME first (the live-verified one) and retry exactly once
- * with TIMELINE only on an auth failure (HTTP or envelope
- * 401/403, or HOME token issuance failing). This is a deliberate,
- * documented two-channel probe, not a silent fallback: any other
- * error surfaces immediately, and once one channel is measured
- * live the other attempt should be removed.
+ * TIMELINE channel. Not used for the /hm home-cover endpoints
+ * below: those are fixed to the HOME channel (1341209850),
+ * live-verified on a real device 2026-12-22. (The APK 26.19.2
+ * smali suggested TIMELINE for /hm, which is why an earlier
+ * revision probed it on auth failure; that probe is removed.)
  */
 export const TIMELINE_CHANNEL_ID = "1341209950";
 
@@ -1663,10 +1656,9 @@ export class Timeline {
 	}
 
 	// ---------------------------------------------------------------------
-	// Home covers (user/group 背景画像): /hm on gw.line.naver.jp.
-	// Channel choice is the documented HOME-then-TIMELINE probe
-	// described at TIMELINE_CHANNEL_ID; not live-verified from
-	// linejs yet (vyline verified HOME for the user endpoint).
+	// Home covers (user/group 背景画像): /hm on gw.line.naver.jp,
+	// HOME channel (1341209850) fixed; live-verified on a real
+	// device 2026-12-22.
 	// ---------------------------------------------------------------------
 
 	async #coverRequest(
@@ -1703,28 +1695,7 @@ export class Timeline {
 
 	async #getCover(path: string, homeId: string, profileId?: string): Promise<HomeCover | null> {
 		if (!homeId) throw new InternalError("CoverError", "homeId is required");
-		const query = { homeId, profileId };
-		// HOME first (vyline live-verified, Chrome extension agrees);
-		// on an auth failure only, retry once with TIMELINE (the
-		// APK's channel for /hm). See TIMELINE_CHANNEL_ID. A HOME
-		// token-issuance failure counts as an auth failure here:
-		// if the account cannot mint HOME at all, TIMELINE is the
-		// only remaining documented route, and its own failure
-		// still surfaces.
-		let first: CoverRequestResult | undefined;
-		let firstError: unknown;
-		try {
-			first = await this.#coverRequest(HOME_CHANNEL_ID, path, query);
-		} catch (error) {
-			firstError = error;
-		}
-		const authFailure =
-			firstError !== undefined ||
-			first!.status === 401 ||
-			first!.status === 403 ||
-			first!.code === 401 ||
-			first!.code === 403;
-		const res = authFailure ? await this.#coverRequest(TIMELINE_CHANNEL_ID, path, query) : first!;
+		const res = await this.#coverRequest(HOME_CHANNEL_ID, path, { homeId, profileId });
 		const okCode = res.code === undefined || res.code === 0 || res.code === 200;
 		if (res.status < 200 || res.status >= 300 || !okCode) {
 			throw new InternalError(
@@ -1754,9 +1725,7 @@ export class Timeline {
 	/**
 	 * Group cover (背景画像): GET /hm/api/v1/home/groupprofile.json?
 	 * homeId=<groupMid>. Same ProfileCover shape as the user cover;
-	 * returns null when no cover is set. Not live-verified yet
-	 * (APK form; the Chrome extension does not call this and reuses
-	 * the group picturePath instead).
+	 * returns null when no cover is set.
 	 */
 	public getGroupCover(groupMid: string): Promise<HomeCover | null> {
 		return this.#getCover("/api/v1/home/groupprofile.json", groupMid);
