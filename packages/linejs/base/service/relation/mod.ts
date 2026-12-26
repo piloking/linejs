@@ -134,19 +134,24 @@ export class RelationService implements BaseService {
 	}
 
 	/**
-	 * @description Find a contact by its search id (the user's LINE ID). Official
-	 * Accounts include the leading `@`, e.g. `@livecast`. Throws when nothing matches
-	 * or the id search is rate limited.
+	 * @description Find a contact by its search id (the user's LINE ID) or by a
+	 * user ticket (the identifier behind a friend-add QR code / link). Official
+	 * Account search ids include the leading `@`, e.g. `@livecast`. The request
+	 * identifier is a union: fid 1 = searchId, fid 2 = ticket. Throws when
+	 * nothing matches (unknown id, expired / exhausted ticket) or the lookup
+	 * is rate limited.
 	 */
-	public async findContactBySearchIdOrTicketV3(options: {
-		searchId: string;
-	}): Promise<LINETypes.Contact> {
-		const { searchId } = options;
+	public async findContactBySearchIdOrTicketV3(
+		options: { searchId: string } | { ticket: string },
+	): Promise<LINETypes.GetContactV3Response> {
+		const identifier: [11, number, string][] = "searchId" in options
+			? [[11, 1, options.searchId]]
+			: [[11, 2, options.ticket]];
 		return await this.client.request.request(
-			[[12, 1, [[12, 1, [[11, 1, searchId]]]]]],
+			[[12, 1, [[12, 1, identifier]]]],
 			"findContactBySearchIdOrTicketV3",
 			this.protocolType,
-			"Contact",
+			"GetContactV3Response",
 			this.requestPath,
 		);
 	}
@@ -162,7 +167,7 @@ export class RelationService implements BaseService {
 			searchId: options.userId,
 		});
 		return await this.addFriendByMid({
-			mid: contact.mid,
+			mid: contact.targetUserMid,
 			reference: '{"screen":"friendAdd:idSearch","spec":"native"}',
 			trackingMetaType: 3,
 			trackingMetaHint: options.userId,

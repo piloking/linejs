@@ -21,7 +21,7 @@ await client.relation.addFriendByUserId({
 const contact = await client.relation.findContactBySearchIdOrTicketV3({
 	searchId: "@livecast",
 });
-console.log(contact.mid, contact.displayName);
+console.log(contact.targetUserMid, contact.targetProfileDetail.profileName);
 
 // by phone number (E.164, e.g. +<country><number> without a leading 0)
 await client.relation.addFriendByPhone({

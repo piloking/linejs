@@ -28,7 +28,7 @@ function makeStubClient() {
 				) {
 					calls.push({ value, methodName, protocol, parse, path });
 					if (methodName === "findContactBySearchIdOrTicketV3") {
-						return Promise.resolve({ mid: "u-resolved" });
+						return Promise.resolve({ targetUserMid: "u-resolved" });
 					}
 					return Promise.resolve({});
 				},
@@ -40,6 +40,13 @@ function makeStubClient() {
 function decodeAddFriendRequest(value: unknown) {
 	return readThrift(writeThrift(value as NestedArray, "addFriendByMid", Protocols[4]), Protocols[4])
 		.data;
+}
+
+function decodeFindRequest(value: unknown) {
+	return readThrift(
+		writeThrift(value as NestedArray, "findContactBySearchIdOrTicketV3", Protocols[4]),
+		Protocols[4],
+	).data;
 }
 
 test("addFriendByMid serializes the RE4 request envelope and tracking metadata", async () => {
@@ -100,7 +107,7 @@ test("addFriendByUserId uses bySearchId provenance", async () => {
 			{
 				methodName: "findContactBySearchIdOrTicketV3",
 				protocol: 4,
-				parse: "Contact",
+				parse: "GetContactV3Response",
 				path: "/RE4",
 			},
 			{
@@ -119,6 +126,71 @@ test("addFriendByUserId uses bySearchId provenance", async () => {
 				1: '{"screen":"friendAdd:idSearch","spec":"native"}',
 				2: {
 					3: { 1: "alice" },
+				},
+			},
+		},
+	});
+});
+
+test("findContactBySearchIdOrTicketV3 serializes the searchId union branch (fid 1)", async () => {
+	const stub = makeStubClient();
+	const relation = new RelationService(stub.client as never);
+
+	const contact = await relation.findContactBySearchIdOrTicketV3({ searchId: "alice" });
+
+	assert.equal(contact.targetUserMid, "u-resolved");
+	assert.deepEqual(
+		stub.calls.map(({ methodName, protocol, parse, path }) => ({
+			methodName,
+			protocol,
+			parse,
+			path,
+		})),
+		[
+			{
+				methodName: "findContactBySearchIdOrTicketV3",
+				protocol: 4,
+				parse: "GetContactV3Response",
+				path: "/RE4",
+			},
+		],
+	);
+	assert.deepEqual(decodeFindRequest(stub.calls[0]!.value), {
+		1: { 1: { 1: "alice" } },
+	});
+});
+
+test("findContactBySearchIdOrTicketV3 serializes the ticket union branch (fid 2)", async () => {
+	const stub = makeStubClient();
+	const relation = new RelationService(stub.client as never);
+
+	const contact = await relation.findContactBySearchIdOrTicketV3({
+		ticket: "user-ticket-1",
+	});
+
+	assert.equal(contact.targetUserMid, "u-resolved");
+	assert.deepEqual(decodeFindRequest(stub.calls[0]!.value), {
+		1: { 1: { 2: "user-ticket-1" } },
+	});
+});
+
+test("addFriendByMid serializes byUserTicket tracking (type 4, ticket hint)", async () => {
+	const stub = makeStubClient();
+	const relation = new RelationService(stub.client as never);
+
+	await relation.addFriendByMid({
+		mid: "u-target",
+		trackingMetaType: 4,
+		trackingMetaHint: "user-ticket-1",
+	});
+
+	assert.deepEqual(decodeAddFriendRequest(stub.calls[0]!.value), {
+		1: {
+			1: 42,
+			2: "u-target",
+			3: {
+				2: {
+					4: { 1: "user-ticket-1" },
 				},
 			},
 		},
