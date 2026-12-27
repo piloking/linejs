@@ -394,6 +394,78 @@ export const enums: {
 		SquareUserSettingsAttribute & number
 	>;
 	StatusBadge: Record<StatusBadge & string, StatusBadge & number>;
+	ApplicationType__tt0_a: Record<ApplicationType__tt0_a & string, ApplicationType__tt0_a & number>;
+	Ob1_S1: Record<Ob1_S1 & string, Ob1_S1 & number>;
+	Pb1_K7: Record<Pb1_K7 & string, Pb1_K7 & number>;
+	Pb1_K7__v35_f: Record<Pb1_K7__v35_f & string, Pb1_K7__v35_f & number>;
+	SquareJoinMethodType__hu8_i: Record<
+		SquareJoinMethodType__hu8_i & string,
+		SquareJoinMethodType__hu8_i & number
+	>;
+	T70_EnumC14406j__j45_g: Record<T70_EnumC14406j__j45_g & string, T70_EnumC14406j__j45_g & number>;
+	T70_EnumC14406j__n45_f: Record<T70_EnumC14406j__n45_f & string, T70_EnumC14406j__n45_f & number>;
+	U70_c__d45_e: Record<U70_c__d45_e & string, U70_c__d45_e & number>;
+	U70_c__o45_a: Record<U70_c__o45_a & string, U70_c__o45_a & number>;
+	b45_b: Record<b45_b & string, b45_b & number>;
+	b45_c: Record<b45_c & string, b45_c & number>;
+	c45_a: Record<c45_a & string, c45_a & number>;
+	c80_EnumC18292e: Record<c80_EnumC18292e & string, c80_EnumC18292e & number>;
+	c80_EnumC18292e__q35_q: Record<c80_EnumC18292e__q35_q & string, c80_EnumC18292e__q35_q & number>;
+	e45_e: Record<e45_e & string, e45_e & number>;
+	f45_a: Record<f45_a & string, f45_a & number>;
+	f45_b: Record<f45_b & string, f45_b & number>;
+	ff0_c0: Record<ff0_c0 & string, ff0_c0 & number>;
+	ff0_c2: Record<ff0_c2 & string, ff0_c2 & number>;
+	ff0_e: Record<ff0_e & string, ff0_e & number>;
+	ff0_w1: Record<ff0_w1 & string, ff0_w1 & number>;
+	ff0_z1: Record<ff0_z1 & string, ff0_z1 & number>;
+	hu8_b2: Record<hu8_b2 & string, hu8_b2 & number>;
+	hu8_d2: Record<hu8_d2 & string, hu8_d2 & number>;
+	hu8_e2: Record<hu8_e2 & string, hu8_e2 & number>;
+	hu8_i2: Record<hu8_i2 & string, hu8_i2 & number>;
+	hu8_i5: Record<hu8_i5 & string, hu8_i5 & number>;
+	hu8_o5: Record<hu8_o5 & string, hu8_o5 & number>;
+	hu8_q5: Record<hu8_q5 & string, hu8_q5 & number>;
+	hu8_x: Record<hu8_x & string, hu8_x & number>;
+	io7_e0: Record<io7_e0 & string, io7_e0 & number>;
+	io7_i0: Record<io7_i0 & string, io7_i0 & number>;
+	io7_j0: Record<io7_j0 & string, io7_j0 & number>;
+	io7_k0: Record<io7_k0 & string, io7_k0 & number>;
+	io7_t: Record<io7_t & string, io7_t & number>;
+	io7_y: Record<io7_y & string, io7_y & number>;
+	io7_z: Record<io7_z & string, io7_z & number>;
+	iu8_e0: Record<iu8_e0 & string, iu8_e0 & number>;
+	iu8_fg: Record<iu8_fg & string, iu8_fg & number>;
+	iu8_k7: Record<iu8_k7 & string, iu8_k7 & number>;
+	iu8_ld: Record<iu8_ld & string, iu8_ld & number>;
+	iu8_p6: Record<iu8_p6 & string, iu8_p6 & number>;
+	iu8_r9: Record<iu8_r9 & string, iu8_r9 & number>;
+	iu8_v1: Record<iu8_v1 & string, iu8_v1 & number>;
+	iu8_vd: Record<iu8_vd & string, iu8_vd & number>;
+	iu8_yg: Record<iu8_yg & string, iu8_yg & number>;
+	iu8_zq: Record<iu8_zq & string, iu8_zq & number>;
+	j50_w: Record<j50_w & string, j50_w & number>;
+	kf_z: Record<kf_z & string, kf_z & number>;
+	l45_o: Record<l45_o & string, l45_o & number>;
+	m45_g: Record<m45_g & string, m45_g & number>;
+	mh7_h1: Record<mh7_h1 & string, mh7_h1 & number>;
+	mh7_m1: Record<mh7_m1 & string, mh7_m1 & number>;
+	n45_b: Record<n45_b & string, n45_b & number>;
+	p35_q0: Record<p35_q0 & string, p35_q0 & number>;
+	p58_a5: Record<p58_a5 & string, p58_a5 & number>;
+	p58_b4: Record<p58_b4 & string, p58_b4 & number>;
+	p58_c5: Record<p58_c5 & string, p58_c5 & number>;
+	p58_d: Record<p58_d & string, p58_d & number>;
+	p58_d2: Record<p58_d2 & string, p58_d2 & number>;
+	p58_k2: Record<p58_k2 & string, p58_k2 & number>;
+	p58_t: Record<p58_t & string, p58_t & number>;
+	p58_v2: Record<p58_v2 & string, p58_v2 & number>;
+	rf7_a: Record<rf7_a & string, rf7_a & number>;
+	t60_h0: Record<t60_h0 & string, t60_h0 & number>;
+	zh7_a: Record<zh7_a & string, zh7_a & number>;
+	zm7_c: Record<zm7_c & string, zm7_c & number>;
+	zm7_e: Record<zm7_e & string, zm7_e & number>;
+	zm7_f: Record<zm7_f & string, zm7_f & number>;
 } = {
 	AR0_g: {
 		ILLEGAL_ARGUMENT: 16641,
@@ -822,6 +894,11 @@ export const enums: {
 		TOO_MANY_REQUESTS: 4,
 		MALFORMED_REQUEST: 5,
 		TRACKING_META_QRCODE_FAVORED: 6,
+		TRACKING_META_UPGRADE_FAVORED: 7,
+		NOT_FOUND: 8,
+		FEATURE_RESTRICTED: 9,
+		SELF_CONTACT: 10,
+		NOT_PREMIUM: 11,
 	},
 	LN0_X0: {
 		USER: 1,
@@ -864,6 +941,8 @@ export const enums: {
 		WALLET: 101,
 		ASSET: 201,
 		SHOPPING: 301,
+		V4_TOP_AREA: 401,
+		MINI: 501,
 	},
 	NZ0_EnumC12170h: {
 		HIDE_BADGE: 0,
@@ -1760,6 +1839,7 @@ export const enums: {
 		AUTO_SUGGEST_FOLLOW_UP: 11,
 		PHISHING_SITE_DETECTION: 12,
 		SMART_STICKER_SUGGEST: 13,
+		AUTO_SUGGEST_TRIAL_STICKER_DISPLAY: 14,
 	},
 	Pb1_S7: {
 		NONE: 1,
@@ -1902,6 +1982,7 @@ export const enums: {
 		NO_DESTINATION_URL: 8,
 		SERVICE_ALREADY_TERMINATED: 9,
 		ID_FEDERATION_REQUIRED: 10,
+		OS_NOT_SUPPORTED: 11,
 		SERVER_ERROR: 100,
 	},
 	Qj_EnumC13604v: {
@@ -2251,6 +2332,7 @@ export const enums: {
 		INITIAL_BACKUP_STATE_FINISHED: 3,
 		INITIAL_BACKUP_STATE_ABORTED: 4,
 		INITIAL_BACKUP_STATE_MEDIA_ONGOING: 5,
+		INITIAL_BACKUP_STATE_RESET: 6,
 	},
 	T70_EnumC14390b: {
 		UNKNOWN: 0,
@@ -2710,6 +2792,9 @@ export const enums: {
 	fN0_G: {
 		APPLE: 1,
 		GOOGLE: 2,
+		TRIAL: 3,
+		DOGFOOD: 4,
+		MUSIC: 5,
 	},
 	fN0_H: {
 		INACTIVE: 1,
@@ -2733,6 +2818,7 @@ export const enums: {
 		LINE_APPLE: 9,
 		LINE_GOOGLE: 10,
 		YAHOO_WALLET: 11,
+		LINE_MUSIC: 12,
 	},
 	fN0_q: {
 		UNKNOWN: 0,
@@ -2811,6 +2897,7 @@ export const enums: {
 		DOES_NOT_RESPOND: 2,
 		RESPOND_MANUALLY: 3,
 		RESPOND_AUTOMATICALLY: 4,
+		RESPOND_WITH_AI_CHATBOT: 5,
 	},
 	jf_EnumC27717f: {
 		UNKNOWN: 0,
@@ -2831,6 +2918,7 @@ export const enums: {
 	kf_p: {
 		RICHMENU: 0,
 		TALK_ROOM: 1,
+		SERVICE_MENU_BAR: 2,
 	},
 	kf_r: {
 		WEB: 0,
@@ -2890,6 +2978,7 @@ export const enums: {
 		AUTHENTICATION_FAILED: 1,
 		INVALID_STATE: 3,
 		NOT_FOUND: 5,
+		USER_IS_BANNED: 6,
 		INTERNAL_ERROR: 20,
 		MAINTENANCE_ERROR: 33,
 	},
@@ -2905,6 +2994,7 @@ export const enums: {
 		ALREADY_JOINED: 3,
 		NOT_SUPPORTED_LINE_VERSION: 4,
 		BOT_USER_REGION_IS_NOT_MATCH: 5,
+		USER_IS_BANNED: 6,
 	},
 	q80_EnumC33651c: {
 		INTERNAL_ERROR: 0,
@@ -3287,6 +3377,480 @@ export const enums: {
 	},
 	StatusBadge: {
 		LIVETALK_ONAIR: 1,
+	},
+	ApplicationType__tt0_a: {
+		IOS: 16,
+		IOS_RC: 17,
+		IOS_BETA: 18,
+		IOS_ALPHA: 19,
+		ANDROID: 32,
+		ANDROID_RC: 33,
+		ANDROID_BETA: 34,
+		ANDROID_ALPHA: 35,
+		WAP: 48,
+		WAP_RC: 49,
+		WAP_BETA: 50,
+		WAP_ALPHA: 51,
+		BOT: 64,
+		BOT_RC: 65,
+		BOT_BETA: 66,
+		BOT_ALPHA: 67,
+		WEB: 80,
+		WEB_RC: 81,
+		WEB_BETA: 82,
+		WEB_ALPHA: 83,
+		DESKTOPWIN: 96,
+		DESKTOPWIN_RC: 97,
+		DESKTOPWIN_BETA: 98,
+		DESKTOPWIN_ALPHA: 99,
+		DESKTOPMAC: 112,
+		DESKTOPMAC_RC: 113,
+		DESKTOPMAC_BETA: 114,
+		DESKTOPMAC_ALPHA: 115,
+		CHANNELGW: 128,
+		CHANNELGW_RC: 129,
+		CHANNELGW_BETA: 130,
+		CHANNELGW_ALPHA: 131,
+		CHANNELCP: 144,
+		CHANNELCP_RC: 145,
+		CHANNELCP_BETA: 146,
+		CHANNELCP_ALPHA: 147,
+		WINPHONE: 160,
+		WINPHONE_RC: 161,
+		WINPHONE_BETA: 162,
+		WINPHONE_ALPHA: 163,
+		BLACKBERRY: 176,
+		BLACKBERRY_RC: 177,
+		BLACKBERRY_BETA: 178,
+		BLACKBERRY_ALPHA: 179,
+		WINMETRO: 192,
+		WINMETRO_RC: 193,
+		WINMETRO_BETA: 194,
+		WINMETRO_ALPHA: 195,
+		S40: 208,
+		S40_RC: 209,
+		S40_BETA: 210,
+		S40_ALPHA: 211,
+		CHRONO: 224,
+		CHRONO_RC: 225,
+		CHRONO_BETA: 226,
+		CHRONO_ALPHA: 227,
+		TIZEN: 256,
+		TIZEN_RC: 257,
+		TIZEN_BETA: 258,
+		TIZEN_ALPHA: 259,
+		VIRTUAL: 272,
+		FIREFOXOS: 288,
+		FIREFOXOS_RC: 289,
+		FIREFOXOS_BETA: 290,
+		FIREFOXOS_ALPHA: 291,
+		IOSIPAD: 304,
+		IOSIPAD_RC: 305,
+		IOSIPAD_BETA: 306,
+		IOSIPAD_ALPHA: 307,
+		BIZIOS: 320,
+		BIZIOS_RC: 321,
+		BIZIOS_BETA: 322,
+		BIZIOS_ALPHA: 323,
+		BIZANDROID: 336,
+		BIZANDROID_RC: 337,
+		BIZANDROID_BETA: 338,
+		BIZANDROID_ALPHA: 339,
+		BIZBOT: 352,
+		BIZBOT_RC: 353,
+		BIZBOT_BETA: 354,
+		BIZBOT_ALPHA: 355,
+		CHROMEOS: 368,
+		CHROMEOS_RC: 369,
+		CHROMEOS_BETA: 370,
+		CHROMEOS_ALPHA: 371,
+		ANDROIDLITE: 384,
+		ANDROIDLITE_RC: 385,
+		ANDROIDLITE_BETA: 386,
+		ANDROIDLITE_ALPHA: 387,
+		WIN10: 400,
+		WIN10_RC: 401,
+		WIN10_BETA: 402,
+		WIN10_ALPHA: 403,
+		BIZWEB: 416,
+		BIZWEB_RC: 417,
+		BIZWEB_BETA: 418,
+		BIZWEB_ALPHA: 419,
+		DUMMYPRIMARY: 432,
+		DUMMYPRIMARY_RC: 433,
+		DUMMYPRIMARY_BETA: 434,
+		DUMMYPRIMARY_ALPHA: 435,
+		SQUARE: 448,
+		SQUARE_RC: 449,
+		SQUARE_BETA: 450,
+		SQUARE_ALPHA: 451,
+		INTERNAL: 464,
+		INTERNAL_RC: 465,
+		INTERNAL_BETA: 466,
+		INTERNAL_ALPHA: 467,
+		CLOVAFRIENDS: 480,
+		CLOVAFRIENDS_RC: 481,
+		CLOVAFRIENDS_BETA: 482,
+		CLOVAFRIENDS_ALPHA: 483,
+		WATCHOS: 496,
+		WATCHOS_RC: 497,
+		WATCHOS_BETA: 498,
+		WATCHOS_ALPHA: 499,
+		OPENCHAT_PLUG: 512,
+		OPENCHAT_PLUG_RC: 513,
+		OPENCHAT_PLUG_BETA: 514,
+		OPENCHAT_PLUG_ALPHA: 515,
+		ANDROIDSECONDARY: 528,
+		ANDROIDSECONDARY_RC: 529,
+		ANDROIDSECONDARY_BETA: 530,
+		ANDROIDSECONDARY_ALPHA: 531,
+		WEAROS: 544,
+		WEAROS_RC: 545,
+		WEAROS_BETA: 546,
+		WEAROS_ALPHA: 547,
+	},
+	Ob1_S1: {
+		STICKERS_PREMIUM: 1,
+	},
+	Pb1_K7: {
+		INITIAL_BACKUP_ENCRYPTION_KEY: 0,
+	},
+	Pb1_K7__v35_f: {
+		SINGLE_VALUE_TYPE_INITIAL_BACKUP_ENCRYPTION_KEY: 1,
+	},
+	SquareJoinMethodType__hu8_i: {
+		URL: 0,
+	},
+	T70_EnumC14406j__j45_g: {
+		INTERNAL_ERROR: 0,
+		ILLEGAL_ARGUMENT: 1,
+		INVALID_SESSION: 2,
+		FORBIDDEN: 3,
+		RETRY_LATER: 4,
+		VERIFICATION_FAILED: 5,
+		INVALID_CONTEXT: 100,
+		APP_UPGRADE_REQUIRED: 101,
+	},
+	T70_EnumC14406j__n45_f: {
+		INTERNAL_ERROR: 0,
+		ILLEGAL_ARGUMENT: 1,
+		VERIFICATION_FAILED: 2,
+		NOT_FOUND: 3,
+		RETRY_LATER: 4,
+		NO_AUTHENTICATION_METHOD_LEFT: 5,
+		INVALID_CONTEXT: 100,
+		APP_UPGRADE_REQUIRED: 101,
+	},
+	U70_c__d45_e: {
+		INTERNAL_ERROR: 0,
+		ILLEGAL_ARGUMENT: 1,
+		SESSION_NOT_FOUND: 2,
+	},
+	U70_c__o45_a: {
+		INTERNAL_ERROR: 0,
+		ILLEGAL_ARGUMENT: 1,
+	},
+	b45_b: {
+		PREMIUM_STATUS_UNSPECIFIED: 0,
+		PREMIUM_STATUS_INACTIVE: 1,
+		PREMIUM_STATUS_LYP_ACTIVE: 2,
+		PREMIUM_STATUS_LINE_ACTIVE: 3,
+	},
+	b45_c: {
+		PREMIUM_TYPE_UNSPECIFIED: 0,
+		PREMIUM_TYPE_LYP_PREMIUM: 1,
+		PREMIUM_TYPE_LINE_PREMIUM: 2,
+	},
+	c45_a: {
+		JUST_IN_CASE_BACKUP: 0,
+		PREMIUM_BACKUP: 1,
+	},
+	c80_EnumC18292e: {
+		REGEX: 0,
+	},
+	c80_EnumC18292e__q35_q: {
+		REGEX: 1,
+	},
+	e45_e: {
+		INTERNAL_ERROR: 0,
+		RETRY_LATER: 1,
+		INVALID_CONTEXT: 100,
+		APP_UPGRADE_REQUIRED: 101,
+	},
+	f45_a: {
+		UNKNOWN: 0,
+		EAP_GOOGLE: 1,
+		EAP_APPLE: 2,
+		PHONE_NUMBER: 3,
+		QR: 4,
+		PASSKEY: 5,
+	},
+	f45_b: {
+		INTERNAL_ERROR: 0,
+		ILLEGAL_ARGUMENT: 1,
+		APP_UPGRADE_REQUIRED: 101,
+	},
+	ff0_c0: {
+		URL_TRANSITION: 1,
+	},
+	ff0_c2: {
+		FIRST: 1,
+		SECOND: 2,
+		THIRD: 3,
+		FIRST_SAAS: 4,
+	},
+	ff0_e: {
+		INVALID_REQUEST: 1,
+		TOO_MANY_FAVORITE_DATA: 2,
+	},
+	ff0_w1: {
+		INVALID_REQUEST: 1,
+	},
+	ff0_z1: {
+		RECENTLY_SEEN: 1,
+		FAVORITES: 2,
+		RECOMMENDED: 3,
+	},
+	hu8_b2: {
+		EMPTY_HISTORY: 0,
+		NOT_EMPTY_HISTORY: 1,
+	},
+	hu8_d2: {
+		DEFAULT: 0,
+		CUSTOMIZED_COLOR: 1,
+	},
+	hu8_e2: {
+		DEFAULT_BIG_BANNER: 0,
+		DEFAULT_SMALL_BANNER: 1,
+	},
+	hu8_i2: {
+		NONE: 0,
+		PARTIAL: 1,
+		FULL: 2,
+	},
+	hu8_i5: {
+		LYP_STANDARD: 1,
+		LYP_NETFLIX_AD: 2,
+		LYP_NETFLIX_STD: 3,
+		LYP_NETFLIX_PREM: 4,
+		LYP_LITE_ENJOY: 5,
+	},
+	hu8_o5: {
+		STATIC: 1,
+		ANIMATION: 2,
+	},
+	hu8_q5: {
+		DENY: 0,
+		ALLOW: 1,
+	},
+	hu8_x: {
+		FORBIDDEN: 0,
+		ALLOWED: 1,
+		SAME_PACKAGE: 2,
+	},
+	io7_e0: {
+		TOP: 1,
+		BOTTOM: 2,
+	},
+	io7_i0: {
+		LABEL: 1,
+		BADGE: 2,
+		LOGO: 3,
+		NONE: 4,
+	},
+	io7_j0: {
+		COMMON: 1,
+		FONT: 2,
+		APP_ICON: 3,
+		ALBUM: 4,
+		SUB_PROFILE: 5,
+	},
+	io7_k0: {
+		FALSE: 1,
+		TRUE_CANCELED: 2,
+		FALSE_RETENTION: 3,
+		TRUE: 4,
+		TRUE_TRIAL: 5,
+		ALL: 6,
+	},
+	io7_t: {
+		SHOW_ALL: 1,
+		FILTER_ONLY_IOS: 2,
+		FILTER_ONLY_ANDROID: 3,
+		FILTER_BOTH: 4,
+	},
+	io7_y: {
+		EVERY_TIME: 1,
+		DAILY_LIMIT: 2,
+		TOTAL_LIMIT: 3,
+	},
+	io7_z: {
+		ONE_BUTTON: 1,
+		TWO_BUTTON_HORIZONTAL: 2,
+		TWO_BUTTON_VERTICAL: 3,
+		THREE_BUTTON: 4,
+		BOTTOM_SHEET: 5,
+	},
+	iu8_e0: {
+		UNKNOWN: 0,
+		FOREGROUND: 1,
+		BACKGROUND: 2,
+	},
+	iu8_fg: {
+		STATIC: 1,
+		ANIMATION: 2,
+	},
+	iu8_k7: {
+		BIRTHDAY: 0,
+	},
+	iu8_ld: {
+		ID_CREDENTIAL: 0,
+		QRCODE: 1,
+		ID_CREDENTIAL_WITH_E2EE: 2,
+	},
+	iu8_p6: {
+		LOW: 0,
+	},
+	iu8_r9: {
+		BIRTHDAY: 0,
+	},
+	iu8_v1: {
+		UNVERIFIED: 0,
+		VERIFIED: 1,
+		PREMIUM: 2,
+	},
+	iu8_vd: {
+		NONE: 0,
+		NOT_SUPPORTED_MEMBER_IN_CHAT: 1,
+	},
+	iu8_yg: {
+		RESERVATION: 0,
+		MEMBERSHIP: 1,
+		COUPON: 2,
+		SHOPCARD: 3,
+		AI_AGENT: 4,
+	},
+	iu8_zq: {
+		NONE: 0,
+		BLUE: 1,
+		GREEN: 2,
+	},
+	j50_w: {
+		RESERVATION: 0,
+		MEMBERSHIP: 1,
+		COUPON: 2,
+		SHOPCARD: 3,
+		AI_AGENT: 4,
+	},
+	kf_z: {
+		ENTER: 0,
+	},
+	l45_o: {
+		INTERNAL_ERROR: 0,
+		ILLEGAL_ARGUMENT: 1,
+		INVALID_SESSION: 2,
+		FORBIDDEN: 3,
+		RETRY_LATER: 4,
+		MAX_PASSKEY_REGISTERED: 5,
+		EMAIL_NOT_REGISTERED: 6,
+		INVALID_CONTEXT: 100,
+		APP_UPGRADE_REQUIRED: 101,
+	},
+	m45_g: {
+		INTERNAL_ERROR: 0,
+		ILLEGAL_ARGUMENT: 1,
+		FORBIDDEN: 2,
+		NOT_FOUND: 3,
+		RETRY_LATER: 4,
+		APP_UPGRADE_REQUIRED: 101,
+		LAST_AUTH_FACTOR: 102,
+	},
+	mh7_h1: {
+		NOT_DISPLAY: 1,
+		DISPLAY_SUSPICIOUS_WORDING: 2,
+		DISPLAY_DEFINITELY_NOT_CELEBRITY_WORDING: 3,
+	},
+	mh7_m1: {
+		ALL: 0,
+		DELETED: 1,
+		NOT_DELETED: 2,
+	},
+	n45_b: {
+		EMAIL: 0,
+		PASSWORD: 1,
+	},
+	p35_q0: {
+		PREMIUM_STATUS_UNSPECIFIED: 0,
+		PREMIUM_STATUS_INACTIVE: 1,
+		PREMIUM_STATUS_LYP_ACTIVE: 2,
+		PREMIUM_STATUS_LINE_ACTIVE: 3,
+	},
+	p58_a5: {
+		SHOW: 1,
+		HIDE: 2,
+		NO_CHANGE: 3,
+	},
+	p58_b4: {
+		OWNED: 0,
+		SHOPCARD: 1,
+		RECOMMENDED: 2,
+	},
+	p58_c5: {
+		FAVORITES_CHANGED: 1,
+	},
+	p58_d: {
+		MAX_FAVORITES_EXCEEDED: 1,
+	},
+	p58_d2: {
+		LV2: 1,
+		LV3: 2,
+		LV9: 3,
+		UNKNOWN: 4,
+	},
+	p58_k2: {
+		RECOMMENDATION: 0,
+		FAVORITE: 1,
+		HISTORY: 2,
+	},
+	p58_t: {
+		CHEVRON_RIGHT: 0,
+		CHEVRON_DOUBLE_DOWN: 1,
+	},
+	p58_v2: {
+		POI: 0,
+		BIT: 1,
+		LIN: 2,
+		SCO: 3,
+		POC: 4,
+	},
+	rf7_a: {
+		INTERNAL_ERROR: 0,
+	},
+	t60_h0: {
+		UNDEFINED: 0,
+		CHAT: 1,
+		FRIEND: 2,
+	},
+	zh7_a: {
+		NONE: 0,
+		LINE_POINT: 1,
+		PAYPAY_POINT: 2,
+	},
+	zm7_c: {
+		FOREGROUND: 0,
+		BACKGROUND: 1,
+	},
+	zm7_e: {
+		STATIC: 1,
+		ANIMATION: 2,
+		SOUND: 3,
+		ANIMATION_SOUND: 4,
+		POPUP: 5,
+		POPUP_SOUND: 6,
+	},
+	zm7_f: {
+		NORMAL: 0,
+		BIG: 1,
 	},
 };
 export type AR0_g =
@@ -4079,7 +4643,17 @@ export type LN0_F0 =
 	| 5
 	| "MALFORMED_REQUEST"
 	| 6
-	| "TRACKING_META_QRCODE_FAVORED";
+	| "TRACKING_META_QRCODE_FAVORED"
+	| 7
+	| "TRACKING_META_UPGRADE_FAVORED"
+	| 8
+	| "NOT_FOUND"
+	| 9
+	| "FEATURE_RESTRICTED"
+	| 10
+	| "SELF_CONTACT"
+	| 11
+	| "NOT_PREMIUM";
 
 export type LN0_X0 = 1 | "USER" | 2 | "BOT";
 
@@ -4137,7 +4711,17 @@ export type NZ0_C0 =
 
 export type NZ0_EnumC12154b1 = 0 | "NORMAL" | 1 | "CAMERA";
 
-export type NZ0_EnumC12169g1 = 101 | "WALLET" | 201 | "ASSET" | 301 | "SHOPPING";
+export type NZ0_EnumC12169g1 =
+	| 101
+	| "WALLET"
+	| 201
+	| "ASSET"
+	| 301
+	| "SHOPPING"
+	| 401
+	| "V4_TOP_AREA"
+	| 501
+	| "MINI";
 
 export type NZ0_EnumC12170h = 0 | "HIDE_BADGE" | 1 | "SHOW_BADGE";
 
@@ -5321,7 +5905,9 @@ export type Pb1_R3 =
 	| 12
 	| "PHISHING_SITE_DETECTION"
 	| 13
-	| "SMART_STICKER_SUGGEST";
+	| "SMART_STICKER_SUGGEST"
+	| 14
+	| "AUTO_SUGGEST_TRIAL_STICKER_DISPLAY";
 
 export type Pb1_S7 = 1 | "NONE" | 2 | "ALL";
 
@@ -5510,6 +6096,8 @@ export type Qj_EnumC13597n =
 	| "SERVICE_ALREADY_TERMINATED"
 	| 10
 	| "ID_FEDERATION_REQUIRED"
+	| 11
+	| "OS_NOT_SUPPORTED"
 	| 100
 	| "SERVER_ERROR";
 
@@ -6129,7 +6717,9 @@ export type T70_C =
 	| 4
 	| "INITIAL_BACKUP_STATE_ABORTED"
 	| 5
-	| "INITIAL_BACKUP_STATE_MEDIA_ONGOING";
+	| "INITIAL_BACKUP_STATE_MEDIA_ONGOING"
+	| 6
+	| "INITIAL_BACKUP_STATE_RESET";
 
 export type T70_EnumC14390b = 0 | "UNKNOWN" | 1 | "PHONE_NUMBER" | 2 | "EMAIL";
 
@@ -6687,7 +7277,7 @@ export type fN0_F =
 	| 7
 	| "IN_PAYMENT_FAILURE_STATE";
 
-export type fN0_G = 1 | "APPLE" | 2 | "GOOGLE";
+export type fN0_G = 1 | "APPLE" | 2 | "GOOGLE" | 3 | "TRIAL" | 4 | "DOGFOOD" | 5 | "MUSIC";
 
 export type fN0_H = 1 | "INACTIVE" | 2 | "ACTIVE_FINITE" | 3 | "ACTIVE_INFINITE";
 
@@ -6717,7 +7307,9 @@ export type fN0_p =
 	| 10
 	| "LINE_GOOGLE"
 	| 11
-	| "YAHOO_WALLET";
+	| "YAHOO_WALLET"
+	| 12
+	| "LINE_MUSIC";
 
 export type fN0_q =
 	| 0
@@ -6827,7 +7419,9 @@ export type jf_EnumC27712a =
 	| 3
 	| "RESPOND_MANUALLY"
 	| 4
-	| "RESPOND_AUTOMATICALLY";
+	| "RESPOND_AUTOMATICALLY"
+	| 5
+	| "RESPOND_WITH_AI_CHATBOT";
 
 export type jf_EnumC27717f =
 	| 0
@@ -6845,7 +7439,7 @@ export type kf_EnumC28766a = 0 | "ILLEGAL_ARGUMENT" | 1 | "INTERNAL_ERROR" | 2 |
 
 export type kf_o = 0 | "ANDROID" | 1 | "IOS";
 
-export type kf_p = 0 | "RICHMENU" | 1 | "TALK_ROOM";
+export type kf_p = 0 | "RICHMENU" | 1 | "TALK_ROOM" | 2 | "SERVICE_MENU_BAR";
 
 export type kf_r = 0 | "WEB" | 1 | "POSTBACK" | 2 | "SEND_MESSAGE";
 
@@ -6910,6 +7504,8 @@ export type og_EnumC32671l =
 	| "INVALID_STATE"
 	| 5
 	| "NOT_FOUND"
+	| 6
+	| "USER_IS_BANNED"
 	| 20
 	| "INTERNAL_ERROR"
 	| 33
@@ -6929,7 +7525,9 @@ export type og_I =
 	| 4
 	| "NOT_SUPPORTED_LINE_VERSION"
 	| 5
-	| "BOT_USER_REGION_IS_NOT_MATCH";
+	| "BOT_USER_REGION_IS_NOT_MATCH"
+	| 6
+	| "USER_IS_BANNED";
 
 export type q80_EnumC33651c =
 	| 0
@@ -7416,6 +8014,7 @@ export interface LiffException {
 	code: Qj_EnumC13597n;
 	message: string;
 	payload: Qj_C13599p;
+	customMessage: LiffErrorCustomMessage;
 }
 
 export interface MembershipException {
@@ -7547,10 +8146,11 @@ export interface AD {
 	body: string;
 	priority: Priority;
 	lossUrl: string;
+	clickToRefresh: boolean;
 }
 
 export interface AR0_o {
-	sticker: any;
+	sticker: Sticker;
 }
 
 export interface AbuseMessage {
@@ -7667,6 +8267,7 @@ export interface AddFriendByMidRequest {
 export interface AddFriendTracking {
 	reference: string;
 	trackingMeta: LN0_C11274d;
+	trackingMetaV2: mh7_e;
 }
 
 export interface AddItemToCollectionRequest {
@@ -7744,7 +8345,7 @@ export interface AddProductToSubscriptionSlotRequest {
 	productType: Ob1_O0;
 	productId: string;
 	oldProductId: string;
-	subscriptionService: any;
+	subscriptionService: Ob1_S1;
 }
 
 export interface AddProductToSubscriptionSlotResponse {
@@ -7754,7 +8355,7 @@ export interface AddProductToSubscriptionSlotResponse {
 export interface AddThemeToSubscriptionSlotRequest {
 	productId: string;
 	currentlyAppliedProductId: string;
-	subscriptionService: any;
+	subscriptionService: Ob1_S1;
 }
 
 export interface AddThemeToSubscriptionSlotResponse {
@@ -7945,6 +8546,7 @@ export interface BannerRequest {
 	trigger: Uf_C14856C;
 	ad: AdRequest;
 	content: ContentRequest;
+	subTab: t60_h0;
 }
 
 export interface BannerResponse {
@@ -7964,6 +8566,7 @@ export interface BeaconBackgroundNotification {
 	actionInterval: Int64;
 	actionAndConditions: qm_C34110c[];
 	actionDelay: Int64;
+	actionConditions: qm_C34110c[][];
 }
 
 export interface BeaconData {
@@ -8006,6 +8609,8 @@ export interface BeaconQueryResponse {
 	deviceDisplayName: string;
 	botMid: string;
 	pop: boolean;
+	botDisplayName: string;
+	botLegalCountryCode: string;
 }
 
 export interface BeaconTouchActions {
@@ -8126,6 +8731,11 @@ export interface BuddyDetail {
 	voomEnabled: boolean;
 	buddyCautionNoticeFromCMS: BuddyCautionNoticeFromCMS;
 	region: string;
+	serviceMenuBar: GetCoinProductsResponse;
+	brandType: iu8_v1;
+	verifiedIconType: iu8_zq;
+	lineWorks: boolean;
+	aiAgent: AiAgent;
 }
 
 export interface BuddyDetailWithPersonal {
@@ -8299,6 +8909,7 @@ export interface CampaignContent {
 	iconAltText: string;
 	iconDisplayRule: IconDisplayRule;
 	animationEffectContent: AnimationEffectContent;
+	iconDisplayRuleV2: IconDisplayRuleV2;
 }
 
 export interface CampaignProperty {
@@ -8316,6 +8927,7 @@ export interface CanCreateCombinationStickerRequest {
 export interface CanCreateCombinationStickerResponse {
 	canCreate: boolean;
 	usablePackageIds: string[];
+	packageInfo: PackageInfoForCreateCheck[];
 }
 
 export interface CancelChatInvitationRequest {
@@ -8365,7 +8977,7 @@ export interface CategoryName {
 
 export interface ChangeSubscriptionRequest {
 	billingItemId: string;
-	subscriptionService: any;
+	subscriptionService: Ob1_S1;
 	storeCode: Ob1_K1;
 }
 
@@ -8667,6 +9279,7 @@ export interface CollectionItem {
 	productId: string;
 	displayData: Ob1_E;
 	sortId: number;
+	status: CollectionItemStatus;
 }
 
 export interface CombinationStickerMetadata {
@@ -8789,6 +9402,9 @@ export interface Content {
 	muteSupported: boolean;
 	voteSupported: boolean;
 	priority: Priority;
+	clickToRefresh: boolean;
+	noBidCallbackV2: NoBidCallbackV2;
+	badgeV2: Uf_C14864f;
 }
 
 export interface ContentRequest {
@@ -8920,6 +9536,8 @@ export interface DataRetention {
 	productType: fN0_EnumC24466B;
 	inDataRetention: boolean;
 	dataRetentionEndTime: Int64;
+	productTier: string;
+	allowedBenefits: string[];
 }
 
 export interface DataUserBot {
@@ -9312,6 +9930,8 @@ export interface FontMeta {
 	font: FileMeta;
 	fontSubset: FileMeta;
 	expiresAtMillis: Int64;
+	isSeasonal: boolean;
+	newUntil: Int64;
 }
 
 export interface ForceEndLiveTalkRequest {
@@ -9386,6 +10006,8 @@ export interface GetAccessTokenRequest {
 }
 
 export interface GetAccessTokenResponse {
+	queryParams: Record<string, string[]>;
+	headers: Record<string, string[]>;
 	expiresAtMillis: Int64;
 }
 
@@ -9428,6 +10050,7 @@ export interface GetAttestationChallengeResponse {
 
 export interface GetBalanceResponse {
 	balance: Balance;
+	unlinkedPayPayPoints: Balance;
 }
 
 export interface GetBalanceSummaryResponseV2 {
@@ -9488,6 +10111,7 @@ export interface GetCallStatusResponse {
 
 export interface GetCampaignRequest {
 	campaignType: string;
+	tabIdentifier: NZ0_EnumC12169g1;
 }
 
 export interface GetCampaignResponse {
@@ -10114,6 +10738,7 @@ export interface GetPremiumContextForMigResponse {
 	isPremiumBackupActive: boolean;
 	premiumType: T70_L;
 	availablePremiumTypes: number[];
+	isPremiumBackupBenefitIncluded: boolean;
 }
 
 export interface GetPremiumDataRetentionResponse {
@@ -10140,6 +10765,9 @@ export interface GetPremiumStatusResponse {
 	invitedByFriend: boolean;
 	canceledProviders: number[];
 	nextPaymentTime: Int64;
+	productTier: string;
+	activeSubscriptionStatuses: AggregateSubscriptionStatus[];
+	settingsUi: SettingsUi;
 }
 
 export interface GetPreviousMessagesV2Request {
@@ -10537,7 +11165,7 @@ export interface GetStudentInformationResponse {
 }
 
 export interface GetSubscriptionPlansRequest {
-	subscriptionService: any;
+	subscriptionService: Ob1_S1;
 	storeCode: Ob1_K1;
 }
 
@@ -10552,6 +11180,7 @@ export interface GetSubscriptionStatusRequest {
 export interface GetSubscriptionStatusResponse {
 	subscriptions: Record<number, SubscriptionStatus>;
 	hasValidStudentInformation: boolean;
+	otherOwnedSubscriptions: Record<number, SubscriptionStatus[]>;
 }
 
 export interface GetSuggestDictionarySettingResponse {
@@ -10637,6 +11266,7 @@ export interface GetTotalCoinBalanceResponse {
 	freeCoinBalance: string;
 	rewardCoinBalance: string;
 	expectedAutoExchangedCoinBalance: string;
+	pointType: zh7_a;
 }
 
 export interface GetUserCollectionsRequest {
@@ -10927,6 +11557,7 @@ export interface IsStickerAvailableForCombinationStickerRequest {
 
 export interface IsStickerAvailableForCombinationStickerResponse {
 	availableForCombinationSticker: boolean;
+	combinationStickerProperty: CombinationStickerProperty;
 }
 
 export interface IssueBirthdayGiftTokenRequest {
@@ -11180,7 +11811,9 @@ export interface LN0_Q {}
 
 export interface LN0_S {}
 
-export interface LN0_T {}
+export interface LN0_T {
+	url: string;
+}
 
 export interface LN0_U {}
 
@@ -11271,6 +11904,7 @@ export interface LiffChatContext {
 export interface LiffDeviceSetting {
 	videoAutoPlayAllowed: boolean;
 	advertisingId: LiffAdvertisingId;
+	inAppPurchaseAvailable: boolean;
 }
 
 export interface LiffErrorConsentRequired {
@@ -11336,6 +11970,7 @@ export interface LiffViewRequest {
 	domain: string;
 	interWindowSession: string;
 	requestedUrl: string;
+	experimentContext: LiffExperimentContext;
 }
 
 export interface LiffViewResponse {
@@ -11368,6 +12003,16 @@ export interface LiffViewResponse {
 	inappropriateLiffReportUrl: string;
 	browserVisibilityNotificationAllowed: boolean;
 	providerSessionIdSendingAllowed: boolean;
+	screenRecordingStateNotificationAllowed: boolean;
+	callStateNotificationAllowed: boolean;
+	calendarReadAllowed: boolean;
+	lineCalendarWriteAllowed: boolean;
+	acaPaymentPreferred: boolean;
+	ageVerificationRequired: boolean;
+	uniqueId: string;
+	miniHistoryPageAllowed: boolean;
+	utsParams: UTSParams;
+	requiredMinimumAge: number;
 }
 
 export interface LiffViewWithoutUserContextRequest {
@@ -11716,7 +12361,7 @@ export interface MessageVisibility {
 export interface MigratePrimaryUsingQrCodeRequest {
 	sessionId: string;
 	nonce: string;
-	newDevice: any;
+	newDevice: h80_Y70_a;
 }
 
 export interface MigratePrimaryUsingQrCodeResponse {
@@ -11768,6 +12413,8 @@ export interface MyDashboardMessageIcon {
 	walletTabIconUrl: string;
 	assetTabIconUrl: string;
 	iconAltText: string;
+	greenThemeIconUrl: string;
+	whiteThemeIconUrl: string;
 }
 
 export interface NZ0_C12150a0 {}
@@ -11780,15 +12427,15 @@ export interface NZ0_C12206t0 {
 	id: string;
 	templateName: string;
 	fields: Record<string, string>;
-	elements: any[];
+	elements: Record<string, string>[];
 	etag: string;
 	refreshTimeSec: number;
 	name: string;
 	recommendable: boolean;
 	recommendedModelId: string;
 	flexContent: string;
-	categories: any[];
-	headers: any[];
+	categories: Record<string, string>[];
+	headers: Record<string, string>[];
 }
 
 export interface NZ0_C12208u {}
@@ -11820,9 +12467,9 @@ export interface NZ0_C12221y0 {
 	recommendable: boolean;
 	recommendedModelId: string;
 	fields: Record<string, string>;
-	elements: any[];
-	categories: any[];
-	headers: any[];
+	elements: Record<string, string>[];
+	categories: Record<string, string>[];
+	headers: Record<string, string>[];
 }
 
 export interface NZ0_C12224z0 {
@@ -11973,7 +12620,7 @@ export interface Ob1_C12606a0 {}
 export interface Ob1_C12608b {}
 
 export interface Ob1_C12618e0 {
-	subscriptionService: any;
+	subscriptionService: Ob1_S1;
 	continuationToken: string;
 	limit: number;
 	productType: Ob1_O0;
@@ -11996,13 +12643,13 @@ export interface Ob1_C12649o1 {}
 export interface Ob1_C12660s1 {}
 
 export interface Ob1_E {
-	stickerSummary: any;
+	stickerSummary: StickerDisplayData;
 }
 
 export interface Ob1_G {}
 
 export interface Ob1_H0 {
-	lpPromotionProperty: any;
+	lpPromotionProperty: LpPromotionProperty;
 }
 
 export interface Ob1_I0 {
@@ -12036,7 +12683,7 @@ export interface Ob1_U {
 	productType: Ob1_O0;
 	continuationToken: string;
 	limit: number;
-	subscriptionService: any;
+	subscriptionService: Ob1_S1;
 	sortType: Ob1_V1;
 }
 
@@ -12131,7 +12778,7 @@ export interface PasswordHashingParameters {
 }
 
 export interface PasswordValidationRule {
-	type: any;
+	type: c80_EnumC18292e;
 	pattern: string[];
 	clientNoticeMessage: string;
 }
@@ -12241,7 +12888,11 @@ export interface Pb1_C13113o6 {
 	paidCallResponse: PaidCallResponse;
 }
 
-export interface Pb1_C13114o7 {}
+export interface Pb1_C13114o7 {
+	expiredMessageIds: string[];
+	invalidMessageIds: string[];
+	reportId: string;
+}
 
 export interface Pb1_C13126p5 {}
 
@@ -12514,6 +13165,7 @@ export interface ProductDetail {
 	price: Price;
 	priceInLineCoin: string;
 	localizedPrice: Price;
+	images: Record<string, string[]>;
 	attributes: Record<string, string>;
 	authorId: string;
 	stickerResourceType: StickerResourceType;
@@ -12528,6 +13180,8 @@ export interface ProductDetail {
 	ableToBeGivenAsPresent: boolean;
 	madeWithStickerMaker: boolean;
 	customDownloadButtonLabel: string;
+	generatedByAI: boolean;
+	usageState: hu8_q5;
 }
 
 export interface ProductList {
@@ -12593,6 +13247,7 @@ export interface ProductSummary {
 	authorId: string;
 	canAutoDownload: boolean;
 	promotionInfo: PromotionInfo;
+	usageState: hu8_q5;
 }
 
 export interface ProductSummaryForAutoSuggest {
@@ -12673,6 +13328,7 @@ export interface PromotionBuddyDetail {
 	pictureUrl: string;
 	statusMessage: string;
 	brandType: Ob1_EnumC12641m;
+	region: string;
 }
 
 export interface PromotionBuddyInfo {
@@ -12821,7 +13477,7 @@ export interface Q70_l {}
 export interface Q70_o {}
 
 export interface Qj_C13595l {
-	none: any;
+	none: LiffNoneContext;
 	chat: LiffChatContext;
 	squareChat: LiffSquareChatContext;
 }
@@ -12829,10 +13485,11 @@ export interface Qj_C13595l {
 export interface Qj_C13599p {
 	consentRequired: LiffErrorConsentRequired;
 	permanentLinkInvalidRequest: LiffErrorPermanentLinkInvalidRequest;
+	idFederationRequired: LiffErrorIDFederationRequired;
 }
 
 export interface Qj_C13602t {
-	externalService: any;
+	externalService: LiffFIDOExternalService;
 }
 
 export interface Qj_C13607y {}
@@ -13066,6 +13723,7 @@ export interface RemoveItemFromCollectionRequest {
 	collectionId: string;
 	productId: string;
 	itemId: string;
+	items: SimpleCollectionItem[];
 }
 
 export interface RemoveLiveTalkSubscriptionRequest {
@@ -13301,6 +13959,7 @@ export interface RichContent {
 	voteSupported: boolean;
 	priority: Priority;
 	richFormatPayload: Uf_t;
+	noBidCallbackV2: NoBidCallbackV2;
 }
 
 export interface RichImage {
@@ -13747,7 +14406,7 @@ export interface SimCard {
 }
 
 export interface SingleValueMetadata {
-	type: any;
+	type: Pb1_K7;
 }
 
 export interface SleepAction {
@@ -14481,6 +15140,7 @@ export interface StickerDisplayData {
 	width: number;
 	version: Int64;
 	availableForCombinationSticker: boolean;
+	combinationStickerProperty: CombinationStickerProperty;
 }
 
 export interface StickerIdRange {
@@ -14539,6 +15199,7 @@ export interface StickerSummary {
 	popupLayer: Ob1_B0;
 	stickerSize: Ob1_C1;
 	availableForCombinationSticker: boolean;
+	combinationStickerProperty: CombinationStickerProperty;
 }
 
 export interface SticonProperty {
@@ -14555,7 +15216,7 @@ export interface SticonSummary {
 }
 
 export interface StopBundleSubscriptionRequest {
-	subscriptionService: any;
+	subscriptionService: Ob1_S1;
 	storeCode: Ob1_K1;
 }
 
@@ -14582,6 +15243,7 @@ export interface SubLiffView {
 	closeButtonLabel: string;
 	skipWebRTCPermissionPopupAllowed: boolean;
 	provider: any;
+	hideCloseButton: boolean;
 }
 
 export interface SubTab {
@@ -14630,7 +15292,7 @@ export interface SubscriptionState {
 
 export interface SubscriptionStatus {
 	billingItemId: string;
-	subscriptionService: any;
+	subscriptionService: Ob1_S1;
 	period: string;
 	localizedName: string;
 	freeTrial: boolean;
@@ -14646,6 +15308,7 @@ export interface SubscriptionStatus {
 	maxSlotCountsByProductType: Record<number, number>;
 	agreementAccepted: boolean;
 	originalValidUntil: Int64;
+	subplan: hu8_i5;
 }
 
 export interface SuggestDictionarySetting {
@@ -14764,7 +15427,7 @@ export interface TalkroomEnterReferer {
 }
 
 export interface TalkroomEvent {
-	type: any;
+	type: kf_z;
 	referer: TalkroomEnterReferer;
 }
 
@@ -14810,6 +15473,7 @@ export interface ThaiBankBalanceInfo {
 export interface ThemeProperty {
 	thumbnailUrl: string;
 	themeResourceType: Ob1_c2;
+	liquidGlassSupport: hu8_i2;
 }
 
 export interface ThemeSummary {
@@ -14953,6 +15617,9 @@ export interface UpdateLiveTalkAttrsRequest {
 export interface UpdatePasswordRequest {
 	sessionId: string;
 	hashedPassword: string;
+	nextBackupHeader: string | Uint8Array;
+	withNewMasterKey: boolean;
+	payloadDataList: Pb1_X5[];
 }
 
 export interface UpdateProfileAttributesRequest {
@@ -15083,6 +15750,7 @@ export interface UsePhotoboothTicketResponse {
 
 export interface UserBlockDetail {
 	deletedFromBlockList: boolean;
+	premiumBlocked: boolean;
 }
 
 export interface UserDevice {
@@ -16905,7 +17573,7 @@ export interface MessageStatusContents {
 }
 
 export interface SquareActivityScore {
-	cleanScore: any;
+	cleanScore: SquareCleanScore;
 }
 
 export interface SquareChatAnnouncementContents {
@@ -16923,7 +17591,7 @@ export interface TargetUsers {
 }
 
 export interface TermsAgreement {
-	aiQnABot: any;
+	aiQnABot: AiQnABotTermsAgreement;
 	paidSquareSubscription: any;
 	paidSquareCreation: any;
 }
@@ -17754,6 +18422,7 @@ export interface getChatRoomAnnouncementsBulk_args {
 }
 
 export interface getChatRoomAnnouncementsBulk_result {
+	success: Record<string, ChatRoomAnnouncement[]>;
 	e: TalkException;
 }
 
@@ -18940,6 +19609,9 @@ export interface getSentPresents_result {
 	singleTabOnly: boolean;
 	useFavoriteAllowed: boolean;
 	discoverMiniAllowed: boolean;
+	favoriteNudgeAllowed: boolean;
+	goToTopDisabled: boolean;
+	nativeUiSafeAreaAllowed: boolean;
 }
 
 export interface getServerTime_result {
@@ -19368,10 +20040,11 @@ export interface kf_k {}
 export interface kf_m {
 	richmenu: RichmenuEvent;
 	talkroom: TalkroomEvent;
+	servicemenubar: ServicemenubarEvent;
 }
 
 export interface kf_w {
-	profileRefererContent: any;
+	profileRefererContent: ProfileRefererContent;
 }
 
 export interface kickoutFromGroupCall_args {
@@ -20418,16 +21091,16 @@ export interface t80_p {
 	booleanValue: boolean;
 	i64Value: Int64;
 	stringValue: string;
-	stringListValue: any[];
-	i64ListValue: any[];
+	stringListValue: string[];
+	i64ListValue: Int64[];
 	rawJsonStringValue: string;
 	i8Value: number;
 	i16Value: number;
 	i32Value: number;
 	doubleValue: number;
-	i8ListValue: any[];
-	i16ListValue: any[];
-	i32ListValue: any[];
+	i8ListValue: number[];
+	i16ListValue: number[];
+	i32ListValue: number[];
 }
 
 export interface tryFriendRequest_args {
@@ -20613,6 +21286,7 @@ export interface updateProfileAttributes_args {
 }
 
 export interface updateProfileAttributes_result {
+	success: UpdateProfileAttributesResponse;
 	e: TalkException;
 }
 
@@ -21117,3 +21791,3539 @@ export type SquareThreadMemberAttribute = 1 | "MEMBERSHIP_STATE";
 export type SquareUserSettingsAttribute = 1 | "LIVE_TALK_NOTIFICATION";
 
 export type StatusBadge = 1 | "LIVETALK_ONAIR";
+
+export interface AbortInitialBackupForMigRequest {
+	authSessionId: string;
+}
+
+export interface AbortInitialBackupForMigResponse {}
+
+export interface AbortInitialBackupRequest {
+	sessionId: string;
+}
+
+export interface AbortInitialBackupResponse {}
+
+export interface AccountAuthFactorQueryException {
+	code: e45_e;
+	alertMessage: string;
+}
+
+export interface AccountPasskeyCommandException {
+	code: l45_o;
+	alertMessage: string;
+}
+
+export interface AccountPhoneNumberCommandException {
+	code: m45_g;
+	alertMessage: string;
+}
+
+export interface AddFavoriteMiniAppsError {
+	type: p58_d;
+}
+
+export interface AddFavoriteMiniAppsRequest {
+	favorites: LiffViewWithoutUserContextRequest[];
+}
+
+export interface AddFavoriteMiniAppsResponse {
+	error: AddFavoriteMiniAppsError;
+}
+
+export interface AddFriendsByMidsRequest {
+	reqSeq: number;
+	userMids: string[];
+	tracking: AddFriendTracking;
+}
+
+export interface AddLifetimeKeyBackupPayloadDataListRequest {
+	payloadDataList: Pb1_X5[];
+}
+
+export interface AddLifetimeKeyBackupPayloadDataListResponse {
+	failedPayloads: LifetimeBackupFailedPayload[];
+}
+
+export interface AddMetaChat {
+	chatMid: string;
+}
+
+export interface AddMetaOA {}
+
+export interface AddMetaUsersWhoAddedYou {}
+
+export interface AddOaFriendRequest {}
+
+export interface AggregateSubscriptionStatus {
+	productId: string;
+	productTier: string;
+	subscriptionStatus: fN0_H;
+	subscriptionGroup: string;
+}
+
+export interface AiAgent {
+	approachUrl: string;
+}
+
+export type ApplicationType__tt0_a =
+	| 16
+	| "IOS"
+	| 17
+	| "IOS_RC"
+	| 18
+	| "IOS_BETA"
+	| 19
+	| "IOS_ALPHA"
+	| 32
+	| "ANDROID"
+	| 33
+	| "ANDROID_RC"
+	| 34
+	| "ANDROID_BETA"
+	| 35
+	| "ANDROID_ALPHA"
+	| 48
+	| "WAP"
+	| 49
+	| "WAP_RC"
+	| 50
+	| "WAP_BETA"
+	| 51
+	| "WAP_ALPHA"
+	| 64
+	| "BOT"
+	| 65
+	| "BOT_RC"
+	| 66
+	| "BOT_BETA"
+	| 67
+	| "BOT_ALPHA"
+	| 80
+	| "WEB"
+	| 81
+	| "WEB_RC"
+	| 82
+	| "WEB_BETA"
+	| 83
+	| "WEB_ALPHA"
+	| 96
+	| "DESKTOPWIN"
+	| 97
+	| "DESKTOPWIN_RC"
+	| 98
+	| "DESKTOPWIN_BETA"
+	| 99
+	| "DESKTOPWIN_ALPHA"
+	| 112
+	| "DESKTOPMAC"
+	| 113
+	| "DESKTOPMAC_RC"
+	| 114
+	| "DESKTOPMAC_BETA"
+	| 115
+	| "DESKTOPMAC_ALPHA"
+	| 128
+	| "CHANNELGW"
+	| 129
+	| "CHANNELGW_RC"
+	| 130
+	| "CHANNELGW_BETA"
+	| 131
+	| "CHANNELGW_ALPHA"
+	| 144
+	| "CHANNELCP"
+	| 145
+	| "CHANNELCP_RC"
+	| 146
+	| "CHANNELCP_BETA"
+	| 147
+	| "CHANNELCP_ALPHA"
+	| 160
+	| "WINPHONE"
+	| 161
+	| "WINPHONE_RC"
+	| 162
+	| "WINPHONE_BETA"
+	| 163
+	| "WINPHONE_ALPHA"
+	| 176
+	| "BLACKBERRY"
+	| 177
+	| "BLACKBERRY_RC"
+	| 178
+	| "BLACKBERRY_BETA"
+	| 179
+	| "BLACKBERRY_ALPHA"
+	| 192
+	| "WINMETRO"
+	| 193
+	| "WINMETRO_RC"
+	| 194
+	| "WINMETRO_BETA"
+	| 195
+	| "WINMETRO_ALPHA"
+	| 208
+	| "S40"
+	| 209
+	| "S40_RC"
+	| 210
+	| "S40_BETA"
+	| 211
+	| "S40_ALPHA"
+	| 224
+	| "CHRONO"
+	| 225
+	| "CHRONO_RC"
+	| 226
+	| "CHRONO_BETA"
+	| 227
+	| "CHRONO_ALPHA"
+	| 256
+	| "TIZEN"
+	| 257
+	| "TIZEN_RC"
+	| 258
+	| "TIZEN_BETA"
+	| 259
+	| "TIZEN_ALPHA"
+	| 272
+	| "VIRTUAL"
+	| 288
+	| "FIREFOXOS"
+	| 289
+	| "FIREFOXOS_RC"
+	| 290
+	| "FIREFOXOS_BETA"
+	| 291
+	| "FIREFOXOS_ALPHA"
+	| 304
+	| "IOSIPAD"
+	| 305
+	| "IOSIPAD_RC"
+	| 306
+	| "IOSIPAD_BETA"
+	| 307
+	| "IOSIPAD_ALPHA"
+	| 320
+	| "BIZIOS"
+	| 321
+	| "BIZIOS_RC"
+	| 322
+	| "BIZIOS_BETA"
+	| 323
+	| "BIZIOS_ALPHA"
+	| 336
+	| "BIZANDROID"
+	| 337
+	| "BIZANDROID_RC"
+	| 338
+	| "BIZANDROID_BETA"
+	| 339
+	| "BIZANDROID_ALPHA"
+	| 352
+	| "BIZBOT"
+	| 353
+	| "BIZBOT_RC"
+	| 354
+	| "BIZBOT_BETA"
+	| 355
+	| "BIZBOT_ALPHA"
+	| 368
+	| "CHROMEOS"
+	| 369
+	| "CHROMEOS_RC"
+	| 370
+	| "CHROMEOS_BETA"
+	| 371
+	| "CHROMEOS_ALPHA"
+	| 384
+	| "ANDROIDLITE"
+	| 385
+	| "ANDROIDLITE_RC"
+	| 386
+	| "ANDROIDLITE_BETA"
+	| 387
+	| "ANDROIDLITE_ALPHA"
+	| 400
+	| "WIN10"
+	| 401
+	| "WIN10_RC"
+	| 402
+	| "WIN10_BETA"
+	| 403
+	| "WIN10_ALPHA"
+	| 416
+	| "BIZWEB"
+	| 417
+	| "BIZWEB_RC"
+	| 418
+	| "BIZWEB_BETA"
+	| 419
+	| "BIZWEB_ALPHA"
+	| 432
+	| "DUMMYPRIMARY"
+	| 433
+	| "DUMMYPRIMARY_RC"
+	| 434
+	| "DUMMYPRIMARY_BETA"
+	| 435
+	| "DUMMYPRIMARY_ALPHA"
+	| 448
+	| "SQUARE"
+	| 449
+	| "SQUARE_RC"
+	| 450
+	| "SQUARE_BETA"
+	| 451
+	| "SQUARE_ALPHA"
+	| 464
+	| "INTERNAL"
+	| 465
+	| "INTERNAL_RC"
+	| 466
+	| "INTERNAL_BETA"
+	| 467
+	| "INTERNAL_ALPHA"
+	| 480
+	| "CLOVAFRIENDS"
+	| 481
+	| "CLOVAFRIENDS_RC"
+	| 482
+	| "CLOVAFRIENDS_BETA"
+	| 483
+	| "CLOVAFRIENDS_ALPHA"
+	| 496
+	| "WATCHOS"
+	| 497
+	| "WATCHOS_RC"
+	| 498
+	| "WATCHOS_BETA"
+	| 499
+	| "WATCHOS_ALPHA"
+	| 512
+	| "OPENCHAT_PLUG"
+	| 513
+	| "OPENCHAT_PLUG_RC"
+	| 514
+	| "OPENCHAT_PLUG_BETA"
+	| 515
+	| "OPENCHAT_PLUG_ALPHA"
+	| 528
+	| "ANDROIDSECONDARY"
+	| 529
+	| "ANDROIDSECONDARY_RC"
+	| 530
+	| "ANDROIDSECONDARY_BETA"
+	| 531
+	| "ANDROIDSECONDARY_ALPHA"
+	| 544
+	| "WEAROS"
+	| 545
+	| "WEAROS_RC"
+	| 546
+	| "WEAROS_BETA"
+	| 547
+	| "WEAROS_ALPHA";
+
+export interface ApprovalValue__iu8_l9 {
+	message: Message;
+}
+
+export interface AssetMetaPopup {
+	id: Int64;
+	validFrom: Int64;
+	validTo: Int64;
+	count: PopupCount;
+	content: AssetMetaPopupContent;
+	filter: PopupFilter;
+}
+
+export interface AssetMetaPopupContent {
+	displayStyle: io7_z;
+	premiumIcon: PopupPremiumIcon;
+	title: string;
+	message: string;
+	image: PopupImage;
+	buttons: PopupButtons;
+	bottomSheetStyle: BottomSheetStyle;
+}
+
+export interface AssetServiceInfoV3 {
+	status: NZ0_C0;
+	myAssetServiceCode: p58_v2;
+	name: string;
+	signupText: string;
+	iconUrl: string;
+	landingUrl: string;
+	currencyProperty: CurrencyProperty;
+	balance: string;
+	profit: string;
+	maintenanceText: string;
+	pocketMoneyInfo: PocketMoneyInfoV3;
+}
+
+export interface AuthException__j45_v {
+	code: T70_EnumC14406j__j45_g;
+	alertMessage: string;
+}
+
+export interface AuthException__n45_a {
+	code: T70_EnumC14406j__n45_f;
+	alertMessage: string;
+}
+
+export interface AuthenticatePasskeyRequest {
+	sessionId: string;
+	authenticationPublicKeyCredential: AuthenticationPublicKeyCredential;
+}
+
+export interface AuthenticatePasskeyResponse {
+	sameUdidFromAccount: boolean;
+}
+
+export interface AuthenticateWithPaakRequest__u45_a {
+	authSessionId: string;
+	credential: AuthPublicKeyCredential;
+}
+
+export interface AuthenticateWithPaakResponse {}
+
+export interface AuthenticationExtensionsClientInputs__y35_a {
+	credProps: boolean;
+	credentialProtectionPolicy: string;
+	enforceCredentialProtectionPolicy: boolean;
+	prf: AuthenticationExtensionsPRFInputs;
+}
+
+export interface AuthenticationExtensionsClientOutputs__y35_b {
+	credProps: CredentialPropertiesOutput;
+	prf: AuthenticationExtensionsPRFOutputs;
+}
+
+export interface AuthenticationExtensionsPRFInputs {
+	eval: AuthenticationExtensionsPRFValues;
+	evalByCredential: Record<string, AuthenticationExtensionsPRFValues>;
+}
+
+export interface AuthenticationExtensionsPRFOutputs {
+	enabled: boolean;
+}
+
+export interface AuthenticationExtensionsPRFValues {
+	first: string;
+	second: string;
+}
+
+export interface AuthenticationPublicKeyCredential {
+	id: string;
+	type: string;
+	response: AuthenticatorAssertionResponse__y35_g;
+	authenticatorAttachment: string;
+	clientExtensionResults: AuthenticationExtensionsClientOutputs__y35_b;
+}
+
+export interface AuthenticatorAssertionResponse__y35_g {
+	clientDataJson: string;
+	authenticatorData: string;
+	signature: string;
+	userHandle: string;
+}
+
+export interface AuthenticatorAttestationResponse__y35_h {
+	clientDataJson: string;
+	attestationObject: string;
+	transports: string[];
+}
+
+export interface AuthenticatorSelectionCriteria__y35_i {
+	authenticatorAttachment: string;
+	residentKey: string;
+	requireResidentKey: boolean;
+	userVerification: string;
+}
+
+export interface BalanceShortcutEpiInfo {
+	balanceShortcuts: BalanceShortcut[];
+}
+
+export interface BlockRelationRequest {
+	reqSeq: number;
+	targetUserMid: string;
+}
+
+export interface BottomSheetStyle {
+	useDefaultColor: boolean;
+	lightThemeColors: PopupColorSet;
+	darkThemeColors: PopupColorSet;
+}
+
+export interface BulkUpdateChatStatusRequest {
+	chatMids: string[];
+	trusted: boolean;
+}
+
+export interface BulkUpdateChatStatusResponse {}
+
+export interface CampaignStatusInfo {
+	imageUrl: string;
+	text: string;
+	iconType: p58_t;
+	linkUrl: string;
+	progress: string;
+}
+
+export interface CancelReactionRequest__iu8_u4 {
+	reqSeq: number;
+	messageId: Int64;
+}
+
+export interface CelebrityNotice {
+	result: mh7_h1;
+	category: string;
+	name: string;
+}
+
+export interface CheckEmailAssignedRequest {
+	authSessionId: string;
+}
+
+export interface CheckEmailAssignedResponse__p45_e {}
+
+export interface CheckIfPasswordSetVerificationEmailVerifiedRequest {
+	authSessionId: string;
+}
+
+export interface CheckInitialBackupStateForMigRequest {
+	authSessionId: string;
+}
+
+export interface CheckInitialBackupStateForMigResponse {
+	initialBackupState: T70_C;
+}
+
+export interface CheckInitialBackupStateRequest {
+	sessionId: string;
+}
+
+export interface CheckInitialBackupStateResponse {
+	initialBackupState: T70_C;
+}
+
+export interface CheckPinCodeVerifiedRequest {
+	authSessionId: string;
+}
+
+export interface CheckPinCodeVerifiedResponse {}
+
+export interface CheckQrCodeVerifiedRequest {
+	authSessionId: string;
+}
+
+export interface CheckQrCodeVerifiedResponse {}
+
+export interface CoinProductItem__iu8_xg {
+	type: iu8_yg;
+	url: string;
+}
+
+export interface CollectionItemStatus {
+	premium: boolean;
+	validUntil: Int64;
+}
+
+export interface CombinationStickerProperty {
+	useType: hu8_x;
+}
+
+export interface ConfirmPasswordRequest {
+	sessionId: string;
+	v1HashedPassword: string;
+	clientHashedPassword: string;
+}
+
+export interface ConfirmPasswordResponse {
+	success: boolean;
+}
+
+export interface ContactCounts {
+	numUserFriendsWithoutBlocked: number;
+	numBotFriendsWithoutBlocked: number;
+	numUserBlockedFriends: number;
+	numBotBlockedFriends: number;
+	numUserBlockedWithoutDeleted: number;
+	numBotBlockedWithoutDeleted: number;
+}
+
+export interface ContactRegistrationV3 {
+	contact: GetContactV3Response;
+	identifier: AddMetaByPhone;
+	luid: string;
+}
+
+export interface CreateCollectionForUserRequest__zm7_a {
+	productType: zR0_EnumC40579d;
+}
+
+export interface CreatePinCodeRequest {
+	authSessionId: string;
+}
+
+export interface CreateQrCodeForSecureResponse {
+	callbackUrl: string;
+	longPollingMaxCount: number;
+	longPollingIntervalSec: number;
+	nonce: string;
+}
+
+export interface CreateQrCodeRequest {
+	authSessionId: string;
+}
+
+export interface CreateQrSessionResponse {
+	authSessionId: string;
+}
+
+export interface CreateSessionResponse__p45_i {
+	authSessionId: string;
+}
+
+export interface CreateSessionV2Request {
+	mid: string;
+	modelName: string;
+	deviceUid: string;
+}
+
+export interface CreateSessionV2Response {
+	authSessionId: string;
+	userProfile: UserProfile;
+	availableAuthFactors: I80_EnumC26394c[];
+	phoneVerifSupportedCountries: string[];
+}
+
+export interface CredentialCreationOptions {
+	mediation: string;
+	publicKey: PublicKeyCredentialCreationOptions__y35_m;
+}
+
+export interface CredentialPropertiesOutput {
+	rk: boolean;
+}
+
+export interface CredentialRequestOptions {
+	mediation: string;
+	publicKey: PublicKeyCredentialRequestOptions__y35_p;
+}
+
+export interface CustomizedColorTemplateDetail {
+	backgroundImage: string;
+	backgroundColor: string;
+	foregroundColor: string;
+}
+
+export interface DefaultBigBannerDetail {
+	icon: string;
+	title: string;
+	subtitle: string;
+	copyright: string;
+	buttonText: string;
+}
+
+export interface DefaultSmallBannerDetail {
+	icon: string;
+	title: string;
+	subtitle: string;
+	copyright: string;
+}
+
+export interface DeleteFriendRequest {
+	reqSeq: number;
+	friendMid: string;
+}
+
+export interface DeleteFromBlockListRequest {
+	reqSeq: number;
+	targetUserMid: string;
+}
+
+export interface DeletePasskeyRequest {
+	credentialId: string;
+}
+
+export interface DeletePasskeyResponse {}
+
+export interface DeletePhoneNumberRequest {}
+
+export interface DeletePhoneNumberResponse {}
+
+export interface E2EEMetadata__v35_a {
+	e2eePublicKeyId: Int64;
+}
+
+export interface E2eeReencryptRequest {
+	messages: Record<number, Message>;
+}
+
+export interface E2eeReencryptResponse {}
+
+export interface EapLogin__m35_p {
+	type: Q70_q;
+	accessToken: string;
+}
+
+export interface EditItemsInCollectionResponse {}
+
+export interface EditMessageRequest {
+	reqSeq: number;
+	message: Message;
+}
+
+export interface FindContactBySearchIdOrTicketV3Request {
+	identifier: mh7_t1;
+}
+
+export interface ForceSelection {
+	enabled: boolean;
+	frequencyInDays: number;
+}
+
+export interface FriendAddPathByChat {}
+
+export interface FriendAddPathByChatOrRecommendation {}
+
+export interface FriendAddPathByOthers {}
+
+export interface FriendAddPathByPhone {}
+
+export interface FriendAddPathByQRCode {}
+
+export interface FriendAddPathByRecommendation {}
+
+export interface FriendAddPathByUserId {}
+
+export interface GetAccountProfileRequest {
+	sessionId: string;
+}
+
+export interface GetAccountProfileResponse {
+	accountProfile: UserProfile;
+}
+
+export interface GetAcctVerifMethodRequest {
+	authSessionId: string;
+}
+
+export interface GetAssetMetaPopupsRequest {}
+
+export interface GetAssetMetaPopupsResponse {
+	services: PopupExposureGroupListPerService[];
+	ttlInSeconds: number;
+}
+
+export interface GetAuthenticationMethodsForMigrationRequest {}
+
+export interface GetAuthenticationMethodsForMigrationResponse {
+	authenticationMethods: f45_a[];
+}
+
+export interface GetAvailableBackupMethodsRequest {
+	sessionId: string;
+}
+
+export interface GetAvailableBackupMethodsResponse {
+	availableBackupMethods: c45_a[];
+}
+
+export interface GetBalanceSummaryRequestV2 {}
+
+export interface GetBalanceSummaryV4WithPayV3Request {}
+
+export interface GetBlockDetailResponse {
+	targetUserMid: string;
+	blockDetail: LN0_V;
+}
+
+export interface GetBlockDetailTarget {
+	targetUserMid: string;
+}
+
+export interface GetBlockDetailsRequest {
+	targetUsers: GetBlockDetailTarget[];
+	syncReason: Pb1_V7;
+}
+
+export interface GetBlockDetailsResponse {
+	responses: GetBlockDetailResponse[];
+}
+
+export interface GetBotBlockIdsRequest {
+	botPageToken: string;
+	deleteFilter: mh7_m1;
+}
+
+export interface GetBotFriendIdsRequest {
+	botPageToken: string;
+	blockStatus: F61_EnumC10204a0;
+}
+
+export interface GetByPaginationRequest {
+	startScheduledMessageId: Int64;
+	pageSize: number;
+}
+
+export interface GetByPaginationResponse {
+	scheduledMessages: ScheduledMessage[];
+	nextScheduledMessageId: Int64;
+	lastE2EEKeyIds: Record<string, number>;
+}
+
+export interface GetCampaignStatusModuleResponse {
+	campaignStatusInfo: CampaignStatusInfo;
+}
+
+export interface GetChallengeForPaakAuthRequest__u45_p {
+	authSessionId: string;
+}
+
+export interface GetDatamodeRequest {
+	location: Geolocation;
+	regionCode: string;
+}
+
+export interface GetDatamodeResponse {
+	limitedNetwork: boolean;
+}
+
+export interface GetFavoriteDataRequest {
+	targetUrl: string;
+}
+
+export interface GetIncrementalBackupMessagesRequest {
+	chatMid: string;
+	endMessageId: MessageBoxV2MessageId;
+	messagesCount: number;
+	inclusive: boolean;
+}
+
+export interface GetIncrementalBackupMessagesResponse {
+	messages: Message[];
+	initialBackupOid: string;
+	hasMoreEntries: boolean;
+	nextEndMessageId: MessageBoxV2MessageId;
+}
+
+export interface GetJustInCaseBackupContextRequest {
+	sessionId: string;
+}
+
+export interface GetJustInCaseBackupContextResponse {
+	e2eeKeyBackupPeriod: number;
+	appTypeChangedFromPrevDevice: boolean;
+}
+
+export interface GetKeyboardBannersRequest {}
+
+export interface GetKeyboardBannersResponse {
+	keyboardBanners: KeyboardBannerData[];
+}
+
+export interface GetLFLSuggestionRequest {
+	majorVersion: string;
+	productType: zR0_EnumC40579d;
+	suggestionType: AR0_q;
+}
+
+export interface GetLifetimeKeyBackupPayloadDataListRequest {
+	metadataList: Pb1_W5[];
+}
+
+export interface GetLifetimeKeyBackupPayloadDataListResponse {
+	payloadDataList: Pb1_X5[];
+	failedPayloads: LifetimeBackupFailedPayload[];
+}
+
+export interface GetLinePremiumStatusRequest {}
+
+export interface GetLinePremiumStatusResponse {
+	validUntil: Int64;
+	nextPaymentTime: Int64;
+	updatedTime: Int64;
+	freeTrialUsed: boolean;
+	willExpire: boolean;
+	onFreeTrial: boolean;
+	planType: fN0_p;
+	noSyncUntil: Int64;
+	productId: string;
+	currency: string;
+	price: string;
+	status: fN0_H;
+	productTier: string;
+	activeSubscriptionStatuses: AggregateSubscriptionStatus[];
+	settingsUi: SettingsUi;
+}
+
+export interface GetLoginActorContextRequest__y45_n {
+	authSessionId: string;
+}
+
+export interface GetLoginActorContextResponse__y45_o {
+	appType: string;
+	accessLocation: string;
+}
+
+export interface GetMaskedEmailRequest {
+	authSessionId: string;
+}
+
+export interface GetMessageEditNoticeRequest {
+	mid: string;
+}
+
+export interface GetMessageEditNoticeResponse {
+	noticeReason: iu8_vd;
+	expiredTimeMillis: Int64;
+}
+
+export interface GetMessageRequestBoxListRequest {
+	chatType: Pb1_Z2;
+	pageToken: string;
+}
+
+export interface GetMessageRequestBoxListResponse {
+	chatMids: Record<string, Int64>;
+	nextPageToken: string;
+}
+
+export interface GetMiniAppCategoryRequest {}
+
+export interface GetMiniAppListRequest {
+	source: ff0_z1;
+	categoryId: number;
+	offset: number;
+	limit: number;
+}
+
+export interface GetMiniAppListResponse {
+	miniApps: MiniAppMeta[];
+	totalCount: number;
+	nextOffset: number;
+}
+
+export interface GetModuleLayoutV3Request {
+	etag: string | Uint8Array;
+}
+
+export interface GetModuleWithStatusRequest {
+	id: string;
+	etag: string | Uint8Array;
+	recommendedModelId: string;
+	deviceAdId: string;
+	agreedWithTargetingAdByMid: boolean;
+	deviceId: string;
+}
+
+export interface GetMusicSubscriptionStatusRequest {}
+
+export interface GetMyAssetInformationV3Response {
+	timestamp: Int64;
+	assetServiceInfos: AssetServiceInfoV3[];
+	serviceDisclaimerInfo: ServiceDisclaimerInfo;
+}
+
+export interface GetMyMiniRequest {}
+
+export interface GetMyMiniResponse {
+	firstDepthTitle: string;
+	seeMoreText: string;
+	secondDepthTitle: string;
+	familyServiceTitle: string;
+	miniActivityTitle: string;
+	miniActivityLinkUrl: string;
+	point: MyMiniPoint;
+	coupon: MyMiniCoupon;
+	campaign: MyMiniCampaign;
+	miniApps: MyMiniMiniApp[];
+	familyServices: MyMiniFamilyService[];
+}
+
+export interface GetMyMiniV2AllowDuplicateRequest {}
+
+export interface GetMyMiniV2AllowDuplicateResponse {
+	responseStatus: NZ0_W0;
+	secondDepthTitle: string;
+	apps: Record<string, MyMiniV2AllowDuplicateMiniApp>;
+	contents: MyMiniV2AllowDuplicateContent[];
+}
+
+export interface GetPasskeyAuthenticationOptionsRequest {
+	sessionId: string;
+}
+
+export interface GetPasskeyAuthenticationOptionsResponse {
+	credentialRequestOptions: CredentialRequestOptions;
+}
+
+export interface GetPasskeyRegistrationOptionsRequest {
+	sessionId: string;
+}
+
+export interface GetPasskeyRegistrationOptionsResponse {
+	credentialCreationOptions: CredentialCreationOptions;
+}
+
+export interface GetPasskeysRequest {}
+
+export interface GetPasskeysResponse {
+	passkeys: PasskeyCredential[];
+}
+
+export interface GetPasswordHashingParametersForPwdVerifRequest__p45_s {
+	authSessionId: string;
+}
+
+export interface GetPasswordHashingParametersRequest__n45_i {
+	authSessionId: string;
+}
+
+export interface GetPasswordHashingParametersRequest__o45_b {}
+
+export interface GetPasswordHashingParametersResponse__d45_g {
+	isV1HashRequired: boolean;
+	v1HashParams: V1PasswordHashingParameters;
+	hashParams: PasswordHashingParameters;
+}
+
+export interface GetPasswordHashingParametersResponse__n45_j {
+	isV1HashRequired: boolean;
+	v1HashParams: V1PasswordHashingParameters;
+	hashParams: PasswordHashingParameters;
+}
+
+export interface GetPasswordHashingParametersResponse__o45_c {
+	isV1HashRequired: boolean;
+	v1HashParams: V1PasswordHashingParameters;
+	hashParams: PasswordHashingParameters;
+}
+
+export interface GetPhoneVerifMethodForRegistrationResponse__p35_z {
+	availableMethods: T70_K[];
+	prettifiedPhoneNumber: string;
+}
+
+export interface GetPhoneVerifMethodV2Request__n45_k {
+	authSessionId: string;
+	userPhoneNumber: UserPhoneNumber;
+}
+
+export interface GetPhoneVerifMethodV2Request__p45_u {
+	authSessionId: string;
+	userPhoneNumber: UserPhoneNumber;
+}
+
+export interface GetPhoneVerifMethodV2Response__p45_v {
+	availableMethods: I80_EnumC26425y[];
+	prettifiedPhoneNumber: string;
+}
+
+export interface GetPhoneVerifSupportedCountriesForMigRequest {
+	authSessionId: string;
+}
+
+export interface GetPhoneVerifSupportedCountriesForMigResponse {
+	phoneVerifSupportedCountries: string[];
+}
+
+export interface GetPremiumBackupContextRequest {
+	sessionId: string;
+}
+
+export interface GetPremiumBackupContextResponse {
+	currentPremiumStatus: b45_b;
+	availablePremiumTypes: b45_c[];
+	premiumBackupActive: boolean;
+	willSubscriptionBeCanceled: boolean;
+	isPremiumBackupBenefitIncluded: boolean;
+}
+
+export interface GetPremiumContextForMigRequest {
+	authSessionId: string;
+	accountIdentifier: AccountIdentifier;
+}
+
+export interface GetProductTiersForClientResponse {
+	noSyncUntil: Int64;
+	productTiers: Record<string, Record<string, ProductTier>>;
+}
+
+export interface GetProductTiersRequest {
+	region: string;
+}
+
+export interface GetProfileRequest {
+	profileId: string;
+}
+
+export interface GetQuickMenuRequest {}
+
+export interface GetQuickMenuV2Request {}
+
+export interface GetSSEncryptionKeyRequest {
+	authSessionId: string;
+}
+
+export interface GetServiceShortcutMenuV2Request {}
+
+export interface GetServiceShortcutMenuV2Response {
+	shortcutItems: ShortcutItem[];
+	seeMoreText: string;
+	seeLessText: string;
+}
+
+export interface GetTargetProfileNoticeRequest {
+	targetUserMid: string;
+}
+
+export interface GetUserBlockIdsRequest {
+	userPageToken: string;
+	deleteFilter: mh7_m1;
+}
+
+export interface GetUserFriendIdsResponse__mh7_d1 {}
+
+export interface GetUserFriendIdsResponse__mh7_d3 {
+	notice: mh7_o6;
+	celebrityNotice: CelebrityNotice;
+}
+
+export interface GetUserFriendIdsResponse__mh7_j2 {
+	botMids: string[];
+	nextBotPageToken: string;
+}
+
+export interface GetUserFriendIdsResponse__mh7_j3 {
+	userMids: string[];
+	nextUserPageToken: string;
+}
+
+export interface GetUserFriendIdsResponse__mh7_l2 {
+	botFriendMids: string[];
+	nextBotPageToken: string;
+}
+
+export interface GetUserFriendIdsResponse__mh7_n3 {
+	userMids: string[];
+	nextUserPageToken: string;
+}
+
+export interface GetUserFriendIdsResponse__mh7_o1 {}
+
+export interface GetUserFriendIdsResponse__mh7_q1 {}
+
+export interface GetUserFriendIdsResponse__mh7_q3 {
+	responses: GetUserWhoAddedYouResponse[];
+	nextPageToken: string;
+}
+
+export interface GetUserFriendIdsResponse__mh7_q6 {}
+
+export interface GetUserFriendIdsResponse__mh7_s6 {}
+
+export interface GetUserFriendIdsResponse__mh7_u6 {}
+
+export interface GetUserFriendIdsResponse__mh7_w6 {}
+
+export interface GetUserFriendIdsResponse__mh7_z3 {}
+
+export interface GetUserWhoAddedYouResponse {
+	targetUserMid: string;
+	addedTime: Int64;
+	targetProfileDetail: TargetProfileDetail;
+	friendAddPath: mh7_v1;
+}
+
+export interface GetUsersWhoAddedYouRequest {
+	pageToken: string;
+}
+
+export interface I80_E0__p45_d2 {
+	authSessionId: string;
+	v1HashedPassword: string;
+	clientHashedPassword: string;
+}
+
+export interface I80_u0__p45_t1 {
+	authSessionId: string;
+	email: string;
+}
+
+export interface IconDisplayRuleV2 {
+	rule: string;
+	position: number;
+	targetWrsModelId: string;
+	subTabId: string;
+}
+
+export interface IdentityCredential {
+	provider: IdentityProvider;
+	identifier: string;
+	password: string;
+}
+
+export interface KeyboardBanner {
+	location: hu8_b2;
+	type: hu8_e2;
+	detail: hu8_a2;
+	bannerTemplate: KeyboardBannerTemplate;
+	utsId: string;
+}
+
+export interface KeyboardBannerData {
+	bannerId: string;
+	subBanners: KeyboardBanner[];
+	target: SquareJoinMethod;
+	forceSelection: ForceSelection;
+	startTimeInclusive: Int64;
+	endTimeExclusive: Int64;
+}
+
+export interface KeyboardBannerTemplate {
+	type: hu8_d2;
+	customizedColorTemplateDetail: CustomizedColorTemplateDetail;
+}
+
+export interface LN0_C11270b__mh7_g {
+	friendMids: string[];
+	failedMids: Record<string, boolean>;
+}
+
+export interface LifetimeBackupFailedPayload {
+	metadata: Pb1_W5;
+	errorCode: Pb1_W3;
+}
+
+export interface LiffErrorCustomMessage {
+	title: string;
+	description: string;
+}
+
+export interface LiffErrorIDFederationRequired {
+	useCaseCode: string;
+	cancelUrl: string;
+}
+
+export interface LiffExperimentContext {
+	values: Record<string, string>;
+}
+
+export interface LiffFavoriteDataException {
+	code: ff0_e;
+	message: string;
+}
+
+export interface LiffNoneContext {}
+
+export interface LinePayEpiInfo {
+	payMemberStatus: NZ0_EnumC12195p0;
+	payMemberGrade: p58_d2;
+	balanceTokenValid: boolean;
+	currencyProperty: CurrencyProperty;
+	balanceAmount: string;
+	applicationUrl: string;
+}
+
+export interface LoginRequest {
+	type: iu8_ld;
+	identityProvider: IdentityProvider;
+	identifier: string;
+	password: string;
+	keepLoggedIn: boolean;
+	accessLocation: string;
+	systemName: string;
+	certificate: string;
+	verifier: string;
+	secret: string | Uint8Array;
+	e2eeVersion: number;
+	modelName: string;
+}
+
+export interface MessageDefinedRejectedException {
+	message: string;
+	hint: string;
+}
+
+export interface MigratePrimaryUsingPasskeyRequest {
+	sessionId: string;
+}
+
+export interface MigratePrimaryUsingPasskeyResponse {
+	mid: string;
+	tokenV3IssueResult: TokenV3IssueResult;
+	tokenV1IssueResult: TokenV1IssueResult;
+	accountCountryCode: CountryCode;
+	formattedPhoneNumbers: FormattedPhoneNumbers;
+}
+
+export interface MiniAppCategoryData {
+	categoryId: number;
+	categoryName: string;
+	categoryModuleTitle: string;
+}
+
+export interface MiniAppListException {
+	code: ff0_w1;
+	message: string;
+}
+
+export interface MiniAppMeta {
+	appID: string;
+	appName: string;
+	appIconUrl: string;
+	appDescription: string;
+	favorite: boolean;
+	appUrl: string;
+}
+
+export interface ModuleLayoutV3Module {
+	name: string;
+	wrsModelId: string;
+}
+
+export interface ModuleLayoutV3Response {
+	id: string;
+	modulesOrder: ModuleLayoutV3Module[];
+	refreshTimeSec: number;
+	etag: string | Uint8Array;
+}
+
+export interface MyMiniCampaign {
+	name: string;
+	iconUrl: string;
+	iconAltText: string;
+	linkUrl: string;
+	targetId: string;
+	targetName: string;
+}
+
+export interface MyMiniCoupon {
+	responseStatus: NZ0_W0;
+	couponCount: string;
+	label: string;
+	iconUrl: string;
+	iconAltText: string;
+	linkUrl: string;
+	targetId: string;
+	targetName: string;
+	id: string;
+}
+
+export interface MyMiniFamilyService {
+	id: string;
+	name: string;
+	pictogramIcon: boolean;
+	lightModeIconUrl: string;
+	darkModeIconUrl: string;
+	iconAltText: string;
+	serviceEntryUrl: string;
+	storeUrl: string;
+	badgeActiveUntilTimestamp: string;
+	excludedFromFirstDepth: boolean;
+	targetId: string;
+	targetName: string;
+	recommendedModelId: string;
+}
+
+export interface MyMiniMiniApp {
+	id: string;
+	sourceType: p58_k2;
+	name: string;
+	appDescription: string;
+	iconUrl: string;
+	iconAltText: string;
+	linkUrl: string;
+	targetId: string;
+	targetName: string;
+	sourceDisplayName: string;
+	favorited: boolean;
+	canFavorite: boolean;
+	liffId: string;
+}
+
+export interface MyMiniPoint {
+	responseStatus: NZ0_W0;
+	balance: string;
+	iconUrl: string;
+	iconAltText: string;
+	linkUrl: string;
+	targetId: string;
+	targetName: string;
+	id: string;
+}
+
+export interface MyMiniV2AllowDuplicateContent {
+	sourceType: p58_k2;
+	title: string;
+	emptyStateLinkUrl: string;
+	items: MyMiniV2AllowDuplicateItem[];
+	hasReachedUpperLimit: boolean;
+}
+
+export interface MyMiniV2AllowDuplicateItem {
+	appId: string;
+	linkUrl: string;
+}
+
+export interface MyMiniV2AllowDuplicateMiniApp {
+	liffId: string;
+	name: string;
+	appDescription: string;
+	iconUrl: string;
+	iconAltText: string;
+	sourceDisplayName: string;
+	favorited: boolean;
+	canFavorite: boolean;
+	targetId: string;
+	targetName: string;
+}
+
+export interface NoBidCallbackV2 {
+	impEventUrls: string[];
+	vimpEventUrls: string[];
+	imp100pEventUrls: string[];
+}
+
+export interface NoticeAntiFraudDifferentRegion {}
+
+export interface NoticeAntiFraudGeneral {}
+
+export interface NoticeEmpty {}
+
+export interface NotificationMessageInfo {
+	contentType: ContentType;
+	contentMetadata: Record<string, string>;
+	encryptedChunks: (string | Uint8Array)[];
+	plainText: string;
+}
+
+export type Ob1_S1 = 1 | "STICKERS_PREMIUM";
+
+export interface OpenSessionForPasskeyRegistrationRequest {}
+
+export interface OpenSessionForPasskeyRegistrationResponse {
+	sessionId: string;
+}
+
+export interface OpenSessionRequest__j45_t {
+	device: h80_Y70_a;
+	simCard: SimCard;
+}
+
+export interface OpenSessionRequest__m35_s {
+	device: Device;
+	type: Q70_q;
+}
+
+export interface OpenSessionResponse__j45_u {
+	sessionId: string;
+	countryCode: string;
+	countryInEEA: boolean;
+	countrySetOfEEA: string[];
+}
+
+export interface PackageInfoForCreateCheck {
+	packageId: string;
+	combinationStickerProperty: CombinationStickerProperty;
+}
+
+export interface PasskeyCredential {
+	credentialId: string;
+	passkeyName: string;
+	registeredAt: Int64;
+	authenticatedAt: Int64;
+}
+
+export type Pb1_K7 = 0 | "INITIAL_BACKUP_ENCRYPTION_KEY";
+
+export type Pb1_K7__v35_f = 1 | "SINGLE_VALUE_TYPE_INITIAL_BACKUP_ENCRYPTION_KEY";
+
+export interface PocketMoneyInfoV3 {
+	displayType: NZ0_I0;
+	productType: NZ0_K0;
+	refinanceText: string;
+}
+
+export interface PopupButtons {
+	first: BuddyWebChatBarItem;
+	second: BuddyWebChatBarItem;
+	third: BuddyWebChatBarItem;
+}
+
+export interface PopupColorSet {
+	backgroundColor: string;
+	titleTextColor: string;
+	messageTextColor: string;
+	buttonBackgroundColor: string;
+	buttonTextColor: string;
+	closeButtonColor: string;
+}
+
+export interface PopupContent__p58_n3 {
+	imageUrl: string;
+	imageAltText: string;
+	linkUrl: string;
+	backgroundColorCode: string;
+}
+
+export interface PopupCount {
+	type: io7_y;
+	times: Int64;
+}
+
+export interface PopupExposureGroupListPerService {
+	type: io7_j0;
+	exposureGroups: PopupListPerExposureGroup[];
+}
+
+export interface PopupFilter {
+	userTypes: io7_k0[];
+	appVersion: PopupFilterAppVersion;
+}
+
+export interface PopupFilterAppVersion {
+	filterType: io7_t;
+	iosMinVersion: string;
+	androidMinVersion: string;
+}
+
+export interface PopupImage {
+	position: io7_e0;
+	lightThemeImageUrl: string;
+	darkThemeImageUrl: string;
+	alt: string;
+}
+
+export interface PopupListPerExposureGroup {
+	name: string;
+	popups: AssetMetaPopup[];
+}
+
+export interface PopupPremiumIcon {
+	type: io7_i0;
+	iconThemeForLightMode: Qj_EnumC13588e;
+	iconThemeForDarkMode: Qj_EnumC13588e;
+}
+
+export interface PremiumBlockRelationRequest {
+	reqSeq: number;
+	targetUserMid: string;
+}
+
+export interface PrimaryAccountInitFeatureQueryException {
+	code: f45_b;
+	alertMessage: string;
+}
+
+export interface PrivacyString {
+	value: string;
+}
+
+export interface ProductTier {
+	allowedBenefits: string[];
+	productIds: string[];
+}
+
+export interface Profile__ch7_h {
+	profile: Profile;
+}
+
+export interface PublicKeyCredentialCreationOptions__y35_m {
+	rp: PublicKeyCredentialRpEntity__y35_q;
+	user: PublicKeyCredentialUserEntity__y35_r;
+	challenge: string;
+	pubKeyCredParams: PublicKeyCredentialParameters__y35_o[];
+	timeout: Int64;
+	excludeCredentials: PublicKeyCredentialDescriptor[];
+	authenticatorSelection: AuthenticatorSelectionCriteria__y35_i;
+	hints: string[];
+	attestation: string;
+	attestationFormats: string[];
+	extensions: AuthenticationExtensionsClientInputs__y35_a;
+}
+
+export interface PublicKeyCredentialParameters__y35_o {
+	type: string;
+	alg: Int64;
+}
+
+export interface PublicKeyCredentialRequestOptions__y35_p {
+	challenge: string;
+	timeout: Int64;
+	rpId: string;
+	allowCredentials: PublicKeyCredentialDescriptor[];
+	userVerification: string;
+	hints: string[];
+	extensions: AuthenticationExtensionsClientInputs__y35_a;
+}
+
+export interface PublicKeyCredentialRpEntity__y35_q {
+	id: string;
+	name: string;
+}
+
+export interface PublicKeyCredentialUserEntity__y35_r {
+	id: string;
+	name: string;
+	displayName: string;
+}
+
+export interface QrCodeLoginV2ForSecureRequest {
+	authSessionId: string;
+	systemName: string;
+	modelName: string;
+	autoLoginIsRequired: boolean;
+	nonce: string;
+}
+
+export interface QrCodeLoginV2Response {
+	certificate: string;
+	accessTokenV2: string;
+	tokenV3IssueResult: TokenV3IssueResult;
+	mid: string;
+	lastBindTimestamp: Int64;
+	metaData: Record<string, string>;
+}
+
+export interface QuickMenuCouponInfo__p58_v3 {
+	responseStatus: NZ0_W0;
+	couponCount: string;
+	title: string;
+	titleLinkUrl: string;
+	iconUrl: string;
+	darkModeIconUrl: string;
+	iconLinkUrl: string;
+	iconAltText: string;
+	targetId: string;
+	targetName: string;
+}
+
+export interface QuickMenuMyCardInfo__p58_y3 {
+	responseStatus: NZ0_W0;
+	title: string;
+	titleLinkUrl: string;
+	myCardItems: QuickMenuV2MyCardItem[];
+	myCardIcon: p58_x3;
+	targetId: string;
+	targetName: string;
+	tooltip: TooltipInfo;
+}
+
+export interface QuickMenuPointInfo__p58_c4 {
+	responseStatus: NZ0_W0;
+	balance: string;
+	iconUrl: string;
+	iconAltText: string;
+	linkUrl: string;
+	earnButtonText: string;
+	earnButtonLinkUrl: string;
+	useButtonText: string;
+	useButtonLinkUrl: string;
+	iconTargetId: string;
+	iconTargetName: string;
+	balanceTargetId: string;
+	balanceTargetName: string;
+	tooltip: TooltipInfo;
+}
+
+export interface QuickMenuV2MyCardAddIcon {
+	linkUrl: string;
+	iconUrl: string;
+	darkModeIconUrl: string;
+	iconAltText: string;
+	targetId: string;
+	targetName: string;
+}
+
+export interface QuickMenuV2MyCardItem {
+	cardType: p58_b4;
+	linkUrl: string;
+	iconUrl: string;
+	iconAltText: string;
+	targetId: string;
+	targetName: string;
+}
+
+export interface QuickMenuV2MyCardNumberIcon {
+	linkUrl: string;
+	iconText: string;
+	targetId: string;
+	targetName: string;
+}
+
+export interface RegisterPasskeyRequest {
+	sessionId: string;
+	passkeyName: string;
+	registrationPublicKeyCredential: RegistrationPublicKeyCredential;
+}
+
+export interface RegisterPasskeyResponse {}
+
+export interface RegisterRequest {
+	reqSeq: number;
+	scheduledMessage: ScheduledMessageRequest;
+}
+
+export interface RegisterResponse {
+	scheduledMessageId: Int64;
+	registeredTime: Int64;
+}
+
+export interface RegisterSSEncryptionKeyResponse {}
+
+export interface RegistrationPublicKeyCredential {
+	id: string;
+	type: string;
+	response: AuthenticatorAttestationResponse__y35_h;
+	authenticatorAttachment: string;
+	clientExtensionResults: AuthenticationExtensionsClientOutputs__y35_b;
+}
+
+export interface ReloginPrimaryRequest {
+	authSessionId: string;
+}
+
+export interface ReloginPrimaryResponse {
+	mid: string;
+	tokenV3IssueResult: TokenV3IssueResult;
+	tokenV1IssueResult: TokenV1IssueResult;
+	accountCountryCode: CountryCode;
+	formattedPhoneNumbers: FormattedPhoneNumbers;
+}
+
+export interface RemoveFavoriteMiniAppsRequest {
+	favorites: LiffViewWithoutUserContextRequest[];
+}
+
+export interface RepairTriggerContactCountElement {
+	userFriendMatched: boolean;
+	botFriendMatched: boolean;
+	userBlockMatched: boolean;
+	botBlockMatched: boolean;
+	nextCallIntervalMinutes: number;
+}
+
+export interface ReqToSendPhonePinCodeRequest__n45_m0 {
+	authSessionId: string;
+	verifMethod: I80_EnumC26425y;
+}
+
+export interface ReqToSendPhonePinCodeRequest__p45_r1 {
+	authSessionId: string;
+	userPhoneNumber: UserPhoneNumber;
+	verifMethod: I80_EnumC26425y;
+}
+
+export interface ReqToSendPhonePinCodeResponse__p35_m3 {
+	availableMethods: T70_K[];
+}
+
+export interface RequestDeletePaidSquareRequest {
+	squareMid: string;
+}
+
+export interface ReserveSubscriptionChangeRequest {
+	billingItemId: string;
+	storeCode: fN0_G;
+	entryPoint: string;
+	addOaFriend: boolean;
+}
+
+export interface ReserveSubscriptionChangeResponse {
+	result: fN0_F;
+	orderId: string;
+	confirmUrl: string;
+}
+
+export interface ReserveSubscriptionMigrationRequest {
+	fromBillingItemId: string;
+	toBillingItemId: string;
+	storeCode: fN0_G;
+	entryPoint: string;
+	addOaFriend: boolean;
+	fromOrderId: string;
+}
+
+export interface ReserveSubscriptionMigrationResponse {
+	result: fN0_F;
+	orderId: string;
+	confirmUrl: string;
+}
+
+export interface RestoreLifetimeKeyBackupHeaderResponse {
+	recoveryKey: string | Uint8Array;
+}
+
+export interface RestorePrimaryRequest {
+	authSessionId: string;
+}
+
+export interface RestorePrimaryResponse {
+	mid: string;
+	tokenV3IssueResult: TokenV3IssueResult;
+	tokenV1IssueResult: TokenV1IssueResult;
+	accountCountryCode: CountryCode;
+	formattedPhoneNumbers: FormattedPhoneNumbers;
+}
+
+export interface Schedule {
+	initialScheduledTime: Int64;
+}
+
+export interface ScheduledMessage {
+	scheduledMessageId: Int64;
+	message: Message;
+	schedule: Schedule;
+	version: Int64;
+	registeredTime: Int64;
+}
+
+export interface ScheduledMessageForOP {
+	scheduledMessageId: Int64;
+	schedule: Schedule;
+	version: Int64;
+	registeredTime: Int64;
+}
+
+export interface ScheduledMessageRequest {
+	message: Message;
+	schedule: Schedule;
+}
+
+export interface ScryptParams__q35_r {
+	salt: string;
+	nrp: string;
+	dkLen: number;
+}
+
+export interface SendNowRequest {
+	scheduledMessageId: Int64;
+	message: Message;
+}
+
+export interface SendNowResponse {}
+
+export interface ServicemenubarEvent {
+	type: kf_u;
+	clickAction: j50_w;
+	clickableActions: j50_w[];
+}
+
+export interface SettingsUi {
+	statusLabel: string;
+	description: string;
+	redirectUrl: string;
+}
+
+export interface ShortcutItem {
+	id: string;
+	label: string;
+	linkUrl: string;
+	storeUrl: string;
+	iconImage: ShortcutItemIconImage;
+	badge: ShortcutItemBadge;
+	utsClickTarget: string;
+	targetId: string;
+	targetName: string;
+	targetType: string;
+	wrsModelId: string;
+}
+
+export interface ShortcutItemBadge {
+	untilTimeMillis: Int64;
+}
+
+export interface ShortcutItemIconImage {
+	darkModeUrl: string;
+	lightModeUrl: string;
+	altText: string;
+}
+
+export interface SilentlyUnsendMessageResponse {
+	silentUnsend: boolean;
+}
+
+export interface SimpleCollectionItem {
+	itemId: string;
+	productId: string;
+}
+
+export type SquareJoinMethodType__hu8_i = 0 | "URL";
+
+export interface SquareJoinMethodValue__hu8_j {
+	url: string;
+}
+
+export interface StoreFavoriteDataRequest {
+	targetUrl: string;
+	favorite: boolean;
+}
+
+export interface SyncContactsV3Response {
+	contactRegistrations: ContactRegistrationV3[];
+}
+
+export type T70_EnumC14406j__j45_g =
+	| 0
+	| "INTERNAL_ERROR"
+	| 1
+	| "ILLEGAL_ARGUMENT"
+	| 2
+	| "INVALID_SESSION"
+	| 3
+	| "FORBIDDEN"
+	| 4
+	| "RETRY_LATER"
+	| 5
+	| "VERIFICATION_FAILED"
+	| 100
+	| "INVALID_CONTEXT"
+	| 101
+	| "APP_UPGRADE_REQUIRED";
+
+export type T70_EnumC14406j__n45_f =
+	| 0
+	| "INTERNAL_ERROR"
+	| 1
+	| "ILLEGAL_ARGUMENT"
+	| 2
+	| "VERIFICATION_FAILED"
+	| 3
+	| "NOT_FOUND"
+	| 4
+	| "RETRY_LATER"
+	| 5
+	| "NO_AUTHENTICATION_METHOD_LEFT"
+	| 100
+	| "INVALID_CONTEXT"
+	| 101
+	| "APP_UPGRADE_REQUIRED";
+
+export interface TalkException__tt0_v {
+	code: qm_s;
+	reason: string;
+	parameterMap: Record<string, string>;
+}
+
+export type U70_c__d45_e = 0 | "INTERNAL_ERROR" | 1 | "ILLEGAL_ARGUMENT" | 2 | "SESSION_NOT_FOUND";
+
+export type U70_c__o45_a = 0 | "INTERNAL_ERROR" | 1 | "ILLEGAL_ARGUMENT";
+
+export interface UTSParams {
+	productTypeString: string;
+	providerTypeString: string;
+}
+
+export interface UnblockRelationRequest {
+	reqSeq: number;
+	targetUserMid: string;
+	reference: string;
+}
+
+export interface UnregisterRequest {
+	scheduledMessageIds: Int64[];
+}
+
+export interface UnregisterResponse {
+	succeededScheduledMessageIds: Int64[];
+	failedScheduledMessageIds: Record<number, rf7_a>;
+}
+
+export interface UpdateAndGetBalanceSummaryEpiRequest {
+	balanceToken: string;
+	updateBalanceDisplayOnEpiServer: p58_a5;
+}
+
+export interface UpdateAndGetBalanceSummaryEpiResponse {
+	payInfo: LinePayEpiInfo;
+	payPromotion: LinePayPromotion;
+	balanceShortcutInfo: BalanceShortcutEpiInfo;
+	pointInfo: LinePointInfo;
+}
+
+export interface UpdateFavoriteMiniAppsOrderError {
+	type: p58_c5;
+}
+
+export interface UpdateFavoriteMiniAppsOrderRequest {
+	orderedLiffIds: string[];
+}
+
+export interface UpdateFavoriteMiniAppsOrderResponse {
+	error: UpdateFavoriteMiniAppsOrderError;
+}
+
+export interface UpdateFriendFavoriteRequest {
+	reqSeq: number;
+	friendMid: string;
+	favorite: boolean;
+}
+
+export interface UpdateFriendHiddenRequest {
+	reqSeq: number;
+	friendMid: string;
+	hidden: boolean;
+}
+
+export interface UpdateLifetimeKeyBackupHeaderRequest {
+	blobHeader: string | Uint8Array;
+}
+
+export interface UpdateLifetimeKeyBackupHeaderResponse {}
+
+export interface UpdateNotificationSettingRequest {
+	reqSeq: number;
+	userMid: string;
+	mute: boolean;
+}
+
+export interface UpdateNotificationSettingResponse {}
+
+export interface UpdatePasskeyNameRequest {
+	credentialId: string;
+	passkeyName: string;
+}
+
+export interface UpdatePasskeyNameResponse {}
+
+export interface UpdateProfileAttributesRequest__ch7_f0 {
+	reqSeq: number;
+	profileAttributes: Record<number, ProfileContent>;
+	profileId: string;
+}
+
+export interface UpdateProfileAttributesResponse {}
+
+export interface UpdateRequest {
+	reqSeq: number;
+	scheduledMessageId: Int64;
+	scheduledMessage: ScheduledMessageRequest;
+}
+
+export interface UpdateResponse {
+	scheduledMessageId: Int64;
+}
+
+export interface UpdateUserFriendOverridenNameRequest {
+	reqSeq: number;
+	friendMid: string;
+	overridenName: string;
+}
+
+export interface ValidateLifetimeKeyBackupRequest {
+	masterKeyTimestamp: Int64;
+	blobHeaderHash: string | Uint8Array;
+	metadataList: Pb1_W5[];
+}
+
+export interface ValidateLifetimeKeyBackupResponse {
+	missingMetadataList: Pb1_W5[];
+}
+
+export interface VerifyAccountUsingHashedPwdResponse__p45_e2 {}
+
+export interface VerifyAccountUsingPwdResponse {
+	nextAccountVerifMethod: n45_b;
+}
+
+export interface VerifyCertificateRequest {
+	authSessionId: string;
+	certificate: string;
+}
+
+export interface VerifyCertificateResponse {}
+
+export interface VerifyEapLoginResponse__n45_s0 {}
+
+export interface VerifyEapLoginResponse__p45_g2 {
+	userProfile: UserProfile;
+}
+
+export interface VerifyEmailResponse {
+	nextAccountVerifMethod: n45_b;
+}
+
+export interface VerifyPasswordRequest {
+	v1HashedPassword: string;
+	clientHashedPassword: string;
+}
+
+export interface VerifyPasswordResponse {
+	success: boolean;
+}
+
+export interface VerifyPhonePinCodeRequest__n45_v0 {
+	authSessionId: string;
+	pinCode: string;
+}
+
+export interface VerifyPhonePinCodeResponse__n45_w0 {
+	nextAccountVerifMethod: n45_b;
+}
+
+export interface VerifyPhonePinCodeResponse__p45_i2 {
+	userProfile: UserProfile;
+}
+
+export interface VerifyPinCodeRequest__y45_v0 {
+	authSessionId: string;
+	pinCode: string;
+}
+
+export interface abortInitialBackupForMig_args {
+	request: AbortInitialBackupForMigRequest;
+}
+
+export interface abortInitialBackupForMig_result {
+	success: AbortInitialBackupForMigResponse;
+	e: AuthException;
+}
+
+export interface abortInitialBackup_args {
+	request: AbortInitialBackupRequest;
+}
+
+export interface abortInitialBackup_result {
+	success: AbortInitialBackupResponse;
+	e: AuthException__j45_v;
+}
+
+export interface addFavoriteMiniApps_args {
+	request: AddFavoriteMiniAppsRequest;
+}
+
+export interface addFavoriteMiniApps_result {
+	success: AddFavoriteMiniAppsResponse;
+	e: WalletException;
+}
+
+export interface addFriendsByMids_args {
+	request: AddFriendsByMidsRequest;
+}
+
+export interface addLifetimeKeyBackupPayloadDataList_args {
+	request: AddLifetimeKeyBackupPayloadDataListRequest;
+}
+
+export interface addLifetimeKeyBackupPayloadDataList_result {
+	success: AddLifetimeKeyBackupPayloadDataListResponse;
+	e: E2EEKeyBackupException;
+}
+
+export interface authenticatePasskey_args {
+	request: AuthenticatePasskeyRequest;
+}
+
+export interface authenticatePasskey_result {
+	success: AuthenticatePasskeyResponse;
+	e: AuthException__j45_v;
+}
+
+export interface authenticateWithPaak_result__u45_h {
+	success: AuthenticateWithPaakResponse;
+	cpae: ChannelPaakAuthnException;
+	tae: TokenAuthException;
+}
+
+export type b45_b =
+	| 0
+	| "PREMIUM_STATUS_UNSPECIFIED"
+	| 1
+	| "PREMIUM_STATUS_INACTIVE"
+	| 2
+	| "PREMIUM_STATUS_LYP_ACTIVE"
+	| 3
+	| "PREMIUM_STATUS_LINE_ACTIVE";
+
+export type b45_c =
+	| 0
+	| "PREMIUM_TYPE_UNSPECIFIED"
+	| 1
+	| "PREMIUM_TYPE_LYP_PREMIUM"
+	| 2
+	| "PREMIUM_TYPE_LINE_PREMIUM";
+
+export interface blockRelation_args {
+	request: BlockRelationRequest;
+}
+
+export type c45_a = 0 | "JUST_IN_CASE_BACKUP" | 1 | "PREMIUM_BACKUP";
+
+export type c80_EnumC18292e = 0 | "REGEX";
+
+export type c80_EnumC18292e__q35_q = 1 | "REGEX";
+
+export interface checkEmailAssigned_args__p45_f0 {
+	request: CheckEmailAssignedRequest;
+}
+
+export interface checkIfPasswordSetVerificationEmailVerified_args__p45_h0 {
+	request: CheckIfPasswordSetVerificationEmailVerifiedRequest;
+}
+
+export interface checkIfPasswordSetVerificationEmailVerified_result__p45_i0 {
+	success: I80_C26402g;
+	e: AuthException;
+}
+
+export interface checkInitialBackupStateForMig_args {
+	request: CheckInitialBackupStateForMigRequest;
+}
+
+export interface checkInitialBackupStateForMig_result {
+	success: CheckInitialBackupStateForMigResponse;
+	e: AuthException;
+}
+
+export interface checkInitialBackupState_args {
+	request: CheckInitialBackupStateRequest;
+}
+
+export interface checkInitialBackupState_result {
+	success: CheckInitialBackupStateResponse;
+	e: AuthException__j45_v;
+}
+
+export interface checkPinCodeVerified_args {
+	request: CheckPinCodeVerifiedRequest;
+}
+
+export interface checkPinCodeVerified_result {
+	success: CheckPinCodeVerifiedResponse;
+	e: SecondaryQrCodeException;
+}
+
+export interface checkQrCodeVerified_args {
+	request: CheckQrCodeVerifiedRequest;
+}
+
+export interface checkQrCodeVerified_result {
+	success: CheckQrCodeVerifiedResponse;
+	e: SecondaryQrCodeException;
+}
+
+export interface clearRingbackTone_args {}
+
+export interface confirmE2EELogin_args {
+	verifier: string;
+	deviceSecret: string | Uint8Array;
+}
+
+export interface confirmE2EELogin_result {
+	success: string;
+	e: TalkException;
+}
+
+export interface confirmPassword_args {
+	request: ConfirmPasswordRequest;
+}
+
+export interface confirmPassword_result {
+	success: ConfirmPasswordResponse;
+	pcfe: PasswordUpdateException;
+	tae: TokenAuthException;
+}
+
+export interface createPinCode_args {
+	request: CreatePinCodeRequest;
+}
+
+export interface createPinCode_result {
+	success: VerifyPinCodeRequest;
+	e: SecondaryQrCodeException;
+}
+
+export interface createQrCodeForSecure_args {
+	request: CreateQrCodeRequest;
+}
+
+export interface createQrCodeForSecure_result {
+	success: CreateQrCodeForSecureResponse;
+	e: SecondaryQrCodeException;
+}
+
+export interface createSessionV2_args {
+	request: CreateSessionV2Request;
+}
+
+export interface createSessionV2_result {
+	success: CreateSessionV2Response;
+	e: AuthException__n45_a;
+}
+
+export interface createSession_result__d45_m {
+	success: CreateSessionResponse;
+	pcfe: PasswordUpdateException;
+	tae: TokenAuthException;
+}
+
+export interface createSession_result__n35_n {
+	success: CreateSessionResponse;
+	e: PwlessCredentialException;
+}
+
+export interface createSession_result__p45_b0 {
+	success: CreateSessionResponse__p45_i;
+	e: AuthException;
+	tae: TokenAuthException;
+}
+
+export interface createSession_result__q35_i {
+	success: CreateSessionResponse;
+	pue: PasswordUpdateException;
+	tae: TokenAuthException;
+}
+
+export interface createSession_result__y45_n0 {
+	success: CreateQrSessionResponse;
+	e: SecondaryQrCodeException;
+}
+
+export interface deleteFriend_args {
+	request: DeleteFriendRequest;
+}
+
+export interface deleteFromBlockList_args {
+	request: DeleteFromBlockListRequest;
+}
+
+export interface deletePasskey_args {
+	request: DeletePasskeyRequest;
+}
+
+export interface deletePasskey_result {
+	success: DeletePasskeyResponse;
+	apce: AccountPasskeyCommandException;
+	tae: TokenAuthException;
+}
+
+export interface deletePhoneNumber_args {
+	request: DeletePhoneNumberRequest;
+}
+
+export interface deletePhoneNumber_result {
+	success: DeletePhoneNumberResponse;
+	apce: AccountPhoneNumberCommandException;
+	tae: TokenAuthException;
+}
+
+export interface disableNearby_args {}
+
+export interface doRegister_args {
+	request: RegisterRequest;
+}
+
+export interface doRegister_result {
+	success: RegisterResponse;
+	e: TalkException;
+}
+
+export interface e2eeReencrypt_args {
+	request: E2eeReencryptRequest;
+}
+
+export interface e2eeReencrypt_result {
+	success: E2eeReencryptResponse;
+	e: TalkException;
+}
+
+export type e45_e =
+	| 0
+	| "INTERNAL_ERROR"
+	| 1
+	| "RETRY_LATER"
+	| 100
+	| "INVALID_CONTEXT"
+	| 101
+	| "APP_UPGRADE_REQUIRED";
+
+export interface editMessage_args {
+	req: EditMessageRequest;
+}
+
+export interface editMessage_result {
+	success: ApprovalValue__iu8_l9;
+	e: TalkException;
+}
+
+export type f45_a =
+	| 0
+	| "UNKNOWN"
+	| 1
+	| "EAP_GOOGLE"
+	| 2
+	| "EAP_APPLE"
+	| 3
+	| "PHONE_NUMBER"
+	| 4
+	| "QR"
+	| 5
+	| "PASSKEY";
+
+export type f45_b = 0 | "INTERNAL_ERROR" | 1 | "ILLEGAL_ARGUMENT" | 101 | "APP_UPGRADE_REQUIRED";
+
+export type ff0_c0 = 1 | "URL_TRANSITION";
+
+export type ff0_c2 = 1 | "FIRST" | 2 | "SECOND" | 3 | "THIRD" | 4 | "FIRST_SAAS";
+
+export type ff0_e = 1 | "INVALID_REQUEST" | 2 | "TOO_MANY_FAVORITE_DATA";
+
+export type ff0_w1 = 1 | "INVALID_REQUEST";
+
+export type ff0_z1 = 1 | "RECENTLY_SEEN" | 2 | "FAVORITES" | 3 | "RECOMMENDED";
+
+export interface findContactByPhoneV3_args {
+	request: AddMetaByPhone;
+}
+
+export interface findContactBySearchIdOrTicketV3_args {
+	request: FindContactBySearchIdOrTicketV3Request;
+}
+
+export interface getAccountProfile_args {
+	request: GetAccountProfileRequest;
+}
+
+export interface getAccountProfile_result {
+	success: GetAccountProfileResponse;
+	e: AuthException__j45_v;
+}
+
+export interface getAcctVerifMethod_args__p45_j0 {
+	request: GetAcctVerifMethodRequest;
+}
+
+export interface getAcctVerifMethod_result__p45_k0 {
+	success: I80_C26412l;
+	e: AuthException;
+}
+
+export interface getAssetMetaPopups_args {
+	request: GetAssetMetaPopupsRequest;
+}
+
+export interface getAssetMetaPopups_result {
+	success: GetAssetMetaPopupsResponse;
+	e: TalkException;
+}
+
+export interface getAuthenticationMethodsForMigration_args {
+	request: GetAuthenticationMethodsForMigrationRequest;
+}
+
+export interface getAuthenticationMethodsForMigration_result {
+	success: GetAuthenticationMethodsForMigrationResponse;
+	e: PrimaryAccountInitFeatureQueryException;
+}
+
+export interface getAvailableBackupMethods_args {
+	request: GetAvailableBackupMethodsRequest;
+}
+
+export interface getAvailableBackupMethods_result {
+	success: GetAvailableBackupMethodsResponse;
+	e: AuthException__j45_v;
+}
+
+export interface getBlockDetails_args {
+	request: GetBlockDetailsRequest;
+}
+
+export interface getBlockDetails_result {
+	success: GetBlockDetailsResponse;
+	re: RejectedException;
+	sfe: ServerFailureException;
+	te: TalkException;
+	ere: ExcessiveRequestItemException;
+}
+
+export interface getBotBlockIds_args {
+	request: GetBotBlockIdsRequest;
+}
+
+export interface getBotFriendIds_args {
+	request: GetBotFriendIdsRequest;
+}
+
+export interface getByPagination_args {
+	request: GetByPaginationRequest;
+}
+
+export interface getByPagination_result {
+	success: GetByPaginationResponse;
+	e: TalkException;
+}
+
+export interface getCampaignStatusModule_args {
+	request: RegisterCampaignRewardRequest;
+}
+
+export interface getCampaignStatusModule_result {
+	success: GetCampaignStatusModuleResponse;
+	e: WalletException;
+}
+
+export interface getChallengeForPaakAuth_result__u45_l {
+	success: GetChallengeForPaakAuthResponse;
+	cpae: ChannelPaakAuthnException;
+	tae: TokenAuthException;
+}
+
+export interface getChannelSettings_args {}
+
+export interface getChatEffectMetaList_args__iu8_nj {
+	categories: Pb1_Q2[];
+}
+
+export interface getChatapp_args__ff0_g {
+	favorite: boolean;
+}
+
+export interface getCountryInfo_args__n45_q {
+	request: I80_C26413m;
+}
+
+export interface getCountryInfo_args__p45_l0 {
+	request: I80_C26413m;
+}
+
+export interface getDatamode_args {
+	getDatamodeRequest: GetDatamodeRequest;
+}
+
+export interface getDatamode_result {
+	success: GetDatamodeResponse;
+	e: TalkException;
+}
+
+export interface getEncryptedIdentityV3_args {}
+
+export interface getFavoriteData_args {
+	request: GetFavoriteDataRequest;
+}
+
+export interface getIncrementalBackupMessages_args {
+	request: GetIncrementalBackupMessagesRequest;
+}
+
+export interface getIncrementalBackupMessages_result {
+	success: GetIncrementalBackupMessagesResponse;
+	e: TalkException;
+}
+
+export interface getJoinedMemberships_args {}
+
+export interface getJustInCaseBackupContext_args {
+	request: GetJustInCaseBackupContextRequest;
+}
+
+export interface getJustInCaseBackupContext_result {
+	success: GetJustInCaseBackupContextResponse;
+	e: AuthException__j45_v;
+}
+
+export interface getKeyboardBanners_args {
+	request: GetKeyboardBannersRequest;
+}
+
+export interface getKeyboardBanners_result {
+	success: GetKeyboardBannersResponse;
+	e: ShopException;
+}
+
+export interface getLifetimeKeyBackupPayloadDataList_args {
+	request: GetLifetimeKeyBackupPayloadDataListRequest;
+}
+
+export interface getLifetimeKeyBackupPayloadDataList_result {
+	success: GetLifetimeKeyBackupPayloadDataListResponse;
+	e: E2EEKeyBackupException;
+}
+
+export interface getLinePremiumStatus_args {
+	req: GetLinePremiumStatusRequest;
+}
+
+export interface getLinePremiumStatus_result {
+	success: GetLinePremiumStatusResponse;
+	e: PremiumException;
+}
+
+export interface getLoginActorContext_result__y45_c0 {
+	success: GetLoginActorContextResponse__y45_o;
+	e: SecondaryQrCodeException;
+}
+
+export interface getMaskedEmail_args__p45_n0 {
+	request: GetMaskedEmailRequest;
+}
+
+export interface getMessageEditNotice_args {
+	req: GetMessageEditNoticeRequest;
+}
+
+export interface getMessageEditNotice_result {
+	success: GetMessageEditNoticeResponse;
+	e: TalkException;
+}
+
+export interface getMessageRequestBoxList_args {
+	request: GetMessageRequestBoxListRequest;
+}
+
+export interface getMessageRequestBoxList_result {
+	success: GetMessageRequestBoxListResponse;
+	e: TalkException;
+}
+
+export interface getMiniAppCategories_args {
+	request: GetMiniAppCategoryRequest;
+}
+
+export interface getMiniAppList_args {
+	request: GetMiniAppListRequest;
+}
+
+export interface getModuleLayoutV3_args {
+	request: GetModuleLayoutV3Request;
+}
+
+export interface getModuleLayoutV3_result {
+	success: p58_n0;
+	e: WalletException;
+}
+
+export interface getMyAssetInformationV3_args {
+	request: GetMyAssetInformationV2Request;
+}
+
+export interface getMyAssetInformationV3_result {
+	success: GetMyAssetInformationV3Response;
+	e: WalletException;
+}
+
+export interface getMyMiniV2AllowDuplicate_args {
+	request: GetMyMiniV2AllowDuplicateRequest;
+}
+
+export interface getMyMiniV2AllowDuplicate_result {
+	success: GetMyMiniV2AllowDuplicateResponse;
+	e: WalletException;
+}
+
+export interface getMyMini_args {
+	request: GetMyMiniRequest;
+}
+
+export interface getMyMini_result {
+	success: GetMyMiniResponse;
+	e: WalletException;
+}
+
+export interface getPasskeyAuthenticationOptions_args {
+	request: GetPasskeyAuthenticationOptionsRequest;
+}
+
+export interface getPasskeyAuthenticationOptions_result {
+	success: GetPasskeyAuthenticationOptionsResponse;
+	e: AuthException__j45_v;
+}
+
+export interface getPasskeyRegistrationOptions_args {
+	request: GetPasskeyRegistrationOptionsRequest;
+}
+
+export interface getPasskeyRegistrationOptions_result {
+	success: GetPasskeyRegistrationOptionsResponse;
+	apce: AccountPasskeyCommandException;
+	tae: TokenAuthException;
+}
+
+export interface getPasskeys_args {
+	request: GetPasskeysRequest;
+}
+
+export interface getPasskeys_result {
+	success: GetPasskeysResponse;
+	aafqe: AccountAuthFactorQueryException;
+	tae: TokenAuthException;
+}
+
+export interface getPasswordHashingParameters_args {
+	request: GetPasswordHashingParametersRequest;
+}
+
+export interface getPasswordHashingParameters_result {
+	success: GetPasswordHashingParametersResponse__d45_g;
+	pcfe: PasswordUpdateException;
+	tae: TokenAuthException;
+}
+
+export interface getPasswordHashingParameters_result__n45_t {
+	success: GetPasswordHashingParametersResponse__n45_j;
+	e: AuthException__n45_a;
+}
+
+export interface getPasswordHashingParameters_result__o45_g {
+	success: GetPasswordHashingParametersResponse__o45_c;
+	sbpve: PasswordUpdateException;
+	tae: TokenAuthException;
+}
+
+export interface getPendingAgreements_args {}
+
+export interface getPhoneVerifMethodV2_result__p35_v1 {
+	success: GetPhoneVerifMethodV2Response;
+	e: AuthException;
+}
+
+export interface getPhoneVerifMethodV2_result__p45_u0 {
+	success: GetPhoneVerifMethodV2Response__p45_v;
+	e: AuthException;
+}
+
+export interface getPhoneVerifSupportedCountriesForMig_args {
+	request: GetPhoneVerifSupportedCountriesForMigRequest;
+}
+
+export interface getPhoneVerifSupportedCountriesForMig_result {
+	success: GetPhoneVerifSupportedCountriesForMigResponse;
+	e: AuthException;
+}
+
+export interface getPremiumBackupContext_args {
+	request: GetPremiumBackupContextRequest;
+}
+
+export interface getPremiumBackupContext_result {
+	success: GetPremiumBackupContextResponse;
+	e: AuthException__j45_v;
+}
+
+export interface getPremiumContextForMig_args {
+	request: GetPremiumContextForMigRequest;
+}
+
+export interface getPremiumContextForMig_result {
+	success: GetPremiumContextForMigResponse;
+	e: AuthException;
+}
+
+export interface getProductByVersion_result__ff0_u0 {
+	success: GetMiniAppListResponse;
+	miniAppListException: MiniAppListException;
+	liffException: LiffException;
+	talkException: TalkException;
+}
+
+export interface getProductByVersion_result__vh7_k0 {
+	success: ProductDetail;
+	e: ShopException;
+}
+
+export interface getProductTiersForClient_args {
+	req: GetProductTiersRequest;
+}
+
+export interface getProductTiersForClient_result {
+	success: GetProductTiersForClientResponse;
+	e: PremiumException;
+}
+
+export interface getProfile_args__ch7_v {
+	request: GetProfileRequest;
+}
+
+export interface getProfiles_args {
+	request: GetProfilesRequest;
+}
+
+export interface getProfiles_result {
+	success: GetProfilesResponse;
+	e: TalkException;
+}
+
+export interface getQuickMenuV2_args {
+	request: GetQuickMenuV2Request;
+}
+
+export interface getQuickMenuV2_result {
+	success: GetQuickMenuResponse;
+	e: WalletException;
+}
+
+export interface getRSAKeyInfo_args {
+	provider: IdentityProvider;
+}
+
+export interface getReceivedPresents_result__vh7_w0 {
+	success: PurchaseRecordList;
+	e: ShopException;
+}
+
+export interface getRecommendationList_args__zm7_k {
+	request: CreateCollectionForUserRequest__zm7_a;
+}
+
+export interface getRecommendationList_result__zm7_l {
+	success: GetSuggestTrialRecommendationResponse;
+	e: SuggestTrialException;
+}
+
+export interface getRingbackTone_args {}
+
+export interface getRingtone_args {}
+
+export interface getSSEncryptionKey_args {
+	request: GetSSEncryptionKeyRequest;
+}
+
+export interface getSSEncryptionKey_result {
+	success: I80_C26424x;
+	e: AuthException;
+}
+
+export interface getSentPresents_result__vh7_c1 {
+	success: PurchaseRecordList;
+	e: ShopException;
+}
+
+export interface getServerTime_args {}
+
+export interface getServiceShortcutMenuV2_args {
+	request: GetServiceShortcutMenuV2Request;
+}
+
+export interface getServiceShortcutMenuV2_result {
+	success: GetServiceShortcutMenuV2Response;
+	e: WalletException;
+}
+
+export interface getTargetProfileNotice_args {
+	request: GetTargetProfileNoticeRequest;
+}
+
+export interface getUserBlockIds_args {
+	request: GetUserBlockIdsRequest;
+}
+
+export interface getUserFriendIds_result__mh7_v4 {
+	success: GetContactV3Response;
+	re: RejectedException;
+	sfe: ServerFailureException;
+	te: TalkException;
+	mdre: MessageDefinedRejectedException;
+}
+
+export interface getUserFriendIds_result__mh7_x4 {
+	success: GetContactV3Response;
+	re: RejectedException;
+	sfe: ServerFailureException;
+	te: TalkException;
+	mdre: MessageDefinedRejectedException;
+}
+
+export interface getUserRecommendIds_args {
+	request: GetUserFriendIdsRequest;
+}
+
+export interface getUsersWhoAddedYou_args {
+	getUsersWhoAddedYouRequest: GetUsersWhoAddedYouRequest;
+}
+
+export interface h80_Y70_a {
+	deviceModel: string;
+	deviceId: string;
+}
+
+export interface hu8_a2 {
+	defaultBigBannerDetail: DefaultBigBannerDetail;
+	defaultSmallBannerDetail: DefaultSmallBannerDetail;
+}
+
+export type hu8_b2 = 0 | "EMPTY_HISTORY" | 1 | "NOT_EMPTY_HISTORY";
+
+export type hu8_d2 = 0 | "DEFAULT" | 1 | "CUSTOMIZED_COLOR";
+
+export type hu8_e2 = 0 | "DEFAULT_BIG_BANNER" | 1 | "DEFAULT_SMALL_BANNER";
+
+export type hu8_i2 = 0 | "NONE" | 1 | "PARTIAL" | 2 | "FULL";
+
+export type hu8_i5 =
+	| 1
+	| "LYP_STANDARD"
+	| 2
+	| "LYP_NETFLIX_AD"
+	| 3
+	| "LYP_NETFLIX_STD"
+	| 4
+	| "LYP_NETFLIX_PREM"
+	| 5
+	| "LYP_LITE_ENJOY";
+
+export type hu8_o5 = 1 | "STATIC" | 2 | "ANIMATION";
+
+export type hu8_q5 = 0 | "DENY" | 1 | "ALLOW";
+
+export type hu8_x = 0 | "FORBIDDEN" | 1 | "ALLOWED" | 2 | "SAME_PACKAGE";
+
+export type io7_e0 = 1 | "TOP" | 2 | "BOTTOM";
+
+export type io7_i0 = 1 | "LABEL" | 2 | "BADGE" | 3 | "LOGO" | 4 | "NONE";
+
+export type io7_j0 = 1 | "COMMON" | 2 | "FONT" | 3 | "APP_ICON" | 4 | "ALBUM" | 5 | "SUB_PROFILE";
+
+export type io7_k0 =
+	| 1
+	| "FALSE"
+	| 2
+	| "TRUE_CANCELED"
+	| 3
+	| "FALSE_RETENTION"
+	| 4
+	| "TRUE"
+	| 5
+	| "TRUE_TRIAL"
+	| 6
+	| "ALL";
+
+export type io7_t =
+	| 1
+	| "SHOW_ALL"
+	| 2
+	| "FILTER_ONLY_IOS"
+	| 3
+	| "FILTER_ONLY_ANDROID"
+	| 4
+	| "FILTER_BOTH";
+
+export type io7_y = 1 | "EVERY_TIME" | 2 | "DAILY_LIMIT" | 3 | "TOTAL_LIMIT";
+
+export type io7_z =
+	| 1
+	| "ONE_BUTTON"
+	| 2
+	| "TWO_BUTTON_HORIZONTAL"
+	| 3
+	| "TWO_BUTTON_VERTICAL"
+	| 4
+	| "THREE_BUTTON"
+	| 5
+	| "BOTTOM_SHEET";
+
+export type iu8_e0 = 0 | "UNKNOWN" | 1 | "FOREGROUND" | 2 | "BACKGROUND";
+
+export type iu8_fg = 1 | "STATIC" | 2 | "ANIMATION";
+
+export type iu8_k7 = 0 | "BIRTHDAY";
+
+export type iu8_ld = 0 | "ID_CREDENTIAL" | 1 | "QRCODE" | 2 | "ID_CREDENTIAL_WITH_E2EE";
+
+export type iu8_p6 = 0 | "LOW";
+
+export type iu8_r9 = 0 | "BIRTHDAY";
+
+export type iu8_v1 = 0 | "UNVERIFIED" | 1 | "VERIFIED" | 2 | "PREMIUM";
+
+export type iu8_vd = 0 | "NONE" | 1 | "NOT_SUPPORTED_MEMBER_IN_CHAT";
+
+export type iu8_yg =
+	| 0
+	| "RESERVATION"
+	| 1
+	| "MEMBERSHIP"
+	| 2
+	| "COUPON"
+	| 3
+	| "SHOPCARD"
+	| 4
+	| "AI_AGENT";
+
+export type iu8_zq = 0 | "NONE" | 1 | "BLUE" | 2 | "GREEN";
+
+export type j50_w =
+	| 0
+	| "RESERVATION"
+	| 1
+	| "MEMBERSHIP"
+	| 2
+	| "COUPON"
+	| 3
+	| "SHOPCARD"
+	| 4
+	| "AI_AGENT";
+
+export type kf_z = 0 | "ENTER";
+
+export type l45_o =
+	| 0
+	| "INTERNAL_ERROR"
+	| 1
+	| "ILLEGAL_ARGUMENT"
+	| 2
+	| "INVALID_SESSION"
+	| 3
+	| "FORBIDDEN"
+	| 4
+	| "RETRY_LATER"
+	| 5
+	| "MAX_PASSKEY_REGISTERED"
+	| 6
+	| "EMAIL_NOT_REGISTERED"
+	| 100
+	| "INVALID_CONTEXT"
+	| 101
+	| "APP_UPGRADE_REQUIRED";
+
+export interface loginV2_args {
+	loginRequest: LoginRequest;
+}
+
+export interface loginV2_result {
+	success: LoginResult;
+	e: TalkException;
+}
+
+export interface logoutV2_args {}
+
+export type m45_g =
+	| 0
+	| "INTERNAL_ERROR"
+	| 1
+	| "ILLEGAL_ARGUMENT"
+	| 2
+	| "FORBIDDEN"
+	| 3
+	| "NOT_FOUND"
+	| 4
+	| "RETRY_LATER"
+	| 101
+	| "APP_UPGRADE_REQUIRED"
+	| 102
+	| "LAST_AUTH_FACTOR";
+
+export interface mh7_e {
+	byPhone: AddMetaByPhone;
+	searchId: AddMetaBySearchId;
+	userTicket: AddMetaByUserTicket;
+	chat: AddMetaChat;
+	timeline: LN0_O;
+	unifiedSearch: LN0_Q;
+	friendRecommendation: LN0_C11300q;
+	friendRequest: LN0_r;
+	oa: AddMetaOA;
+	urlScheme: LN0_T;
+	profileUndefined: AddMetaProfileUndefined;
+	usersWhoAddedYou: AddMetaUsersWhoAddedYou;
+}
+
+export type mh7_h1 =
+	| 1
+	| "NOT_DISPLAY"
+	| 2
+	| "DISPLAY_SUSPICIOUS_WORDING"
+	| 3
+	| "DISPLAY_DEFINITELY_NOT_CELEBRITY_WORDING";
+
+export type mh7_m1 = 0 | "ALL" | 1 | "DELETED" | 2 | "NOT_DELETED";
+
+export interface mh7_o6 {
+	noticeEmpty: NoticeEmpty;
+	noticeAntiFraudGeneral: NoticeAntiFraudGeneral;
+	noticeAntiFraudDifferentRegion: NoticeAntiFraudDifferentRegion;
+}
+
+export interface mh7_t1 {
+	searchId: string;
+	ticket: string;
+}
+
+export interface mh7_v1 {
+	byUserId: FriendAddPathByUserId;
+	byQrCode: FriendAddPathByQRCode;
+	byPhone: FriendAddPathByPhone;
+	byChatOrRecommendation: FriendAddPathByChatOrRecommendation;
+	byChat: FriendAddPathByChat;
+	byRecommendation: FriendAddPathByRecommendation;
+	byOthers: FriendAddPathByOthers;
+}
+
+export interface migratePrimaryUsingPasskey_args {
+	request: MigratePrimaryUsingPasskeyRequest;
+}
+
+export interface migratePrimaryUsingPasskey_result {
+	success: MigratePrimaryUsingPasskeyResponse;
+	e: AuthException__j45_v;
+}
+
+export type n45_b = 0 | "EMAIL" | 1 | "PASSWORD";
+
+export interface notifyBannerTapped_args {
+	hwid: string | Uint8Array;
+	secureMessage: string | Uint8Array;
+	applicationType: ApplicationType__tt0_a;
+	applicationVersion: string;
+	userSessionId: string;
+	actionId: Int64;
+	screen: string;
+	bannerTappedAt: Int64;
+	beaconTermAgreed: boolean;
+}
+
+export interface openSessionForPasskeyRegistration_args {
+	request: OpenSessionForPasskeyRegistrationRequest;
+}
+
+export interface openSessionForPasskeyRegistration_result {
+	success: OpenSessionForPasskeyRegistrationResponse;
+	apce: AccountPasskeyCommandException;
+	tae: TokenAuthException;
+}
+
+export interface openSession_result__m35_g {
+	success: OpenSessionResponse;
+	e: AccountEapConnectException;
+}
+
+export interface openSession_result__p35_n2 {
+	success: string;
+	e: AuthException;
+}
+
+export type p35_q0 =
+	| 0
+	| "PREMIUM_STATUS_UNSPECIFIED"
+	| 1
+	| "PREMIUM_STATUS_INACTIVE"
+	| 2
+	| "PREMIUM_STATUS_LYP_ACTIVE"
+	| 3
+	| "PREMIUM_STATUS_LINE_ACTIVE";
+
+export type p58_a5 = 1 | "SHOW" | 2 | "HIDE" | 3 | "NO_CHANGE";
+
+export type p58_b4 = 0 | "OWNED" | 1 | "SHOPCARD" | 2 | "RECOMMENDED";
+
+export type p58_c5 = 1 | "FAVORITES_CHANGED";
+
+export type p58_d = 1 | "MAX_FAVORITES_EXCEEDED";
+
+export type p58_d2 = 1 | "LV2" | 2 | "LV3" | 3 | "LV9" | 4 | "UNKNOWN";
+
+export type p58_k2 = 0 | "RECOMMENDATION" | 1 | "FAVORITE" | 2 | "HISTORY";
+
+export interface p58_n0 {
+	moduleLayoutV3: ModuleLayoutV3Response;
+	notModified: NZ0_G0;
+	notFound: NZ0_F0;
+}
+
+export type p58_t = 0 | "CHEVRON_RIGHT" | 1 | "CHEVRON_DOUBLE_DOWN";
+
+export interface p58_t0 {
+	moduleResponse: ModuleWithStatusResponse;
+	notModified: NZ0_G0;
+	notFound: NZ0_F0;
+}
+
+export type p58_v2 = 0 | "POI" | 1 | "BIT" | 2 | "LIN" | 3 | "SCO" | 4 | "POC";
+
+export interface p58_x3 {
+	addIcon: QuickMenuV2MyCardAddIcon;
+	numberIcon: QuickMenuV2MyCardNumberIcon;
+}
+
+export interface premiumBlockRelation_args {
+	request: PremiumBlockRelationRequest;
+}
+
+export interface qrCodeLoginV2ForSecure_args {
+	request: QrCodeLoginV2ForSecureRequest;
+}
+
+export interface qrCodeLoginV2ForSecure_result {
+	success: QrCodeLoginV2Response;
+	e: SecondaryQrCodeException;
+}
+
+export interface queryBeaconActions_args {
+	hwid: string | Uint8Array;
+	secureMessage: string | Uint8Array;
+	applicationType: ApplicationType__tt0_a;
+	applicationVersion: string;
+	lang: string;
+	region: string;
+	modelName: string;
+}
+
+export interface recordHistory_args {
+	request: LiffViewWithoutUserContextRequest;
+}
+
+export interface recordHistory_result {
+	liffException: LiffException;
+	talkException: TalkException;
+}
+
+export interface registerPasskey_args {
+	request: RegisterPasskeyRequest;
+}
+
+export interface registerPasskey_result {
+	success: RegisterPasskeyResponse;
+	apce: AccountPasskeyCommandException;
+	tae: TokenAuthException;
+}
+
+export interface registerSSEncryptionKey_args {
+	request: I80_q0;
+}
+
+export interface registerSSEncryptionKey_result {
+	success: RegisterSSEncryptionKeyResponse;
+	e: AuthException;
+	tae: TokenAuthException;
+}
+
+export interface reloginPrimaryUsingEapAccount_args {
+	request: ReloginPrimaryRequest;
+}
+
+export interface reloginPrimaryUsingEapAccount_result {
+	success: ReloginPrimaryResponse;
+	e: AuthException__n45_a;
+}
+
+export interface reloginPrimaryUsingPhone_args {
+	request: ReloginPrimaryRequest;
+}
+
+export interface reloginPrimaryUsingPhone_result {
+	success: ReloginPrimaryResponse;
+	e: AuthException__n45_a;
+}
+
+export interface removeFavoriteMiniApps_args {
+	request: RemoveFavoriteMiniAppsRequest;
+}
+
+export interface removeFavoriteMiniApps_result {
+	e: WalletException;
+}
+
+export interface requestDeletePaidSquare_args {
+	request: RequestDeletePaidSquareRequest;
+}
+
+export interface requestDeletePaidSquare_result {
+	success: RequestDeletePaidSquareResponse;
+	e: SquareException;
+}
+
+export interface requestToSendPasswordSetVerificationEmail_args__p45_x0 {
+	request: I80_u0__p45_t1;
+}
+
+export interface reserveSubscriptionChange_args {
+	request: ReserveSubscriptionChangeRequest;
+}
+
+export interface reserveSubscriptionChange_result {
+	success: ReserveSubscriptionChangeResponse;
+	e: PremiumException;
+}
+
+export interface reserveSubscriptionMigration_args {
+	request: ReserveSubscriptionMigrationRequest;
+}
+
+export interface reserveSubscriptionMigration_result {
+	success: ReserveSubscriptionMigrationResponse;
+	e: PremiumException;
+}
+
+export interface restoreLifetimeKeyBackupHeader_args {
+	request: Pb1_C13155r7;
+}
+
+export interface restoreLifetimeKeyBackupHeader_result {
+	success: RestoreLifetimeKeyBackupHeaderResponse;
+	e: E2EEKeyBackupException;
+}
+
+export interface restorePrimaryViaSmartSwitchUsingEapAccount_args {
+	request: RestorePrimaryRequest;
+}
+
+export interface restorePrimaryViaSmartSwitchUsingEapAccount_result {
+	success: RestorePrimaryResponse;
+	e: AuthException;
+}
+
+export interface restorePrimaryViaSmartSwitchUsingPhone_args {
+	request: RestorePrimaryRequest;
+}
+
+export interface restorePrimaryViaSmartSwitchUsingPhone_result {
+	success: RestorePrimaryResponse;
+	e: AuthException;
+}
+
+export type rf7_a = 0 | "INTERNAL_ERROR";
+
+export interface sendMessage_result__iu8_io {
+	success: Message;
+	e: TalkException;
+}
+
+export interface sendNow_args {
+	request: SendNowRequest;
+}
+
+export interface sendNow_result {
+	success: SendNowResponse;
+	e: TalkException;
+}
+
+export interface silentlyUnsendMessage_args {
+	silentlyUnsendMessageRequest: CancelReactionRequest;
+}
+
+export interface silentlyUnsendMessage_result {
+	success: SilentlyUnsendMessageResponse;
+	e: TalkException;
+}
+
+export interface startRestoration_args {
+	request: I80_C0;
+}
+
+export interface startRestoration_result {
+	success: I80_D0;
+	e: AuthException;
+}
+
+export interface storeFavoriteData_args {
+	request: StoreFavoriteDataRequest;
+}
+
+export interface storeFavoriteData_result {
+	favoriteDataException: LiffFavoriteDataException;
+	liffException: LiffException;
+	talkException: TalkException;
+}
+
+export interface syncContactsV3_args {
+	request: syncContacts_args;
+}
+
+export interface syncContactsV3_result {
+	success: SyncContactsV3Response;
+	re: RejectedException;
+	sfe: ServerFailureException;
+	te: TalkException;
+	ere: ExcessiveRequestItemException;
+}
+
+export type t60_h0 = 0 | "UNDEFINED" | 1 | "CHAT" | 2 | "FRIEND";
+
+export interface unblockRelation_args {
+	request: UnblockRelationRequest;
+}
+
+export interface unregisterUserAndDevice_args {}
+
+export interface unregister_args {
+	request: UnregisterRequest;
+}
+
+export interface unregister_result {
+	success: UnregisterResponse;
+	e: TalkException;
+}
+
+export interface updateAndGetBalanceSummaryEpi_args {
+	request: UpdateAndGetBalanceSummaryEpiRequest;
+}
+
+export interface updateAndGetBalanceSummaryEpi_result {
+	success: UpdateAndGetBalanceSummaryEpiResponse;
+	e: WalletException;
+}
+
+export interface updateChatStatusBulk_args {
+	request: BulkUpdateChatStatusRequest;
+}
+
+export interface updateChatStatusBulk_result {
+	success: BulkUpdateChatStatusResponse;
+	e: TalkException;
+}
+
+export interface updateFavoriteMiniAppsOrder_args {
+	request: UpdateFavoriteMiniAppsOrderRequest;
+}
+
+export interface updateFavoriteMiniAppsOrder_result {
+	success: UpdateFavoriteMiniAppsOrderResponse;
+	e: WalletException;
+}
+
+export interface updateFriendFavorite_args {
+	request: UpdateFriendFavoriteRequest;
+}
+
+export interface updateFriendHidden_args {
+	request: UpdateFriendHiddenRequest;
+}
+
+export interface updateLifetimeKeyBackupHeader_args {
+	request: UpdateLifetimeKeyBackupHeaderRequest;
+}
+
+export interface updateLifetimeKeyBackupHeader_result {
+	success: UpdateLifetimeKeyBackupHeaderResponse;
+	e: E2EEKeyBackupException;
+}
+
+export interface updateNotificationSetting_args {
+	request: UpdateNotificationSettingRequest;
+}
+
+export interface updateNotificationSetting_result {
+	success: UpdateNotificationSettingResponse;
+	e: TalkException;
+}
+
+export interface updatePasskeyName_args {
+	request: UpdatePasskeyNameRequest;
+}
+
+export interface updatePasskeyName_result {
+	success: UpdatePasskeyNameResponse;
+	apce: AccountPasskeyCommandException;
+	tae: TokenAuthException;
+}
+
+export interface updateProfileAttributes_args__ch7_d0 {
+	request: UpdateProfileAttributesRequest__ch7_f0;
+}
+
+export interface updateProfileAttributes_result__iu8_qp {
+	e: TalkException;
+}
+
+export interface updateUserFriendOverridenName_args {
+	request: UpdateUserFriendOverridenNameRequest;
+}
+
+export interface update_args {
+	request: UpdateRequest;
+}
+
+export interface update_result {
+	success: UpdateResponse;
+	e: TalkException;
+}
+
+export interface validateLifetimeKeyBackup_args {
+	request: ValidateLifetimeKeyBackupRequest;
+}
+
+export interface validateLifetimeKeyBackup_result {
+	success: ValidateLifetimeKeyBackupResponse;
+	e: E2EEKeyBackupException;
+}
+
+export interface validateTexts_args {
+	request: ValidateTextsRequest;
+}
+
+export interface validateTexts_result {
+	success: ValidateTextsResponse;
+	e: SquareException;
+}
+
+export interface verifyAccountUsingHashedPwd_args__p45_j1 {
+	request: I80_E0__p45_d2;
+}
+
+export interface verifyAccountUsingPwd_args {
+	request: I80_E0;
+}
+
+export interface verifyAccountUsingPwd_result {
+	success: VerifyAccountUsingPwdResponse;
+	e: AuthException__n45_a;
+}
+
+export interface verifyCertificate_args {
+	request: VerifyCertificateRequest;
+}
+
+export interface verifyCertificate_result {
+	success: VerifyCertificateResponse;
+	e: SecondaryQrCodeException;
+}
+
+export interface verifyEapLogin_result__n45_f0 {
+	success: VerifyEapLoginResponse__n45_s0;
+	e: AuthException__n45_a;
+}
+
+export interface verifyEapLogin_result__p45_m1 {
+	success: VerifyEapLoginResponse__p45_g2;
+	e: AuthException;
+}
+
+export interface verifyEmail_args {
+	request: I80_u0;
+}
+
+export interface verifyEmail_result {
+	success: VerifyEmailResponse;
+	e: AuthException__n45_a;
+}
+
+export interface verifyPassword_args {
+	request: VerifyPasswordRequest;
+}
+
+export interface verifyPassword_result {
+	success: VerifyPasswordResponse;
+	sbpve: PasswordUpdateException;
+	tae: TokenAuthException;
+}
+
+export interface verifyPinCode_result__y45_e0 {
+	success: q80_q;
+	e: SecondaryQrCodeException;
+}
+
+export type zh7_a = 0 | "NONE" | 1 | "LINE_POINT" | 2 | "PAYPAY_POINT";
+
+export type zm7_c = 0 | "FOREGROUND" | 1 | "BACKGROUND";
+
+export type zm7_e =
+	| 1
+	| "STATIC"
+	| 2
+	| "ANIMATION"
+	| 3
+	| "SOUND"
+	| 4
+	| "ANIMATION_SOUND"
+	| 5
+	| "POPUP"
+	| 6
+	| "POPUP_SOUND";
+
+export type zm7_f = 0 | "NORMAL" | 1 | "BIG";

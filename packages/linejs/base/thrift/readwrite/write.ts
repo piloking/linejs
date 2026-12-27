@@ -286,7 +286,18 @@ function writeValue_(output: TProtocol, ftype: number, val: WriteVal): void {
 			const keys = Object.keys(obj);
 			output.writeMapBegin(mapVal[0], mapVal[1], keys.length);
 			for (const kiter of keys) {
-				writeValue_(output, mapVal[0], kiter);
+				// Same numeric-key coercion as the top-level MAP
+				// case in writeValue: object keys are strings, the
+				// wire needs the declared key type.
+				const key =
+					mapVal[0] === ThriftType.I64
+						? BigInt(kiter)
+						: (
+									[ThriftType.I32, ThriftType.DOUBLE, ThriftType.BYTE, ThriftType.I16] as number[]
+							  ).includes(mapVal[0])
+							? Number(kiter)
+							: kiter;
+				writeValue_(output, mapVal[0], key);
 				writeValue_(output, mapVal[1], obj[kiter]);
 			}
 			output.writeMapEnd();

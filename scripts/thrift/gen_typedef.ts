@@ -47,7 +47,14 @@ export function main(
 		key?: string | number;
 		list?: string | number;
 		set?: string | number;
+		/** Nested container element/value sub-spec (list<list<...>>,
+		 *  map<string, list<...>>): when present, `list`/`set`/`map`
+		 *  hold the element/value wire ttype and the sub-spec
+		 *  describes the inner type recursively. */
+		elem?: tspec;
+		value?: tspec;
 	};
+	type tspec = Omit<tdata, "fid" | "name">;
 	const toType = (tname: string | number) =>
 		typeof tname !== "undefined"
 			? tname !== "_any"
@@ -77,28 +84,32 @@ export function main(
 		}
 		return `export type ${name} = ${unions.join(" | ")};`;
 	}
+	function specType(e: tspec): string {
+		if (typeof e.type !== "undefined") {
+			return e.binary ? "(string|Uint8Array)" : toType(e.type);
+		} else if (typeof e.struct !== "undefined") {
+			return toType(e.struct);
+		} else if (typeof e.map !== "undefined" && typeof e.key !== "undefined") {
+			return ttype[13]
+				.replace("$K", e.key === 10 ? "number" : toType(e.key))
+				.replace(
+					"$V",
+					e.value ? specType(e.value) : e.binary ? "(string|Uint8Array)" : toType(e.map),
+				);
+		} else if (typeof e.list !== "undefined" || typeof e.set !== "undefined") {
+			const elem = e.elem
+				? specType(e.elem)
+				: e.binary
+					? "(string|Uint8Array)"
+					: toType((e.list ?? e.set) as string | number);
+			return ttype[14].replace("$E", elem);
+		}
+		return "any";
+	}
 	function toInterface(input: tdata[], name: string) {
 		const defs: string[] = [];
 		for (const e of input) {
-			if (typeof e.type !== "undefined") {
-				defs.push(`${e.name}: ${e.binary ? "(string|Uint8Array)" : toType(e.type)};`);
-			} else if (typeof e.struct !== "undefined") {
-				defs.push(`${e.name}: ${toType(e.struct)};`);
-			} else if (typeof e.map !== "undefined" && typeof e.key !== "undefined") {
-				defs.push(
-					`${e.name}: ${ttype[13]
-						.replace("$K", e.key === 10 ? "number" : toType(e.key))
-						.replace("$V", e.binary ? "(string|Uint8Array)" : toType(e.map))};`,
-				);
-			} else if (typeof e.list !== "undefined") {
-				defs.push(
-					`${e.name}: ${ttype[14].replace("$E", e.binary ? "(string|Uint8Array)" : toType(e.list))};`,
-				);
-			} else if (typeof e.set !== "undefined") {
-				defs.push(
-					`${e.name}: ${ttype[15].replace("$E", e.binary ? "(string|Uint8Array)" : toType(e.set))};`,
-				);
-			}
+			defs.push(`${e.name}: ${specType(e)};`);
 		}
 		return `export interface ${name} {
 		${defs.join("\n	")}

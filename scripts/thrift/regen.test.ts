@@ -22,6 +22,7 @@ import { assert, test } from "vite-plus/test";
 import { main as genTypedef } from "./gen_typedef.ts";
 import { main as genStruct } from "./gen_struct.ts";
 import { Thrift } from "../../packages/types/thrift.ts";
+import { ThriftRenameParser } from "../../packages/linejs/base/thrift/rename/parser.ts";
 
 const linejsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -104,4 +105,65 @@ test("thrift.ts binary markers survive into both generated artefacts", async () 
 	// here rather than in a generated file nobody reads.
 	assert.isOk(writers.includes("[11, param.chunks]"));
 	assert.isOk(writers.includes("[11, param.encryptedSharedKeys]"));
+});
+
+test("census merge keeps obfuscated-name types lookup-able", () => {
+	// AddFriendTracking fid 3 trackingMetaV2 (union mh7_e, fid 10
+	// urlScheme) only exists in the APK census; the name-unresolved
+	// union must survive under its descriptor name.
+	const tracking = (Thrift as any).AddFriendTracking as any[];
+	assert.deepEqual(
+		tracking.find((f) => f.fid === 3),
+		{ fid: 3, name: "trackingMetaV2", struct: "mh7_e" },
+	);
+	const union = (Thrift as any).mh7_e as any[];
+	assert.equal(union.find((f) => f.fid === 10)?.name, "urlScheme");
+});
+
+test("nested container specs generate recursive writers and rename", async () => {
+	const tmp = await mkdtemp(join(linejsRoot, ".regen-"));
+	try {
+		const writersPath = join(tmp, "struct.ts");
+		genStruct(
+			{
+				Inner: [{ fid: 1, name: "v", type: 11 }],
+				Outer_args: [
+					{ fid: 1, name: "grid", list: 15, elem: { list: "Inner" } },
+					{
+						fid: 2,
+						name: "tiers",
+						map: 13,
+						key: 11,
+						value: { map: "Inner", key: 11 },
+					},
+					{ fid: 3, name: "empty", struct: "Empty" },
+				],
+				Empty: [],
+			} as Parameters<typeof genStruct>[0],
+			writersPath,
+		);
+		const writers = await readFile(writersPath, "utf8");
+		assert.include(writers, "[15, 1, [15, param.grid?.map(e=>[12, e&&(e).map(e1=>Inner(e1))])]]");
+		assert.include(writers, "map(e=>[11, 12, map(Inner, e)], param.tiers)");
+		// Empty structs keep the [null] sentinel (field header + STOP).
+		assert.include(writers, 'return typeof param === "undefined" ? [] : [null]');
+	} finally {
+		await rm(tmp, { recursive: true, force: true });
+	}
+
+	const parser = new ThriftRenameParser();
+	parser.def = Thrift as typeof parser.def;
+	assert.deepEqual(
+		parser.rename_thrift("GetAccessTokenResponse", {
+			1: { a: ["x", "y"] },
+			3: 42,
+		}),
+		{ queryParams: { a: ["x", "y"] }, expiresAtMillis: 42 },
+	);
+	assert.deepEqual(
+		parser.rename_thrift("BeaconBackgroundNotification", {
+			4: [[{ 1: "AND" }]],
+		}).actionConditions.length,
+		1,
+	);
 });

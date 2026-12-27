@@ -21,6 +21,10 @@ Measured on LINE 26.18.2 `base.apk`: 2,877/2,877 structs, 7,051/7,051 fields,
 python3 scripts/apk/jvm/sync_jvm.py --fetch          # latest APK, then sync
 python3 scripts/apk/jvm/sync_jvm.py --apk apks/jp.naver.line.android/<version>/base.apk
 python3 scripts/apk/jvm/sync_jvm.py --apk <base.apk> --dry-run [--show-unresolved]
+python3 scripts/apk/jvm/sync_jvm.py --apk <base.apk> --include-all  # census merge
+# re-apply an existing extraction without re-running the VM:
+JVM_WORKDIR=$PWD/apks/jvm/26.18.2 python3 scripts/apk/jvm/apply_thrift.py --include-all
+node scripts/thrift/gen_typedef.ts && node scripts/thrift/gen_struct.ts
 ```
 
 1. **fetch** (optional) — reuses `scripts/fetch_line_apk.py`.
@@ -40,9 +44,22 @@ python3 scripts/apk/jvm/sync_jvm.py --apk <base.apk> --dry-run [--show-unresolve
      a discarded enum fall back to `i32`, a discarded struct to bare
      ttype 12);
    - existing entries merge additively (new fields/enum values added,
-     same-fid definitions rewritten from bytecode, existing-only
-     fields/values kept, enum renames not applied);
+     existing definitions kept verbatim, existing-only fields/values
+     kept, enum renames not applied; incomplete placeholder specs —
+     bare fid/name or `"_any"` — are completed from the extraction);
    - new resolved types are appended.
+   - `--include-all` (census merge) instead keeps every extracted
+     type: RPC-unreachable types and name-unresolved types under
+     their obfuscated descriptor name (`Lmh7/e;` → `mh7_e`, so e.g.
+     `AddFriendTracking.trackingMetaV2` fid 3 stays lookup-able).
+     Differing duplicate-name variants are appended under the census
+     suffixed name (`Name__iu8_j`); identical ones alias. Existing
+     names win over APK real names, conflicts keep the existing
+     definition and are listed in `apply_report.json`.
+   - Nested containers are recorded with an `elem`/`value` sub-spec
+     (`list: 15, elem: { list: 11 }`) and expanded recursively by
+     `gen_typedef.ts` / `gen_struct.ts` / the rename parser. Enum
+     map keys record `key: 8` (existing convention).
 6. **regenerate** `line_types.ts` + `struct.ts` with the same generators
    `scripts/apk/` uses. Format/type-check/test afterwards with the usual
    pnpm commands.
@@ -65,14 +82,14 @@ Intermediate JSON (`schema.json`, `rpc.json`, `names.json`,
 
 ## Comparison with scripts/apk/ (smali pipeline)
 
-| | `scripts/apk/` | `scripts/apk/jvm/` (this) |
-| --- | --- | --- |
-| Requirements | apktool, Java 17+, Node 24+ (jadx optional) | Python 3 stdlib only (Node/pnpm only for regen/fmt/test) |
-| Intermediate | smali tree, ~1.3 GB | JSON, ~3 MB |
-| Method | pattern-match `<clinit>` register state + `read()` shapes | execute `<clinit>`/`toString`/scheme read+write in a Dalvik VM |
-| Field types | inferred; `binary` vs `string` not distinguished | exact type trees from mock-`TProtocol` traces, read/write cross-checked per field |
-| Identity | canonical name / RPC string / field-name Jaccard, tier-gated | `toString` real names + member comparison + args/result tracing |
-| Unresolved | reported, held by gates | pruned if unreferenced, discarded if name-unresolved (`--show-unresolved` lists them) |
+|              | `scripts/apk/`                                               | `scripts/apk/jvm/` (this)                                                             |
+| ------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| Requirements | apktool, Java 17+, Node 24+ (jadx optional)                  | Python 3 stdlib only (Node/pnpm only for regen/fmt/test)                              |
+| Intermediate | smali tree, ~1.3 GB                                          | JSON, ~3 MB                                                                           |
+| Method       | pattern-match `<clinit>` register state + `read()` shapes    | execute `<clinit>`/`toString`/scheme read+write in a Dalvik VM                        |
+| Field types  | inferred; `binary` vs `string` not distinguished             | exact type trees from mock-`TProtocol` traces, read/write cross-checked per field     |
+| Identity     | canonical name / RPC string / field-name Jaccard, tier-gated | `toString` real names + member comparison + args/result tracing                       |
+| Unresolved   | reported, held by gates                                      | pruned if unreferenced, discarded if name-unresolved (`--show-unresolved` lists them) |
 
 Counts (LINE 26.18.2 `base.apk`): the smali pipeline's `thrift.ts` held
 2,520 structs / 323 enums before this pipeline ran; partial execution
@@ -85,11 +102,11 @@ decompile the bulk of it, ~1.2 GB smali tree; extracted 1,197 structs /
 254 enums by its structural detection). This pipeline's full dry-run
 (extract → RPC → resolve → apply report) measured:
 
-| APK | structs | fields | enums | RPC | dry-run |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 14.4.6 | 2,443 | 6,033 | 314 | 555 | 3m46s |
-| 26.18.2 | 2,877 | 7,051 | 373 | 595 | 5m07s |
-| 26.19.2 | 2,881 | 7,051 | 373 | 596 | 5m22s |
+| APK     | structs | fields | enums | RPC | dry-run |
+| ------- | ------: | -----: | ----: | --: | ------: |
+| 14.4.6  |   2,443 |  6,033 |   314 | 555 |   3m46s |
+| 26.18.2 |   2,877 |  7,051 |   373 | 595 |   5m07s |
+| 26.19.2 |   2,881 |  7,051 |   373 | 596 |   5m22s |
 
 All three extracted at 100% struct/field success. Against the
 26.18.2-synced `thrift.ts`, 26.19.2 would add 4 structs, 5 fields and

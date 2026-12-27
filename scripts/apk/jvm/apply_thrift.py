@@ -3,7 +3,7 @@
 Pipeline position (see sync_jvm.py):
   extract_all -> extract_rpc -> match_names -> apply_thrift
 
-Rules, mirroring scripts/apk/'s non-destructive scope:
+Default rules, mirroring scripts/apk/'s non-destructive scope:
   - Only types reachable from RPC args/result roots are candidates;
     types no thrift field references are pruned.
   - Types whose name could not be resolved against the existing
@@ -15,6 +15,31 @@ Rules, mirroring scripts/apk/'s non-destructive scope:
     API names depend on them), candidate fields are added only for
     new fid+name, enum values only added. Enum renames not applied.
   - New resolved types are appended.
+
+--include-all (census merge): every extracted struct/enum is a
+candidate, including RPC-unreachable and name-unresolved ones;
+unresolved types keep their obfuscated descriptor name (Lmh7/e; ->
+mh7_e) so fields referencing them (e.g. AddFriendTracking fid 3
+trackingMetaV2) stay lookup-able. Duplicate names (same type in
+several packages, e.g. createSession_args x6): the variant matching
+the existing entry (else the first) is canonical, identical variants
+alias to it, and differing variants are appended under the census
+suffixed name (Name__iu8_j) instead of being merged into a
+Franken-struct. In both modes a name that
+already exists in thrift.ts wins over the APK real name (Profile,
+SquareService_*_args, Pb1_C13154r6 for Operation), and conflicts
+(same fid, different field name; same enum value, different
+constant; ...) keep the existing/first definition and are counted
+and listed in apply_report.json.
+
+Nested containers (list<list<string>>, map<string, list<...>>, ...)
+are recorded with an elem/value sub-spec, e.g.
+  { fid: 5, name: "endPageMainImages", list: 15, elem: { list: 11 } }
+  { fid: 2, name: "productTiers", map: 13, key: 11,
+    value: { map: "bh7_h0", key: 11 } }
+which gen_typedef.ts / gen_struct.ts / the rename parser expand
+recursively. Map keys that are enums record key: 8 (the existing
+thrift.ts convention); the enum identity of a map key is not kept.
 """
 import json
 import os
@@ -28,10 +53,11 @@ THRIFT_TS = ROOT / "packages/types/thrift.ts"
 
 TTYPE = {"bool": 2, "byte": 3, "double": 4, "i16": 6, "i32": 8,
          "i64": 10, "string": 11, "binary": 11}
+CONTAINER_TTYPE = {"map": 13, "set": 14, "list": 15}
 
 
 def desc_name(desc):
-    """Descriptor -> fallback type name (e.g. Lb55/p; -> b55_p)."""
+    """Descriptor -> fallback type name (e.g. Lmh7/e; -> mh7_e)."""
     return re.sub(r"[^A-Za-z0-9_]", "_", desc[1:-1].replace("/", "_")
                   .replace("$", "_"))
 
@@ -74,37 +100,81 @@ def parse_enum_body(body):
 
 
 def parse_struct_body(body):
-    """Struct entry body -> {fid: raw field body text}."""
+    """Struct entry body -> {fid: raw field body text}.
+
+    Brace-depth scan so nested elem/value sub-specs stay inside
+    their field instead of looking like separate fields.
+    """
     fields = {}
-    for fm in re.finditer(r"\{([^{}]*)\}", body):
-        fb = fm.group(1)
+    i = 0
+    while i < len(body):
+        if body[i] != "{":
+            i += 1
+            continue
+        depth = 0
+        j = i
+        while j < len(body):
+            if body[j] == "{":
+                depth += 1
+            elif body[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        fb = body[i + 1:j]
         fid = re.search(r"fid: (\d+)", fb)
         if fid:
             fields[int(fid.group(1))] = fb
+        i = j + 1
     return fields
 
 
+def spec_text(val):
+    """Spec value -> TS literal (int, str, True, or nested dict)."""
+    if val is True:
+        return "true"
+    if isinstance(val, int):
+        return str(val)
+    if isinstance(val, dict):
+        inner = ", ".join(f"{k}: {spec_text(v)}" for k, v in val.items())
+        return "{ " + inner + " }"
+    return f'"{val}"'
+
+
 def field_lines(fid, name, spec):
-    """spec: list of (key, value) where value is int or str or True."""
+    """spec: list of (key, value); value int/str/True/dict (nested)."""
     out = ["\t\t{", f"\t\t\tfid: {fid},", f'\t\t\tname: "{name}",']
     for key, val in spec:
-        if val is True:
-            out.append(f"\t\t\t{key}: true,")
-        elif isinstance(val, int):
-            out.append(f"\t\t\t{key}: {val},")
-        else:
-            out.append(f'\t\t\t{key}: "{val}",')
+        out.append(f"\t\t\t{key}: {spec_text(val)},")
     out.append("\t\t},")
     return out
 
 
+def split_top(inner):
+    """Split a map<...> body at its top-level comma."""
+    depth = 0
+    for i, ch in enumerate(inner):
+        if ch == "<":
+            depth += 1
+        elif ch == ">":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            return inner[:i].strip(), inner[i + 1:].strip()
+    raise ValueError(inner)
+
+
 def main():
-    """Prune, discard unresolved, merge into thrift.ts; see module docstring."""
+    """Prune/discard (or --include-all), merge into thrift.ts."""
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--show-unresolved", action="store_true",
                     help="print discarded name-unresolved types")
+    ap.add_argument("--include-all", action="store_true",
+                    help="census merge: keep RPC-unreachable and "
+                         "name-unresolved types (obfuscated "
+                         "descriptor names) and merge duplicate "
+                         "names additively")
     args = ap.parse_args()
 
     d = json.load(open(os.path.join(WORKDIR, "schema.json")))
@@ -112,6 +182,9 @@ def main():
     resolved = names.get("resolved", {})
     structs = {r["desc"]: r for r in d["structs"]}
     enums = {e["desc"]: e for e in d["enums"]}
+
+    text = THRIFT_TS.read_text()
+    entries = parse_entries(text)
 
     # reachability from RPC args/result roots
     adj = {}
@@ -131,21 +204,31 @@ def main():
             continue
         seen.add(x)
         stack.extend(adj.get(x, ()))
-    pruned = [x for x in list(structs) + list(enums) if x not in seen]
+    if args.include_all:
+        pruned = []
+        seen = set(structs) | set(enums)
+    else:
+        pruned = [x for x in list(structs) + list(enums) if x not in seen]
 
-    # name assignment
+    # name assignment: an existing thrift.ts name wins over the APK
+    # real name, so hand-written code keeps resolving (Profile not
+    # GetProfileResponse, SquareService_* not bare *_args).
     real_counts = Counter(r["real_name"] for r in d["structs"]
                           if r.get("real_name"))
 
     def resolved_name(desc):
-        """Resolved thrift.ts name for a descriptor, or None if unresolved."""
+        """Resolved thrift.ts name for a descriptor, or None."""
+        if desc in resolved and resolved[desc]["name"] in entries:
+            return resolved[desc]["name"]
         r = structs.get(desc)
         if r:
             if r.get("real_name") and real_counts[r["real_name"]] == 1:
                 return r["real_name"]
-            if desc in resolved:
+            if desc in resolved and resolved[desc]["name"] != "_any":
                 return resolved[desc]["name"]
-            return r.get("real_name")  # duplicate: handled by caller
+            if r.get("real_name"):
+                return r["real_name"]  # duplicate: merged by caller
+            return desc_name(desc) if args.include_all else None
         e = enums.get(desc)
         if e:
             if desc in resolved:
@@ -154,36 +237,90 @@ def main():
             pkg = desc[1:-1].rsplit("/", 1)[0]
             if len(pkg) > 12:
                 return simple
+            return desc_name(desc) if args.include_all else None
         return None
 
-    name_of = {}
+    base_name_of = {}
     discarded = []
     for desc in sorted(seen):
         name = resolved_name(desc)
         if name is None:
             discarded.append(desc)
         else:
-            name_of[desc] = name
-    # duplicate names among candidates (same type in several packages,
-    # e.g. createSession_args x6): one thrift.ts entry represents all;
-    # the rest alias to it instead of being discarded
+            base_name_of[desc] = name
+
+    def signature(desc):
+        """Definition signature with references by base name, so
+        per-package copies of the same type compare identical."""
+        if desc in enums:
+            return tuple(sorted(
+                (c["fields"]["value"], c["name"])
+                for c in enums[desc]["constants"]))
+        return tuple(sorted(
+            (f["fid"], f["name"], re.sub(
+                r"(?:struct|enum) (L[^;>]+;)",
+                lambda m: base_name_of.get(m.group(1), m.group(1)),
+                f["read_type"]))
+            for f in structs[desc]["fields"]))
+
+    def existing_score(name, desc):
+        """How well a variant matches the existing thrift.ts entry."""
+        if name not in entries:
+            return 0
+        _, _, kind, body = entries[name]
+        if desc in enums:
+            if kind != "enum":
+                return -1
+            existing = parse_enum_body(body)
+            return sum(1 for c in enums[desc]["constants"]
+                       if existing.get(c["fields"]["value"]) == c["name"])
+        if kind != "struct":
+            return -1
+        existing = {}
+        for fid, fb in parse_struct_body(body).items():
+            nm = re.search(r'name: "([^"]+)"', fb)
+            if nm:
+                existing[fid] = nm.group(1)
+        return sum(1 for f in structs[desc]["fields"]
+                   if existing.get(f["fid"]) == f["name"])
+
+    # Duplicate names among candidates (same type in several
+    # packages): the variant matching the existing entry (else the
+    # first) is canonical under the plain name, identical variants
+    # alias to it, and --include-all appends differing variants
+    # under the census suffixed name (Name__iu8_j). The default
+    # mode aliases every duplicate to the canonical entry.
+    groups = {}
+    for desc, name in sorted(base_name_of.items()):
+        groups.setdefault(name, []).append(desc)
+    name_of = {}
     by_name = {}
     aliased = []
-    for desc, name in sorted(name_of.items()):
-        if name in by_name:
-            aliased.append(desc)
-        else:
-            by_name[name] = desc
+    suffixed = []
+    for name, descs in sorted(groups.items()):
+        # max() keeps the first on ties; descs is desc-sorted
+        canonical = max(descs, key=lambda x: existing_score(name, x))
+        canon_sig = signature(canonical)
+        for desc in descs:
+            if desc == canonical:
+                final = name
+            elif not args.include_all or signature(desc) == canon_sig:
+                final = name
+                aliased.append(desc)
+            else:
+                final = f"{name}__{desc_name(desc)}"
+                suffixed.append(desc)
+            name_of[desc] = final
+            if desc == canonical or final != name:
+                # one descriptor per final name; aliased duplicates
+                # need no entry of their own
+                by_name.setdefault(final, [desc])
 
     def ref_value(t):
-        """Type string -> (key, value, binary) for struct/list/map slots."""
+        """Non-container type -> (name-or-ttype, is_binary)."""
         t = t.strip()
         if t in TTYPE:
             return TTYPE[t], t == "binary"
-        # nested container: thrift.ts can only record the element ttype
-        for kw, tt in (("list<", 15), ("set<", 14), ("map<", 13)):
-            if t.startswith(kw):
-                return tt, False
         m = re.fullmatch(r"(?:struct|enum) (L[^;>]+;)", t)
         if m:
             desc = m.group(1)
@@ -193,32 +330,45 @@ def main():
             return (8 if desc in enums else 12), False
         raise ValueError(t)
 
-    def field_spec(f):
-        """Extracted field -> thrift.ts field spec [(key, value), ...]."""
-        t = f["read_type"].strip()
+    def type_spec(t, ttype_hint=None):
+        """Extracted type string -> thrift.ts spec [(key, value), ...]."""
+        t = t.strip()
         for kw in ("list", "set"):
             if t.startswith(kw + "<") and t.endswith(">"):
-                val, binary = ref_value(t[len(kw) + 1:-1])
-                # TField ttype is authoritative for set (14) vs list (15);
-                # the read trace cannot distinguish them
-                kw = {14: "set", 15: "list"}.get(f["ttype"], kw)
+                # TField ttype is authoritative for set (14) vs
+                # list (15) at the top level; the read trace
+                # cannot distinguish them
+                if ttype_hint in (14, 15):
+                    kw = {14: "set", 15: "list"}[ttype_hint]
+                inner = t[t.index("<") + 1:-1]
+                if re.match(r"(?:list|set|map)<", inner.strip()):
+                    sub = dict(type_spec(inner))
+                    return [(kw, CONTAINER_TTYPE[
+                        next(k for k in sub if k in CONTAINER_TTYPE)]),
+                            ("elem", sub)]
+                val, binary = ref_value(inner)
                 spec = [(kw, val)]
                 if binary:
                     spec.append(("binary", True))
                 return spec
         if t.startswith("map<") and t.endswith(">"):
-            inner = t[4:-1]
-            depth = 0
-            for i, ch in enumerate(inner):
-                if ch == "<":
-                    depth += 1
-                elif ch == ">":
-                    depth -= 1
-                elif ch == "," and depth == 0:
-                    kval, _ = ref_value(inner[:i])
-                    vval, _ = ref_value(inner[i + 1:])
-                    return [("map", vval), ("key", kval)]
-            raise ValueError(t)
+            kt, vt = split_top(t[4:-1])
+            kval, _ = ref_value(kt)
+            if isinstance(kval, str):
+                # enum map key: existing thrift.ts convention is
+                # key: 8; a struct key cannot occur on the wire
+                kval = 8 if any(name_of.get(x) == kval for x in enums) \
+                    else 12
+            if re.match(r"(?:list|set|map)<", vt):
+                sub = dict(type_spec(vt))
+                return [("map", CONTAINER_TTYPE[
+                    next(k for k in sub if k in CONTAINER_TTYPE)]),
+                        ("key", kval), ("value", sub)]
+            vval, binary = ref_value(vt)
+            spec = [("map", vval), ("key", kval)]
+            if binary:
+                spec.append(("binary", True))
+            return spec
         if t in TTYPE:
             spec = [("type", TTYPE[t])]
             if t == "binary":
@@ -229,32 +379,56 @@ def main():
             return [("struct", val)]
         return [("type", val)]
 
-    text = THRIFT_TS.read_text()
-    entries = parse_entries(text)
     stats = Counter()
+    conflicts = []
     replacements = []  # (start, end, new_text)
     additions = []
+
+    def conflict(kind, name, detail):
+        stats[f"conflict-{kind}"] += 1
+        conflicts.append({"kind": kind, "type": name, "detail": detail})
 
     # gen_typedef.ts hardcodes these aliases in line_types.ts header;
     # adding a type with the same name would conflict on export
     alias_names = {"Operation", "ContactRelation"}
-    for name, desc in sorted(by_name.items()):
+    for name, descs in sorted(by_name.items()):
         if name in alias_names and name not in entries:
             stats["types-skipped-alias-conflict"] += 1
             continue
-        if desc in enums:
-            consts = {c["fields"]["value"]: c["name"]
-                      for c in enums[desc]["constants"]}
+        if descs[0] in enums:
+            consts = {}
+            for desc in descs:
+                for c in enums[desc]["constants"]:
+                    v, n = c["fields"]["value"], c["name"]
+                    if v in consts and consts[v] != n:
+                        conflict("enum-value", name,
+                                 f"{v}: {consts[v]} vs {n} ({desc})")
+                    elif n in consts.values() and \
+                            [k for k, x in consts.items() if x == n] != [v]:
+                        conflict("enum-name", name,
+                                 f"{n}: duplicate value {v} ({desc})")
+                    else:
+                        consts.setdefault(v, n)
             if name in entries:
                 start, end, kind, body = entries[name]
                 if kind != "enum":
                     stats["kind-mismatch"] += 1
+                    conflict("kind", name, "candidate enum, existing struct")
                     continue
                 existing = parse_enum_body(body)
                 merged = dict(existing)
                 added = 0
-                for v, n in consts.items():
-                    if v not in merged:
+                for v, n in sorted(consts.items()):
+                    if v in merged:
+                        if merged[v] != n:
+                            conflict("enum-value", name,
+                                     f"{v}: existing {merged[v]} "
+                                     f"vs candidate {n}")
+                    elif n in merged.values():
+                        conflict("enum-name", name,
+                                 f"{n}: candidate value {v} vs existing "
+                                 f"{[k for k, x in merged.items() if x == n]}")
+                    else:
                         merged[v] = n
                         added += 1
                 if added:
@@ -272,51 +446,86 @@ def main():
                 lines.append("\t},")
                 additions.append("\n".join(lines))
                 stats["enums-added"] += 1
+                stats["enum-values-in-new-enums"] += len(consts)
         else:
-            r = structs[desc]
-            cand = {}
-            for f in r["fields"]:
-                # field referencing a discarded struct type is dropped
-                # (bare ttype 12 cannot be represented in thrift.ts);
-                # an existing field with the same fid is kept by the merge
-                refs = re.findall(r"struct (L[^;>]+;)", f["read_type"])
-                if any(x not in name_of for x in refs):
-                    stats["fields-dropped-discarded-ref"] += 1
-                    continue
-                # nested containers cannot be represented in thrift.ts
-                # (gen_typedef leaves $E/$K/$V unsubstituted)
-                if re.search(r"(?:list|set|map)<(?:list|set|map)<|"
-                             r", (?:list|set|map)<", f["read_type"]):
-                    stats["fields-dropped-nested-container"] += 1
-                    continue
-                cand[f["fid"]] = field_lines(f["fid"], f["name"],
-                                             field_spec(f))
+            cand = {}       # fid -> (field name, rendered lines)
+            cand_names = {}  # field name -> fid
+            for desc in descs:
+                for f in structs[desc]["fields"]:
+                    # field referencing a discarded struct type is
+                    # dropped (bare ttype 12 cannot be represented
+                    # in thrift.ts); an existing field with the same
+                    # fid is kept by the merge
+                    refs = re.findall(r"struct (L[^;>]+;)",
+                                      f["read_type"])
+                    if any(x not in name_of for x in refs):
+                        stats["fields-dropped-discarded-ref"] += 1
+                        continue
+                    fid, fname = f["fid"], f["name"]
+                    if fid in cand:
+                        if cand[fid][0] != fname:
+                            conflict("field-fid", name,
+                                     f"fid {fid}: {cand[fid][0]} vs "
+                                     f"{fname} ({desc})")
+                        continue
+                    if fname in cand_names:
+                        conflict("field-name", name,
+                                 f"{fname}: fid {cand_names[fname]} vs "
+                                 f"fid {fid} ({desc})")
+                        continue
+                    cand[fid] = (fname, field_lines(
+                        fid, fname, type_spec(f["read_type"], f["ttype"])))
+                    cand_names[fname] = fid
             if name in entries:
                 start, end, kind, body = entries[name]
                 if kind != "struct":
                     stats["kind-mismatch"] += 1
+                    conflict("kind", name, "candidate struct, existing enum")
                     continue
                 existing = parse_struct_body(body)
-                existing_names = set()
-                for fb in existing.values():
+                existing_names = {}
+                for fid, fb in existing.items():
                     nm = re.search(r'name: "([^"]+)"', fb)
                     if nm:
-                        existing_names.add(nm.group(1))
-                # Additive only, like scripts/apk/: existing field
-                # definitions are kept verbatim (hand-written code and
-                # published API names depend on them); candidate fields
-                # are added only for new fid+name.
+                        existing_names[nm.group(1)] = fid
+                # Additive only: existing field definitions are
+                # kept verbatim (hand-written code and published
+                # API names depend on them); candidate fields are
+                # added only for new fid+name.
                 lines = [f"\t{name}: ["]
                 changed = False
-                cand_by_fid = {f["fid"]: f for f in r["fields"]
-                               if f["fid"] in cand}
                 for fid in sorted(set(existing) | set(cand)):
                     if fid in existing:
-                        lines.append("\t\t{" + existing[fid] + "\t\t},")
-                    elif cand_by_fid[fid]["name"] in existing_names:
+                        nm = re.search(r'name: "([^"]+)"', existing[fid])
+                        if fid in cand and nm and \
+                                nm.group(1) != cand[fid][0]:
+                            conflict(
+                                "field-fid", name,
+                                f"fid {fid}: existing {nm.group(1)} "
+                                f"vs candidate {cand[fid][0]}")
+                            lines.append("\t\t{" + existing[fid] + "\t\t},")
+                        elif fid in cand and (
+                                not re.search(
+                                    r"\b(?:type|struct|list|set|map):",
+                                    existing[fid])
+                                or '"_any"' in existing[fid]):
+                            # Existing spec is incomplete (bare
+                            # fid/name[/key] nested-container
+                            # placeholder, or struct/list "_any"):
+                            # complete it from census.
+                            lines.append("\n".join(cand[fid][1]))
+                            stats["fields-completed"] += 1
+                            changed = True
+                        else:
+                            lines.append("\t\t{" + existing[fid] + "\t\t},")
+                    elif cand[fid][0] in existing_names:
                         stats["fields-skipped-duplicate-name"] += 1
+                        conflict("field-name", name,
+                                 f"{cand[fid][0]}: existing fid "
+                                 f"{existing_names[cand[fid][0]]} vs "
+                                 f"candidate fid {fid}")
                     else:
-                        lines.append("\n".join(cand[fid]))
+                        lines.append("\n".join(cand[fid][1]))
                         stats["fields-added"] += 1
                         changed = True
                 lines.append("\t],")
@@ -326,16 +535,20 @@ def main():
             else:
                 lines = [f"\t{name}: ["]
                 for fid in sorted(cand):
-                    lines.append("\n".join(cand[fid]))
+                    lines.append("\n".join(cand[fid][1]))
                 lines.append("\t],")
                 additions.append("\n".join(lines))
                 stats["structs-added"] += 1
+                stats["fields-in-new-structs"] += len(cand)
 
     stats["pruned-unreferenced"] = len(pruned)
     stats["discarded-unresolved"] = len(discarded)
     stats["aliased-duplicates"] = len(aliased)
+    stats["suffixed-duplicates"] = len(suffixed)
+    stats["conflicts-total"] = len(conflicts)
     report = {"stats": dict(stats), "discarded": discarded,
-              "pruned": pruned}
+              "pruned": pruned, "conflicts": conflicts,
+              "suffixed": suffixed}
     with open(os.path.join(WORKDIR, "apply_report.json"), "w") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=1)
     print(json.dumps(dict(stats), indent=1))

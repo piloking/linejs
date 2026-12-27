@@ -1,9 +1,6 @@
 import * as LINETypes from "@evex-dev/linejs-types";
 import { type NestedArray } from "../mod.ts";
-function map(
-	call: ((v: any) => NestedArray) | ((v: any) => number),
-	value: any,
-): Record<keyof any, NestedArray | number> {
+function map(call: (v: any) => any, value: any): Record<keyof any, any> {
 	const tMap: Record<keyof any, NestedArray | number> = {};
 	for (const key in value) {
 		const e = value[key];
@@ -255,7 +252,7 @@ export function LiveTalkParticipant(
 export function AllNonMemberLiveTalkParticipants(
 	param?: PartialDeep<LINETypes.AllNonMemberLiveTalkParticipants> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LiveTalkKickOutTarget(
 	param?: PartialDeep<LINETypes.LiveTalkKickOutTarget> | undefined,
@@ -485,22 +482,22 @@ export function AddMetaGroupMemberList(
 	return typeof param === "undefined" ? [] : [[11, 1, param.chatMid]];
 }
 export function LN0_P(param?: PartialDeep<LINETypes.LN0_P> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_L(param?: PartialDeep<LINETypes.LN0_L> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_G(param?: PartialDeep<LINETypes.LN0_G> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11282h(param?: PartialDeep<LINETypes.LN0_C11282h> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11300q(param?: PartialDeep<LINETypes.LN0_C11300q> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11307u(param?: PartialDeep<LINETypes.LN0_C11307u> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function AddMetaShareContact(
 	param?: PartialDeep<LINETypes.AddMetaShareContact> | undefined,
@@ -539,16 +536,16 @@ export function AddMetaMentionInChat(
 			];
 }
 export function LN0_O(param?: PartialDeep<LINETypes.LN0_O> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_Q(param?: PartialDeep<LINETypes.LN0_Q> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11313x(param?: PartialDeep<LINETypes.LN0_C11313x> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_A(param?: PartialDeep<LINETypes.LN0_A> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function AddMetaGroupVideoCall(
 	param?: PartialDeep<LINETypes.AddMetaGroupVideoCall> | undefined,
@@ -556,28 +553,28 @@ export function AddMetaGroupVideoCall(
 	return typeof param === "undefined" ? [] : [[11, 1, param.chatMid]];
 }
 export function LN0_r(param?: PartialDeep<LINETypes.LN0_r> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11315y(param?: PartialDeep<LINETypes.LN0_C11315y> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11316z(param?: PartialDeep<LINETypes.LN0_C11316z> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_B(param?: PartialDeep<LINETypes.LN0_B> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11280g(param?: PartialDeep<LINETypes.LN0_C11280g> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_T(param?: PartialDeep<LINETypes.LN0_T> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [[11, 1, param.url]];
 }
 export function LN0_C11276e(param?: PartialDeep<LINETypes.LN0_C11276e> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_S(param?: PartialDeep<LINETypes.LN0_S> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function AddMetaProfileUndefined(
 	param?: PartialDeep<LINETypes.AddMetaProfileUndefined> | undefined,
@@ -585,19 +582,19 @@ export function AddMetaProfileUndefined(
 	return typeof param === "undefined" ? [] : [[11, 1, param.hint]];
 }
 export function LN0_F(param?: PartialDeep<LINETypes.LN0_F> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11294n(param?: PartialDeep<LINETypes.LN0_C11294n> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11290l(param?: PartialDeep<LINETypes.LN0_C11290l> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11309v(param?: PartialDeep<LINETypes.LN0_C11309v> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11292m(param?: PartialDeep<LINETypes.LN0_C11292m> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function AddMetaChatNote(
 	param?: PartialDeep<LINETypes.AddMetaChatNote> | undefined,
@@ -610,10 +607,10 @@ export function AddMetaChatNoteMenu(
 	return typeof param === "undefined" ? [] : [[11, 1, param.chatMid]];
 }
 export function LN0_U(param?: PartialDeep<LINETypes.LN0_U> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_E(param?: PartialDeep<LINETypes.LN0_E> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function AddMetaSearchIdInUnifiedSearch(
 	param?: PartialDeep<LINETypes.AddMetaSearchIdInUnifiedSearch> | undefined,
@@ -621,13 +618,13 @@ export function AddMetaSearchIdInUnifiedSearch(
 	return typeof param === "undefined" ? [] : [[11, 1, param.searchId]];
 }
 export function LN0_D(param?: PartialDeep<LINETypes.LN0_D> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11278f(param?: PartialDeep<LINETypes.LN0_C11278f> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_H(param?: PartialDeep<LINETypes.LN0_H> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LN0_C11274d(param?: PartialDeep<LINETypes.LN0_C11274d> | undefined): NestedArray {
 	return typeof param === "undefined"
@@ -677,6 +674,35 @@ export function LN0_C11274d(param?: PartialDeep<LINETypes.LN0_C11274d> | undefin
 				[12, 42, LN0_H(param.premiumAgreement)],
 			];
 }
+export function AddMetaChat(param?: PartialDeep<LINETypes.AddMetaChat> | undefined): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.chatMid]];
+}
+export function AddMetaOA(param?: PartialDeep<LINETypes.AddMetaOA> | undefined): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function AddMetaUsersWhoAddedYou(
+	param?: PartialDeep<LINETypes.AddMetaUsersWhoAddedYou> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function mh7_e(param?: PartialDeep<LINETypes.mh7_e> | undefined): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[12, 1, AddMetaByPhone(param.byPhone)],
+				[12, 2, AddMetaBySearchId(param.searchId)],
+				[12, 3, AddMetaByUserTicket(param.userTicket)],
+				[12, 4, AddMetaChat(param.chat)],
+				[12, 5, LN0_O(param.timeline)],
+				[12, 6, LN0_Q(param.unifiedSearch)],
+				[12, 7, LN0_C11300q(param.friendRecommendation)],
+				[12, 8, LN0_r(param.friendRequest)],
+				[12, 9, AddMetaOA(param.oa)],
+				[12, 10, LN0_T(param.urlScheme)],
+				[12, 11, AddMetaProfileUndefined(param.profileUndefined)],
+				[12, 12, AddMetaUsersWhoAddedYou(param.usersWhoAddedYou)],
+			];
+}
 export function AddFriendTracking(
 	param?: PartialDeep<LINETypes.AddFriendTracking> | undefined,
 ): NestedArray {
@@ -685,6 +711,7 @@ export function AddFriendTracking(
 		: [
 				[11, 1, param.reference],
 				[12, 2, LN0_C11274d(param.trackingMeta)],
+				[12, 3, mh7_e(param.trackingMetaV2)],
 			];
 }
 export function AddFriendByMidRequest(
@@ -716,7 +743,12 @@ export function AddItemToCollectionRequest(
 			];
 }
 export function NZ0_C12155c(param?: PartialDeep<LINETypes.NZ0_C12155c> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
+}
+export function Ob1_S1(
+	param: LINETypes.Ob1_S1 | undefined,
+): (LINETypes.Ob1_S1 & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.Ob1_S1[param] : param;
 }
 export function AddProductToSubscriptionSlotRequest(
 	param?: PartialDeep<LINETypes.AddProductToSubscriptionSlotRequest> | undefined,
@@ -727,6 +759,7 @@ export function AddProductToSubscriptionSlotRequest(
 				[8, 1, Ob1_O0(param.productType)],
 				[11, 2, param.productId],
 				[11, 3, param.oldProductId],
+				[8, 4, Ob1_S1(param.subscriptionService)],
 			];
 }
 export function AddThemeToSubscriptionSlotRequest(
@@ -737,6 +770,7 @@ export function AddThemeToSubscriptionSlotRequest(
 		: [
 				[11, 1, param.productId],
 				[11, 2, param.currentlyAppliedProductId],
+				[8, 3, Ob1_S1(param.subscriptionService)],
 			];
 }
 export function Pb1_A4(param?: PartialDeep<LINETypes.Pb1_A4> | undefined): NestedArray {
@@ -752,10 +786,15 @@ export function AddToFollowBlacklistRequest(
 ): NestedArray {
 	return typeof param === "undefined" ? [] : [[12, 1, Pb1_A4(param.followMid)]];
 }
+export function AiQnABotTermsAgreement(
+	param?: PartialDeep<LINETypes.AiQnABotTermsAgreement> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[8, 1, param.termsVersion]];
+}
 export function TermsAgreement(
 	param?: PartialDeep<LINETypes.TermsAgreement> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [, ,];
+	return typeof param === "undefined" ? [] : [[12, 1, AiQnABotTermsAgreement(param.aiQnABot)], ,];
 }
 export function AgreeToTermsRequest(
 	param?: PartialDeep<LINETypes.AgreeToTermsRequest> | undefined,
@@ -1902,7 +1941,9 @@ export function SquareEventNotifiedUpdateReadonlyChat(
 export function MessageStatusContents(
 	param?: PartialDeep<LINETypes.MessageStatusContents> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, SquareMessageReactionStatus(param.messageReactionStatus)]];
 }
 export function SquareMessageStatus(
 	param?: PartialDeep<LINETypes.SquareMessageStatus> | undefined,
@@ -2404,7 +2445,7 @@ export function GetNoteStatusRequest(
 export function GetPopularKeywordsRequest(
 	param?: PartialDeep<LINETypes.GetPopularKeywordsRequest> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function GetSquareAuthoritiesRequest(
 	param?: PartialDeep<LINETypes.GetSquareAuthoritiesRequest> | undefined,
@@ -2419,7 +2460,7 @@ export function GetSquareAuthorityRequest(
 export function GetSquareCategoriesRequest(
 	param?: PartialDeep<LINETypes.GetSquareCategoriesRequest> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function GetSquareChatAnnouncementsRequest(
 	param?: PartialDeep<LINETypes.GetSquareChatAnnouncementsRequest> | undefined,
@@ -3383,6 +3424,80 @@ export function CreateChatRequest(
 				[11, 5, param.picturePath],
 			];
 }
+export function StickerLayoutInfo(
+	param?: PartialDeep<LINETypes.StickerLayoutInfo> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[4, 1, param.width],
+				[4, 2, param.height],
+				[4, 3, param.rotation],
+				[4, 4, param.x],
+				[4, 5, param.y],
+			];
+}
+export function StickerLayoutStickerInfo(
+	param?: PartialDeep<LINETypes.StickerLayoutStickerInfo> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[10, 1, param.stickerId],
+				[10, 2, param.productId],
+				[11, 3, param.stickerHash],
+				[11, 4, param.stickerOptions],
+				[10, 5, param.stickerVersion],
+			];
+}
+export function StickerLayout(
+	param?: PartialDeep<LINETypes.StickerLayout> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[12, 1, StickerLayoutInfo(param.layoutInfo)],
+				[12, 2, StickerLayoutStickerInfo(param.stickerInfo)],
+			];
+}
+export function CombinationStickerMetadata(
+	param?: PartialDeep<LINETypes.CombinationStickerMetadata> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[10, 1, param.version],
+				[4, 2, param.canvasWidth],
+				[4, 3, param.canvasHeight],
+				[15, 4, [12, param.stickerLayouts && param.stickerLayouts.map((e) => StickerLayout(e))]],
+			];
+}
+export function CombinationStickerStickerData(
+	param?: PartialDeep<LINETypes.CombinationStickerStickerData> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.packageId],
+				[11, 2, param.stickerId],
+				[10, 3, param.version],
+			];
+}
+export function CreateCombinationStickerRequest(
+	param?: PartialDeep<LINETypes.CreateCombinationStickerRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[12, 1, CombinationStickerMetadata(param.metadata)],
+				[
+					15,
+					2,
+					[12, param.stickers && param.stickers.map((e) => CombinationStickerStickerData(e))],
+				],
+				[11, 3, param.idOfPreviousVersionOfCombinationSticker],
+			];
+}
 export function Pb1_A3(
 	param: LINETypes.Pb1_A3 | undefined,
 ): (LINETypes.Pb1_A3 & number) | undefined {
@@ -3405,10 +3520,15 @@ export function CreateGroupCallUrlRequest(
 export function E2EEMetadata(param?: PartialDeep<LINETypes.E2EEMetadata> | undefined): NestedArray {
 	return typeof param === "undefined" ? [] : [[10, 1, param.e2EEPublicKeyId]];
 }
+export function Pb1_K7(
+	param: LINETypes.Pb1_K7 | undefined,
+): (LINETypes.Pb1_K7 & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.Pb1_K7[param] : param;
+}
 export function SingleValueMetadata(
 	param?: PartialDeep<LINETypes.SingleValueMetadata> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [[8, 1, Pb1_K7(param.type)]];
 }
 export function Pb1_W5(param?: PartialDeep<LINETypes.Pb1_W5> | undefined): NestedArray {
 	return typeof param === "undefined"
@@ -3440,10 +3560,10 @@ export function CreateMultiProfileRequest(
 	return typeof param === "undefined" ? [] : [[11, 1, param.displayName]];
 }
 export function h80_C25643c(param?: PartialDeep<LINETypes.h80_C25643c> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function Pb1_H3(param?: PartialDeep<LINETypes.Pb1_H3> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function DeleteGroupCallUrlRequest(
 	param?: PartialDeep<LINETypes.DeleteGroupCallUrlRequest> | undefined,
@@ -3467,7 +3587,7 @@ export function DeleteOtherFromChatRequest(
 			];
 }
 export function R70_c(param?: PartialDeep<LINETypes.R70_c> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function DeleteSafetyStatusRequest(
 	param?: PartialDeep<LINETypes.DeleteSafetyStatusRequest> | undefined,
@@ -3502,7 +3622,7 @@ export function DisconnectEapAccountRequest(
 	return typeof param === "undefined" ? [] : [[8, 1, Q70_q(param.eapType)]];
 }
 export function S70_b(param?: PartialDeep<LINETypes.S70_b> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function FetchOperationsRequest(
 	param?: PartialDeep<LINETypes.FetchOperationsRequest> | undefined,
@@ -3560,10 +3680,10 @@ export function Pb1_V7(
 	return typeof param === "string" ? LINETypes.enums.Pb1_V7[param] : param;
 }
 export function m80_l(param?: PartialDeep<LINETypes.m80_l> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function m80_n(param?: PartialDeep<LINETypes.m80_n> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LatestProductsByAuthorRequest(
 	param?: PartialDeep<LINETypes.LatestProductsByAuthorRequest> | undefined,
@@ -3592,7 +3712,7 @@ export function AutoSuggestionShowcaseRequest(
 			];
 }
 export function ZQ0_b(param?: PartialDeep<LINETypes.ZQ0_b> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function UEN(param?: PartialDeep<LINETypes.UEN> | undefined): NestedArray {
 	return typeof param === "undefined" ? [] : [[10, 1, param.revision]];
@@ -3633,6 +3753,11 @@ export function ContentRequest(
 				[11, 4, param.countryCode],
 			];
 }
+export function t60_h0(
+	param: LINETypes.t60_h0 | undefined,
+): (LINETypes.t60_h0 & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.t60_h0[param] : param;
+}
 export function BannerRequest(
 	param?: PartialDeep<LINETypes.BannerRequest> | undefined,
 ): NestedArray {
@@ -3643,10 +3768,11 @@ export function BannerRequest(
 				[12, 2, Uf_C14856C(param.trigger)],
 				[12, 3, AdRequest(param.ad)],
 				[12, 4, ContentRequest(param.content)],
+				[8, 5, t60_h0(param.subTab)],
 			];
 }
 export function Eh_C8933a(param?: PartialDeep<LINETypes.Eh_C8933a> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function GetBleDeviceRequest(
 	param?: PartialDeep<LINETypes.GetBleDeviceRequest> | undefined,
@@ -3680,7 +3806,7 @@ export function GetBuddyLiveRequest(
 	return typeof param === "undefined" ? [] : [[11, 1, param.mid]];
 }
 export function Pb1_C12980f(param?: PartialDeep<LINETypes.Pb1_C12980f> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function ErrorCode(
 	param: LINETypes.ErrorCode | undefined,
@@ -3728,10 +3854,20 @@ export function GetCallStatusRequest(
 				[11, 2, param.otp],
 			];
 }
+export function NZ0_EnumC12169g1(
+	param: LINETypes.NZ0_EnumC12169g1 | undefined,
+): (LINETypes.NZ0_EnumC12169g1 & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.NZ0_EnumC12169g1[param] : param;
+}
 export function GetCampaignRequest(
 	param?: PartialDeep<LINETypes.GetCampaignRequest> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [[11, 1, param.campaignType]];
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.campaignType],
+				[8, 2, NZ0_EnumC12169g1(param.tabIdentifier)],
+			];
 }
 export function GetChallengeForPaakAuthRequest(
 	param?: PartialDeep<LINETypes.GetChallengeForPaakAuthRequest> | undefined,
@@ -3752,6 +3888,16 @@ export function Pb1_Q2(
 	param: LINETypes.Pb1_Q2 | undefined,
 ): (LINETypes.Pb1_Q2 & number) | undefined {
 	return typeof param === "string" ? LINETypes.enums.Pb1_Q2[param] : param;
+}
+export function GetChatappRequest(
+	param?: PartialDeep<LINETypes.GetChatappRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.chatappId],
+				[11, 2, param.language],
+			];
 }
 export function GetChatsRequest(
 	param?: PartialDeep<LINETypes.GetChatsRequest> | undefined,
@@ -3798,32 +3944,6 @@ export function GetCoinHistoryRequest(
 				[11, 4, param.searchEndDate],
 				[8, 5, param.offset],
 				[8, 6, param.limit],
-			];
-}
-export function Configurations(
-	param?: PartialDeep<LINETypes.Configurations> | undefined,
-): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [
-				[10, 1, param.revision],
-				[13, 2, [11, 11, param.configMap]],
-			];
-}
-export function ChannelErrorCode(
-	param: LINETypes.ChannelErrorCode | undefined,
-): (LINETypes.ChannelErrorCode & number) | undefined {
-	return typeof param === "string" ? LINETypes.enums.ChannelErrorCode[param] : param;
-}
-export function ChannelException(
-	param?: PartialDeep<LINETypes.ChannelException> | undefined,
-): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [
-				[8, 1, ChannelErrorCode(param.code)],
-				[11, 2, param.reason],
-				[13, 3, [11, 11, param.parameterMap]],
 			];
 }
 export function GetContactCalendarEventTarget(
@@ -3876,7 +3996,7 @@ export function SimCard(param?: PartialDeep<LINETypes.SimCard> | undefined): Nes
 			];
 }
 export function fN0_C24473e(param?: PartialDeep<LINETypes.fN0_C24473e> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function DestinationLIFFRequest(
 	param?: PartialDeep<LINETypes.DestinationLIFFRequest> | undefined,
@@ -3884,13 +4004,13 @@ export function DestinationLIFFRequest(
 	return typeof param === "undefined" ? [] : [[11, 1, param.originalUrl]];
 }
 export function vh_C37633d(param?: PartialDeep<LINETypes.vh_C37633d> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function Pb1_W4(param?: PartialDeep<LINETypes.Pb1_W4> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function Pb1_Y4(param?: PartialDeep<LINETypes.Pb1_Y4> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function GetExchangeKeyRequest(
 	param?: PartialDeep<LINETypes.GetExchangeKeyRequest> | undefined,
@@ -3956,7 +4076,7 @@ export function GetGroupCallUrlInfoRequest(
 	return typeof param === "undefined" ? [] : [[11, 1, param.urlId]];
 }
 export function Pb1_C13042j5(param?: PartialDeep<LINETypes.Pb1_C13042j5> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function GetHomeFlexContentRequest(
 	param?: PartialDeep<LINETypes.GetHomeFlexContentRequest> | undefined,
@@ -3964,7 +4084,7 @@ export function GetHomeFlexContentRequest(
 	return typeof param === "undefined" ? [] : [[8, 1, param.supportedFlexVersion]];
 }
 export function Eg_C8928b(param?: PartialDeep<LINETypes.Eg_C8928b> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function GetHomeServicesRequest(
 	param?: PartialDeep<LINETypes.GetHomeServicesRequest> | undefined,
@@ -3972,7 +4092,7 @@ export function GetHomeServicesRequest(
 	return typeof param === "undefined" ? [] : [[15, 1, [8, param.ids]]];
 }
 export function fN0_C24471c(param?: PartialDeep<LINETypes.fN0_C24471c> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function GetJoinedMembershipByBotMidRequest(
 	param?: PartialDeep<LINETypes.GetJoinedMembershipByBotMidRequest> | undefined,
@@ -3985,7 +4105,7 @@ export function GetJoinedMembershipRequest(
 	return typeof param === "undefined" ? [] : [[11, 1, param.uniqueKey]];
 }
 export function Pb1_C13070l5(param?: PartialDeep<LINETypes.Pb1_C13070l5> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function LiffViewWithoutUserContextRequest(
 	param?: PartialDeep<LINETypes.LiffViewWithoutUserContextRequest> | undefined,
@@ -4044,11 +4164,6 @@ export function GetModulesRequestV2(
 				[11, 1, param.etag],
 				[11, 2, param.deviceAdId],
 			];
-}
-export function NZ0_EnumC12169g1(
-	param: LINETypes.NZ0_EnumC12169g1 | undefined,
-): (LINETypes.NZ0_EnumC12169g1 & number) | undefined {
-	return typeof param === "string" ? LINETypes.enums.NZ0_EnumC12169g1[param] : param;
 }
 export function GetModulesRequestV3(
 	param?: PartialDeep<LINETypes.GetModulesRequestV3> | undefined,
@@ -4143,7 +4258,7 @@ export function GetPhoneVerifMethodV2Request(
 			];
 }
 export function Pb1_C13126p5(param?: PartialDeep<LINETypes.Pb1_C13126p5> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function GetPredefinedScenarioSetsRequest(
 	param?: PartialDeep<LINETypes.GetPredefinedScenarioSetsRequest> | undefined,
@@ -4151,10 +4266,10 @@ export function GetPredefinedScenarioSetsRequest(
 	return typeof param === "undefined" ? [] : [[15, 1, [11, param.deviceIds]]];
 }
 export function fN0_C24475g(param?: PartialDeep<LINETypes.fN0_C24475g> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function fN0_C24476h(param?: PartialDeep<LINETypes.fN0_C24476h> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function MessageBoxV2MessageId(
 	param?: PartialDeep<LINETypes.MessageBoxV2MessageId> | undefined,
@@ -4178,6 +4293,22 @@ export function GetPreviousMessagesV2Request(
 				[2, 4, param.withReadCount],
 				[2, 5, param.receivedOnly],
 				[10, 6, param.lastOpRevision],
+			];
+}
+export function ChannelErrorCode(
+	param: LINETypes.ChannelErrorCode | undefined,
+): (LINETypes.ChannelErrorCode & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.ChannelErrorCode[param] : param;
+}
+export function ChannelException(
+	param?: PartialDeep<LINETypes.ChannelException> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, ChannelErrorCode(param.code)],
+				[11, 2, param.reason],
+				[13, 3, [11, 11, param.parameterMap]],
 			];
 }
 export function GetPublishedMembershipsRequest(
@@ -4489,6 +4620,16 @@ export function RepairTriggerSettingsElement(
 				[8, 2, param.nextCallIntervalMinutes],
 			];
 }
+export function Configurations(
+	param?: PartialDeep<LINETypes.Configurations> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[10, 1, param.revision],
+				[13, 2, [11, 11, param.configMap]],
+			];
+}
 export function RepairTriggerConfigurationsElement(
 	param?: PartialDeep<LINETypes.RepairTriggerConfigurationsElement> | undefined,
 ): NestedArray {
@@ -4587,6 +4728,11 @@ export function WebLoginRequest(
 				[11, 4, param.sourceApplication],
 			];
 }
+export function LiffNoneContext(
+	param?: PartialDeep<LINETypes.LiffNoneContext> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
 export function LiffChatContext(
 	param?: PartialDeep<LINETypes.LiffChatContext> | undefined,
 ): NestedArray {
@@ -4596,11 +4742,6 @@ export function LiffSquareChatContext(
 	param?: PartialDeep<LINETypes.LiffSquareChatContext> | undefined,
 ): NestedArray {
 	return typeof param === "undefined" ? [] : [[11, 1, param.squareChatMid]];
-}
-export function LiffNoneContext(param?: unknown): NestedArray {
-	// Empty struct: [null] sentinel so the writer emits the field
-	// header + STOP instead of omitting the field entirely.
-	return typeof param === "undefined" ? [] : [null];
 }
 export function Qj_C13595l(param?: PartialDeep<LINETypes.Qj_C13595l> | undefined): NestedArray {
 	return typeof param === "undefined"
@@ -4644,6 +4785,7 @@ export function LiffDeviceSetting(
 		: [
 				[2, 1, param.videoAutoPlayAllowed],
 				[12, 2, LiffAdvertisingId(param.advertisingId)],
+				[2, 3, param.inAppPurchaseAvailable],
 			];
 }
 export function LiffWebLoginRequest(
@@ -4664,10 +4806,10 @@ export function GetSCCRequest(
 	return typeof param === "undefined" ? [] : [[11, 1, param.basicSearchId]];
 }
 export function Eh_C8935c(param?: PartialDeep<LINETypes.Eh_C8935c> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function NZ0_U(param?: PartialDeep<LINETypes.NZ0_U> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function SettingsAttributeEx(
 	param: LINETypes.SettingsAttributeEx | undefined,
@@ -4691,7 +4833,7 @@ export function GetSquareBotRequest(
 	return typeof param === "undefined" ? [] : [[11, 1, param.botMid]];
 }
 export function Ob1_C12606a0(param?: PartialDeep<LINETypes.Ob1_C12606a0> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function Ob1_K1(
 	param: LINETypes.Ob1_K1 | undefined,
@@ -4701,12 +4843,22 @@ export function Ob1_K1(
 export function GetSubscriptionPlansRequest(
 	param?: PartialDeep<LINETypes.GetSubscriptionPlansRequest> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [, [8, 2, Ob1_K1(param.storeCode)]];
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, Ob1_S1(param.subscriptionService)],
+				[8, 2, Ob1_K1(param.storeCode)],
+			];
 }
 export function Ob1_C12618e0(param?: PartialDeep<LINETypes.Ob1_C12618e0> | undefined): NestedArray {
 	return typeof param === "undefined"
 		? []
-		: [, [11, 2, param.continuationToken], [8, 3, param.limit], [8, 4, Ob1_O0(param.productType)]];
+		: [
+				[8, 1, Ob1_S1(param.subscriptionService)],
+				[11, 2, param.continuationToken],
+				[8, 3, param.limit],
+				[8, 4, Ob1_O0(param.productType)],
+			];
 }
 export function GetSubscriptionStatusRequest(
 	param?: PartialDeep<LINETypes.GetSubscriptionStatusRequest> | undefined,
@@ -4714,7 +4866,7 @@ export function GetSubscriptionStatusRequest(
 	return typeof param === "undefined" ? [] : [[2, 1, param.includeOtherOwnedSubscriptions]];
 }
 export function Ob1_C12630i0(param?: PartialDeep<LINETypes.Ob1_C12630i0> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function GetSuggestResourcesV2Request(
 	param?: PartialDeep<LINETypes.GetSuggestResourcesV2Request> | undefined,
@@ -4742,7 +4894,7 @@ export function GetTargetProfilesRequest(
 			];
 }
 export function NZ0_C12150a0(param?: PartialDeep<LINETypes.NZ0_C12150a0> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function GetTotalCoinBalanceRequest(
 	param?: PartialDeep<LINETypes.GetTotalCoinBalanceRequest> | undefined,
@@ -4816,6 +4968,11 @@ export function IsStickerAvailableForCombinationStickerRequest(
 ): NestedArray {
 	return typeof param === "undefined" ? [] : [[11, 1, param.packageId]];
 }
+export function LiffExperimentContext(
+	param?: PartialDeep<LINETypes.LiffExperimentContext> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[13, 1, [11, 11, param.values]]];
+}
 export function LiffViewRequest(
 	param?: PartialDeep<LINETypes.LiffViewRequest> | undefined,
 ): NestedArray {
@@ -4831,6 +4988,7 @@ export function LiffViewRequest(
 				[11, 7, param.domain],
 				[11, 8, param.interWindowSession],
 				[11, 9, param.requestedUrl],
+				[12, 10, LiffExperimentContext(param.experimentContext)],
 			];
 }
 export function IssueBirthdayGiftTokenRequest(
@@ -4879,6 +5037,14 @@ export function MapProfileToUsersRequest(
 				[15, 2, [11, param.targetMids]],
 			];
 }
+export function h80_Y70_a(param?: PartialDeep<LINETypes.h80_Y70_a> | undefined): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.deviceModel],
+				[11, 2, param.deviceId],
+			];
+}
 export function MigratePrimaryUsingQrCodeRequest(
 	param?: PartialDeep<LINETypes.MigratePrimaryUsingQrCodeRequest> | undefined,
 ): NestedArray {
@@ -4887,6 +5053,7 @@ export function MigratePrimaryUsingQrCodeRequest(
 		: [
 				[11, 1, param.sessionId],
 				[11, 2, param.nonce],
+				[12, 3, h80_Y70_a(param.newDevice)],
 			];
 }
 export function NotifyChatAdEntryRequest(
@@ -4987,11 +5154,21 @@ export function RichmenuEvent(
 				[8, 6, kf_r(param.clickAction)],
 			];
 }
+export function kf_z(param: LINETypes.kf_z | undefined): (LINETypes.kf_z & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.kf_z[param] : param;
+}
 export function kf_x(param: LINETypes.kf_x | undefined): (LINETypes.kf_x & number) | undefined {
 	return typeof param === "string" ? LINETypes.enums.kf_x[param] : param;
 }
+export function ProfileRefererContent(
+	param?: PartialDeep<LINETypes.ProfileRefererContent> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[13, 1, [11, 11, param.oatQueryParameters]]];
+}
 export function kf_w(param?: PartialDeep<LINETypes.kf_w> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, ProfileRefererContent(param.profileRefererContent)]];
 }
 export function TalkroomEnterReferer(
 	param?: PartialDeep<LINETypes.TalkroomEnterReferer> | undefined,
@@ -5007,7 +5184,26 @@ export function TalkroomEnterReferer(
 export function TalkroomEvent(
 	param?: PartialDeep<LINETypes.TalkroomEvent> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [, [12, 2, TalkroomEnterReferer(param.referer)]];
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, kf_z(param.type)],
+				[12, 2, TalkroomEnterReferer(param.referer)],
+			];
+}
+export function j50_w(param: LINETypes.j50_w | undefined): (LINETypes.j50_w & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.j50_w[param] : param;
+}
+export function ServicemenubarEvent(
+	param?: PartialDeep<LINETypes.ServicemenubarEvent> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, kf_u(param.type)],
+				[8, 2, j50_w(param.clickAction)],
+				[15, 3, [8, param.clickableActions && param.clickableActions.map((e) => j50_w(e))]],
+			];
 }
 export function kf_m(param?: PartialDeep<LINETypes.kf_m> | undefined): NestedArray {
 	return typeof param === "undefined"
@@ -5015,6 +5211,7 @@ export function kf_m(param?: PartialDeep<LINETypes.kf_m> | undefined): NestedArr
 		: [
 				[12, 1, RichmenuEvent(param.richmenu)],
 				[12, 2, TalkroomEvent(param.talkroom)],
+				[12, 3, ServicemenubarEvent(param.servicemenubar)],
 			];
 }
 export function OATalkroomEvent(
@@ -5040,7 +5237,7 @@ export function do0_G(param: LINETypes.do0_G | undefined): (LINETypes.do0_G & nu
 	return typeof param === "string" ? LINETypes.enums.do0_G[param] : param;
 }
 export function do0_m0(param?: PartialDeep<LINETypes.do0_m0> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function do0_C23143a(param?: PartialDeep<LINETypes.do0_C23143a> | undefined): NestedArray {
 	return typeof param === "undefined" ? [] : [[11, 1, param.bytes]];
@@ -5241,6 +5438,16 @@ export function RemoveFromFollowBlacklistRequest(
 ): NestedArray {
 	return typeof param === "undefined" ? [] : [[12, 1, Pb1_A4(param.followMid)]];
 }
+export function SimpleCollectionItem(
+	param?: PartialDeep<LINETypes.SimpleCollectionItem> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.itemId],
+				[11, 2, param.productId],
+			];
+}
 export function RemoveItemFromCollectionRequest(
 	param?: PartialDeep<LINETypes.RemoveItemFromCollectionRequest> | undefined,
 ): NestedArray {
@@ -5250,6 +5457,7 @@ export function RemoveItemFromCollectionRequest(
 				[11, 1, param.collectionId],
 				[11, 3, param.productId],
 				[11, 4, param.itemId],
+				[15, 5, [12, param.items && param.items.map((e) => SimpleCollectionItem(e))]],
 			];
 }
 export function RemoveProductFromSubscriptionSlotRequest(
@@ -5489,7 +5697,7 @@ export function Pb1_C13155r7(param?: PartialDeep<LINETypes.Pb1_C13155r7> | undef
 	return typeof param === "undefined" ? [] : [[11, 1, param.restoreClaim]];
 }
 export function Pb1_C13183t7(param?: PartialDeep<LINETypes.Pb1_C13183t7> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function RevokeTokensRequest(
 	param?: PartialDeep<LINETypes.RevokeTokensRequest> | undefined,
@@ -5563,7 +5771,7 @@ export function SetPasswordRequest(
 			];
 }
 export function Ob1_C12660s1(param?: PartialDeep<LINETypes.Ob1_C12660s1> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function StartPhotoboothRequest(
 	param?: PartialDeep<LINETypes.StartPhotoboothRequest> | undefined,
@@ -5581,7 +5789,12 @@ export function SIMInfo(param?: PartialDeep<LINETypes.SIMInfo> | undefined): Nes
 export function StopBundleSubscriptionRequest(
 	param?: PartialDeep<LINETypes.StopBundleSubscriptionRequest> | undefined,
 ): NestedArray {
-	return typeof param === "undefined" ? [] : [, [8, 2, Ob1_K1(param.storeCode)]];
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, Ob1_S1(param.subscriptionService)],
+				[8, 2, Ob1_K1(param.storeCode)],
+			];
 }
 export function Qj_e0(param: LINETypes.Qj_e0 | undefined): (LINETypes.Qj_e0 & number) | undefined {
 	return typeof param === "string" ? LINETypes.enums.Qj_e0[param] : param;
@@ -5689,7 +5902,7 @@ export function GroupExtra(param?: PartialDeep<LINETypes.GroupExtra> | undefined
 			];
 }
 export function Pb1_A6(param?: PartialDeep<LINETypes.Pb1_A6> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function Pb1_C13208v4(param?: PartialDeep<LINETypes.Pb1_C13208v4> | undefined): NestedArray {
 	return typeof param === "undefined"
@@ -5784,6 +5997,9 @@ export function UpdatePasswordRequest(
 		: [
 				[11, 1, param.sessionId],
 				[11, 2, param.hashedPassword],
+				[11, 3, param.nextBackupHeader as string | Uint8Array | undefined],
+				[2, 4, param.withNewMasterKey],
+				[15, 5, [12, param.payloadDataList && param.payloadDataList.map((e) => Pb1_X5(e))]],
 			];
 }
 export function ProfileContent(
@@ -5949,6 +6165,869 @@ export function GetUserFriendIdsRequest(
 		: [
 				[11, 1, param.userPageToken],
 				[8, 2, F61_EnumC10204a0(param.blockStatus)],
+			];
+}
+export function AbortInitialBackupForMigRequest(
+	param?: PartialDeep<LINETypes.AbortInitialBackupForMigRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.authSessionId]];
+}
+export function AbortInitialBackupRequest(
+	param?: PartialDeep<LINETypes.AbortInitialBackupRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.sessionId]];
+}
+export function AddFavoriteMiniAppsRequest(
+	param?: PartialDeep<LINETypes.AddFavoriteMiniAppsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[
+					15,
+					1,
+					[12, param.favorites && param.favorites.map((e) => LiffViewWithoutUserContextRequest(e))],
+				],
+			];
+}
+export function AddFriendsByMidsRequest(
+	param?: PartialDeep<LINETypes.AddFriendsByMidsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[14, 2, [11, param.userMids]],
+				[12, 3, AddFriendTracking(param.tracking)],
+			];
+}
+export function AddLifetimeKeyBackupPayloadDataListRequest(
+	param?: PartialDeep<LINETypes.AddLifetimeKeyBackupPayloadDataListRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[15, 1, [12, param.payloadDataList && param.payloadDataList.map((e) => Pb1_X5(e))]]];
+}
+export function AuthenticatorAssertionResponse__y35_g(
+	param?: PartialDeep<LINETypes.AuthenticatorAssertionResponse__y35_g> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.clientDataJson],
+				[11, 2, param.authenticatorData],
+				[11, 3, param.signature],
+				[11, 4, param.userHandle],
+			];
+}
+export function CredentialPropertiesOutput(
+	param?: PartialDeep<LINETypes.CredentialPropertiesOutput> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[2, 1, param.rk]];
+}
+export function AuthenticationExtensionsPRFOutputs(
+	param?: PartialDeep<LINETypes.AuthenticationExtensionsPRFOutputs> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[2, 1, param.enabled]];
+}
+export function AuthenticationExtensionsClientOutputs__y35_b(
+	param?: PartialDeep<LINETypes.AuthenticationExtensionsClientOutputs__y35_b> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[12, 1, CredentialPropertiesOutput(param.credProps)],
+				[12, 2, AuthenticationExtensionsPRFOutputs(param.prf)],
+			];
+}
+export function AuthenticationPublicKeyCredential(
+	param?: PartialDeep<LINETypes.AuthenticationPublicKeyCredential> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.id],
+				[11, 2, param.type],
+				[12, 3, AuthenticatorAssertionResponse__y35_g(param.response)],
+				[11, 4, param.authenticatorAttachment],
+				[12, 5, AuthenticationExtensionsClientOutputs__y35_b(param.clientExtensionResults)],
+			];
+}
+export function AuthenticatePasskeyRequest(
+	param?: PartialDeep<LINETypes.AuthenticatePasskeyRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.sessionId],
+				[12, 2, AuthenticationPublicKeyCredential(param.authenticationPublicKeyCredential)],
+			];
+}
+export function BlockRelationRequest(
+	param?: PartialDeep<LINETypes.BlockRelationRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[11, 2, param.targetUserMid],
+			];
+}
+export function CheckInitialBackupStateForMigRequest(
+	param?: PartialDeep<LINETypes.CheckInitialBackupStateForMigRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.authSessionId]];
+}
+export function CheckInitialBackupStateRequest(
+	param?: PartialDeep<LINETypes.CheckInitialBackupStateRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.sessionId]];
+}
+export function CheckPinCodeVerifiedRequest(
+	param?: PartialDeep<LINETypes.CheckPinCodeVerifiedRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.authSessionId]];
+}
+export function CheckQrCodeVerifiedRequest(
+	param?: PartialDeep<LINETypes.CheckQrCodeVerifiedRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.authSessionId]];
+}
+export function ConfirmPasswordRequest(
+	param?: PartialDeep<LINETypes.ConfirmPasswordRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.sessionId],
+				[11, 2, param.v1HashedPassword],
+				[11, 3, param.clientHashedPassword],
+			];
+}
+export function CreatePinCodeRequest(
+	param?: PartialDeep<LINETypes.CreatePinCodeRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.authSessionId]];
+}
+export function CreateQrCodeRequest(
+	param?: PartialDeep<LINETypes.CreateQrCodeRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.authSessionId]];
+}
+export function CreateSessionV2Request(
+	param?: PartialDeep<LINETypes.CreateSessionV2Request> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.mid],
+				[11, 2, param.modelName],
+				[11, 3, param.deviceUid],
+			];
+}
+export function DeleteFriendRequest(
+	param?: PartialDeep<LINETypes.DeleteFriendRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[11, 2, param.friendMid],
+			];
+}
+export function DeleteFromBlockListRequest(
+	param?: PartialDeep<LINETypes.DeleteFromBlockListRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[11, 2, param.targetUserMid],
+			];
+}
+export function DeletePasskeyRequest(
+	param?: PartialDeep<LINETypes.DeletePasskeyRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.credentialId]];
+}
+export function DeletePhoneNumberRequest(
+	param?: PartialDeep<LINETypes.DeletePhoneNumberRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function Schedule(param?: PartialDeep<LINETypes.Schedule> | undefined): NestedArray {
+	return typeof param === "undefined" ? [] : [[10, 1, param.initialScheduledTime]];
+}
+export function ScheduledMessageRequest(
+	param?: PartialDeep<LINETypes.ScheduledMessageRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[12, 1, Message(param.message)],
+				[12, 2, Schedule(param.schedule)],
+			];
+}
+export function RegisterRequest(
+	param?: PartialDeep<LINETypes.RegisterRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[12, 2, ScheduledMessageRequest(param.scheduledMessage)],
+			];
+}
+export function E2eeReencryptRequest(
+	param?: PartialDeep<LINETypes.E2eeReencryptRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[13, 1, [10, 12, map(Message, param.messages)]]];
+}
+export function EditMessageRequest(
+	param?: PartialDeep<LINETypes.EditMessageRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[12, 2, Message(param.message)],
+			];
+}
+export function mh7_t1(param?: PartialDeep<LINETypes.mh7_t1> | undefined): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.searchId],
+				[11, 2, param.ticket],
+			];
+}
+export function FindContactBySearchIdOrTicketV3Request(
+	param?: PartialDeep<LINETypes.FindContactBySearchIdOrTicketV3Request> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, mh7_t1(param.identifier)]];
+}
+export function GetAccountProfileRequest(
+	param?: PartialDeep<LINETypes.GetAccountProfileRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.sessionId]];
+}
+export function GetAssetMetaPopupsRequest(
+	param?: PartialDeep<LINETypes.GetAssetMetaPopupsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function GetAuthenticationMethodsForMigrationRequest(
+	param?: PartialDeep<LINETypes.GetAuthenticationMethodsForMigrationRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function GetAvailableBackupMethodsRequest(
+	param?: PartialDeep<LINETypes.GetAvailableBackupMethodsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.sessionId]];
+}
+export function GetBlockDetailTarget(
+	param?: PartialDeep<LINETypes.GetBlockDetailTarget> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.targetUserMid]];
+}
+export function GetBlockDetailsRequest(
+	param?: PartialDeep<LINETypes.GetBlockDetailsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[15, 1, [12, param.targetUsers && param.targetUsers.map((e) => GetBlockDetailTarget(e))]],
+				[8, 2, Pb1_V7(param.syncReason)],
+			];
+}
+export function mh7_m1(
+	param: LINETypes.mh7_m1 | undefined,
+): (LINETypes.mh7_m1 & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.mh7_m1[param] : param;
+}
+export function GetBotBlockIdsRequest(
+	param?: PartialDeep<LINETypes.GetBotBlockIdsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.botPageToken],
+				[8, 2, mh7_m1(param.deleteFilter)],
+			];
+}
+export function GetBotFriendIdsRequest(
+	param?: PartialDeep<LINETypes.GetBotFriendIdsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.botPageToken],
+				[8, 2, F61_EnumC10204a0(param.blockStatus)],
+			];
+}
+export function GetByPaginationRequest(
+	param?: PartialDeep<LINETypes.GetByPaginationRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[10, 1, param.startScheduledMessageId],
+				[8, 2, param.pageSize],
+			];
+}
+export function RegisterCampaignRewardRequest(
+	param?: PartialDeep<LINETypes.RegisterCampaignRewardRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.campaignId]];
+}
+export function GetDatamodeRequest(
+	param?: PartialDeep<LINETypes.GetDatamodeRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[12, 1, Geolocation(param.location)],
+				[11, 2, param.regionCode],
+			];
+}
+export function GetFavoriteDataRequest(
+	param?: PartialDeep<LINETypes.GetFavoriteDataRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.targetUrl]];
+}
+export function GetIncrementalBackupMessagesRequest(
+	param?: PartialDeep<LINETypes.GetIncrementalBackupMessagesRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.chatMid],
+				[12, 2, MessageBoxV2MessageId(param.endMessageId)],
+				[8, 3, param.messagesCount],
+				[2, 4, param.inclusive],
+			];
+}
+export function GetJustInCaseBackupContextRequest(
+	param?: PartialDeep<LINETypes.GetJustInCaseBackupContextRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.sessionId]];
+}
+export function GetKeyboardBannersRequest(
+	param?: PartialDeep<LINETypes.GetKeyboardBannersRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function GetLifetimeKeyBackupPayloadDataListRequest(
+	param?: PartialDeep<LINETypes.GetLifetimeKeyBackupPayloadDataListRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[15, 1, [12, param.metadataList && param.metadataList.map((e) => Pb1_W5(e))]]];
+}
+export function GetLinePremiumStatusRequest(
+	param?: PartialDeep<LINETypes.GetLinePremiumStatusRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function GetMessageEditNoticeRequest(
+	param?: PartialDeep<LINETypes.GetMessageEditNoticeRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.mid]];
+}
+export function GetMessageRequestBoxListRequest(
+	param?: PartialDeep<LINETypes.GetMessageRequestBoxListRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, Pb1_Z2(param.chatType)],
+				[11, 2, param.pageToken],
+			];
+}
+export function GetMiniAppCategoryRequest(
+	param?: PartialDeep<LINETypes.GetMiniAppCategoryRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function ff0_z1(
+	param: LINETypes.ff0_z1 | undefined,
+): (LINETypes.ff0_z1 & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.ff0_z1[param] : param;
+}
+export function GetMiniAppListRequest(
+	param?: PartialDeep<LINETypes.GetMiniAppListRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, ff0_z1(param.source)],
+				[8, 2, param.categoryId],
+				[8, 3, param.offset],
+				[8, 4, param.limit],
+			];
+}
+export function GetModuleLayoutV3Request(
+	param?: PartialDeep<LINETypes.GetModuleLayoutV3Request> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[11, 1, param.etag as string | Uint8Array | undefined]];
+}
+export function GetMyMiniV2AllowDuplicateRequest(
+	param?: PartialDeep<LINETypes.GetMyMiniV2AllowDuplicateRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function GetMyMiniRequest(
+	param?: PartialDeep<LINETypes.GetMyMiniRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function GetPasskeyAuthenticationOptionsRequest(
+	param?: PartialDeep<LINETypes.GetPasskeyAuthenticationOptionsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.sessionId]];
+}
+export function GetPasskeyRegistrationOptionsRequest(
+	param?: PartialDeep<LINETypes.GetPasskeyRegistrationOptionsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.sessionId]];
+}
+export function GetPasskeysRequest(
+	param?: PartialDeep<LINETypes.GetPasskeysRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function GetPhoneVerifSupportedCountriesForMigRequest(
+	param?: PartialDeep<LINETypes.GetPhoneVerifSupportedCountriesForMigRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.authSessionId]];
+}
+export function GetPremiumBackupContextRequest(
+	param?: PartialDeep<LINETypes.GetPremiumBackupContextRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.sessionId]];
+}
+export function GetPremiumContextForMigRequest(
+	param?: PartialDeep<LINETypes.GetPremiumContextForMigRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.authSessionId],
+				[12, 2, AccountIdentifier(param.accountIdentifier)],
+			];
+}
+export function GetProductTiersRequest(
+	param?: PartialDeep<LINETypes.GetProductTiersRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.region]];
+}
+export function GetProfilesRequest(
+	param?: PartialDeep<LINETypes.GetProfilesRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[8, 1, Pb1_V7(param.syncReason)]];
+}
+export function GetQuickMenuV2Request(
+	param?: PartialDeep<LINETypes.GetQuickMenuV2Request> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function GetSSEncryptionKeyRequest(
+	param?: PartialDeep<LINETypes.GetSSEncryptionKeyRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.authSessionId]];
+}
+export function GetServiceShortcutMenuV2Request(
+	param?: PartialDeep<LINETypes.GetServiceShortcutMenuV2Request> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function GetTargetProfileNoticeRequest(
+	param?: PartialDeep<LINETypes.GetTargetProfileNoticeRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.targetUserMid]];
+}
+export function GetUserBlockIdsRequest(
+	param?: PartialDeep<LINETypes.GetUserBlockIdsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.userPageToken],
+				[8, 2, mh7_m1(param.deleteFilter)],
+			];
+}
+export function GetUsersWhoAddedYouRequest(
+	param?: PartialDeep<LINETypes.GetUsersWhoAddedYouRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.pageToken]];
+}
+export function iu8_ld(
+	param: LINETypes.iu8_ld | undefined,
+): (LINETypes.iu8_ld & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.iu8_ld[param] : param;
+}
+export function LoginRequest(param?: PartialDeep<LINETypes.LoginRequest> | undefined): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, iu8_ld(param.type)],
+				[8, 2, IdentityProvider(param.identityProvider)],
+				[11, 3, param.identifier],
+				[11, 4, param.password],
+				[2, 5, param.keepLoggedIn],
+				[11, 6, param.accessLocation],
+				[11, 7, param.systemName],
+				[11, 8, param.certificate],
+				[11, 9, param.verifier],
+				[11, 10, param.secret as string | Uint8Array | undefined],
+				[8, 11, param.e2eeVersion],
+				[11, 12, param.modelName],
+			];
+}
+export function MigratePrimaryUsingPasskeyRequest(
+	param?: PartialDeep<LINETypes.MigratePrimaryUsingPasskeyRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.sessionId]];
+}
+export function ApplicationType__tt0_a(
+	param: LINETypes.ApplicationType__tt0_a | undefined,
+): (LINETypes.ApplicationType__tt0_a & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.ApplicationType__tt0_a[param] : param;
+}
+export function OpenSessionForPasskeyRegistrationRequest(
+	param?: PartialDeep<LINETypes.OpenSessionForPasskeyRegistrationRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function PremiumBlockRelationRequest(
+	param?: PartialDeep<LINETypes.PremiumBlockRelationRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[11, 2, param.targetUserMid],
+			];
+}
+export function QrCodeLoginV2ForSecureRequest(
+	param?: PartialDeep<LINETypes.QrCodeLoginV2ForSecureRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.authSessionId],
+				[11, 2, param.systemName],
+				[11, 3, param.modelName],
+				[2, 4, param.autoLoginIsRequired],
+				[11, 5, param.nonce],
+			];
+}
+export function AuthenticatorAttestationResponse__y35_h(
+	param?: PartialDeep<LINETypes.AuthenticatorAttestationResponse__y35_h> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.clientDataJson],
+				[11, 2, param.attestationObject],
+				[15, 3, [11, param.transports]],
+			];
+}
+export function RegistrationPublicKeyCredential(
+	param?: PartialDeep<LINETypes.RegistrationPublicKeyCredential> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.id],
+				[11, 2, param.type],
+				[12, 3, AuthenticatorAttestationResponse__y35_h(param.response)],
+				[11, 4, param.authenticatorAttachment],
+				[12, 5, AuthenticationExtensionsClientOutputs__y35_b(param.clientExtensionResults)],
+			];
+}
+export function RegisterPasskeyRequest(
+	param?: PartialDeep<LINETypes.RegisterPasskeyRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.sessionId],
+				[11, 2, param.passkeyName],
+				[12, 3, RegistrationPublicKeyCredential(param.registrationPublicKeyCredential)],
+			];
+}
+export function I80_y0(param?: PartialDeep<LINETypes.I80_y0> | undefined): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.keyMaterial]];
+}
+export function I80_q0(param?: PartialDeep<LINETypes.I80_q0> | undefined): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.authSessionId],
+				[12, 2, I80_y0(param.encryptionKey)],
+			];
+}
+export function ReloginPrimaryRequest(
+	param?: PartialDeep<LINETypes.ReloginPrimaryRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.authSessionId]];
+}
+export function RemoveFavoriteMiniAppsRequest(
+	param?: PartialDeep<LINETypes.RemoveFavoriteMiniAppsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[
+					15,
+					1,
+					[12, param.favorites && param.favorites.map((e) => LiffViewWithoutUserContextRequest(e))],
+				],
+			];
+}
+export function RequestDeletePaidSquareRequest(
+	param?: PartialDeep<LINETypes.RequestDeletePaidSquareRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.squareMid]];
+}
+export function ReserveSubscriptionChangeRequest(
+	param?: PartialDeep<LINETypes.ReserveSubscriptionChangeRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.billingItemId],
+				[8, 2, fN0_G(param.storeCode)],
+				[11, 3, param.entryPoint],
+				[2, 4, param.addOaFriend],
+			];
+}
+export function ReserveSubscriptionMigrationRequest(
+	param?: PartialDeep<LINETypes.ReserveSubscriptionMigrationRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.fromBillingItemId],
+				[11, 2, param.toBillingItemId],
+				[8, 3, fN0_G(param.storeCode)],
+				[11, 4, param.entryPoint],
+				[2, 5, param.addOaFriend],
+				[11, 6, param.fromOrderId],
+			];
+}
+export function RestorePrimaryRequest(
+	param?: PartialDeep<LINETypes.RestorePrimaryRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[11, 1, param.authSessionId]];
+}
+export function SendNowRequest(
+	param?: PartialDeep<LINETypes.SendNowRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[10, 1, param.scheduledMessageId],
+				[12, 2, Message(param.message)],
+			];
+}
+export function I80_C0(param?: PartialDeep<LINETypes.I80_C0> | undefined): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.authSessionId],
+				[11, 2, param.modelName],
+				[11, 3, param.deviceUid],
+			];
+}
+export function StoreFavoriteDataRequest(
+	param?: PartialDeep<LINETypes.StoreFavoriteDataRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.targetUrl],
+				[2, 2, param.favorite],
+			];
+}
+export function UnblockRelationRequest(
+	param?: PartialDeep<LINETypes.UnblockRelationRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[11, 2, param.targetUserMid],
+				[11, 3, param.reference],
+			];
+}
+export function UnregisterRequest(
+	param?: PartialDeep<LINETypes.UnregisterRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[14, 1, [10, param.scheduledMessageIds]]];
+}
+export function p58_a5(
+	param: LINETypes.p58_a5 | undefined,
+): (LINETypes.p58_a5 & number) | undefined {
+	return typeof param === "string" ? LINETypes.enums.p58_a5[param] : param;
+}
+export function UpdateAndGetBalanceSummaryEpiRequest(
+	param?: PartialDeep<LINETypes.UpdateAndGetBalanceSummaryEpiRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.balanceToken],
+				[8, 2, p58_a5(param.updateBalanceDisplayOnEpiServer)],
+			];
+}
+export function BulkUpdateChatStatusRequest(
+	param?: PartialDeep<LINETypes.BulkUpdateChatStatusRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[15, 1, [11, param.chatMids]],
+				[2, 2, param.trusted],
+			];
+}
+export function UpdateFavoriteMiniAppsOrderRequest(
+	param?: PartialDeep<LINETypes.UpdateFavoriteMiniAppsOrderRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[15, 1, [11, param.orderedLiffIds]]];
+}
+export function UpdateFriendFavoriteRequest(
+	param?: PartialDeep<LINETypes.UpdateFriendFavoriteRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[11, 2, param.friendMid],
+				[2, 3, param.favorite],
+			];
+}
+export function UpdateFriendHiddenRequest(
+	param?: PartialDeep<LINETypes.UpdateFriendHiddenRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[11, 2, param.friendMid],
+				[2, 3, param.hidden],
+			];
+}
+export function UpdateLifetimeKeyBackupHeaderRequest(
+	param?: PartialDeep<LINETypes.UpdateLifetimeKeyBackupHeaderRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[11, 1, param.blobHeader as string | Uint8Array | undefined]];
+}
+export function UpdateNotificationSettingRequest(
+	param?: PartialDeep<LINETypes.UpdateNotificationSettingRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[11, 2, param.userMid],
+				[2, 3, param.mute],
+			];
+}
+export function UpdatePasskeyNameRequest(
+	param?: PartialDeep<LINETypes.UpdatePasskeyNameRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.credentialId],
+				[11, 2, param.passkeyName],
+			];
+}
+export function UpdateUserFriendOverridenNameRequest(
+	param?: PartialDeep<LINETypes.UpdateUserFriendOverridenNameRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[11, 2, param.friendMid],
+				[11, 3, param.overridenName],
+			];
+}
+export function UpdateRequest(
+	param?: PartialDeep<LINETypes.UpdateRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.reqSeq],
+				[10, 2, param.scheduledMessageId],
+				[12, 3, ScheduledMessageRequest(param.scheduledMessage)],
+			];
+}
+export function ValidateLifetimeKeyBackupRequest(
+	param?: PartialDeep<LINETypes.ValidateLifetimeKeyBackupRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[10, 1, param.masterKeyTimestamp],
+				[11, 2, param.blobHeaderHash as string | Uint8Array | undefined],
+				[15, 3, [12, param.metadataList && param.metadataList.map((e) => Pb1_W5(e))]],
+			];
+}
+export function ValidateTextsRequest(
+	param?: PartialDeep<LINETypes.ValidateTextsRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[8, 1, param.group],
+				[15, 2, [11, param.targetTexts]],
+			];
+}
+export function I80_E0(param?: PartialDeep<LINETypes.I80_E0> | undefined): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.authSessionId],
+				[11, 2, param.v1HashedPassword],
+				[11, 3, param.clientHashedPassword],
+			];
+}
+export function VerifyCertificateRequest(
+	param?: PartialDeep<LINETypes.VerifyCertificateRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.authSessionId],
+				[11, 2, param.certificate],
+			];
+}
+export function I80_u0(param?: PartialDeep<LINETypes.I80_u0> | undefined): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.authSessionId],
+				[11, 2, param.email],
+			];
+}
+export function VerifyPasswordRequest(
+	param?: PartialDeep<LINETypes.VerifyPasswordRequest> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.v1HashedPassword],
+				[11, 2, param.clientHashedPassword],
 			];
 }
 export function acceptChatInvitationByTicket_args(
@@ -6931,76 +8010,6 @@ export function createCollectionForUser_args(
 ): NestedArray {
 	return typeof param === "undefined" ? [] : [];
 }
-export function StickerLayoutInfo(
-	param?: PartialDeep<LINETypes.StickerLayoutInfo> | undefined,
-): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [
-				[4, 1, param.width],
-				[4, 2, param.height],
-				[4, 3, param.rotation],
-				[4, 4, param.x],
-				[4, 5, param.y],
-			];
-}
-export function StickerLayoutStickerInfo(
-	param?: PartialDeep<LINETypes.StickerLayoutStickerInfo> | undefined,
-): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [
-				[10, 1, param.stickerId],
-				[10, 2, param.productId],
-				[11, 3, param.stickerHash],
-				[11, 4, param.stickerOptions],
-				[10, 5, param.stickerVersion],
-			];
-}
-export function StickerLayout(
-	param?: PartialDeep<LINETypes.StickerLayout> | undefined,
-): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [
-				[12, 1, StickerLayoutInfo(param.layoutInfo)],
-				[12, 2, StickerLayoutStickerInfo(param.stickerInfo)],
-			];
-}
-export function CombinationStickerMetadata(
-	param?: PartialDeep<LINETypes.CombinationStickerMetadata> | undefined,
-): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [
-				[10, 1, param.version],
-				[4, 2, param.canvasWidth],
-				[4, 3, param.canvasHeight],
-				[15, 4, [12, param.stickerLayouts && param.stickerLayouts.map((e) => StickerLayout(e))]],
-			];
-}
-export function CombinationStickerStickerData(
-	param?: PartialDeep<LINETypes.CombinationStickerStickerData> | undefined,
-): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [
-				[11, 1, param.packageId],
-				[11, 2, param.stickerId],
-				[10, 3, param.version],
-			];
-}
-export function CreateCombinationStickerRequest(
-	param?: PartialDeep<LINETypes.CreateCombinationStickerRequest> | undefined,
-): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [
-				[12, 1, CombinationStickerMetadata(param.metadata)],
-				[15, 2, [12, param.stickers && param.stickers.map((e) => CombinationStickerStickerData(e))]],
-				[11, 3, param.idOfPreviousVersionOfCombinationSticker],
-			];
-}
 export function createCombinationSticker_args(
 	param?: PartialDeep<LINETypes.createCombinationSticker_args> | undefined,
 ): NestedArray {
@@ -7456,22 +8465,10 @@ export function getChatRoomBGMs_args(
 				[8, 3, Pb1_V7(param.syncReason)],
 			];
 }
-export function GetChatappRequest(
-	param?: PartialDeep<LINETypes.GetChatappRequest> | undefined,
-): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [
-				[11, 1, param.chatappId],
-				[11, 2, param.language],
-			];
-}
 export function getChatapp_args(
 	param?: PartialDeep<LINETypes.getChatapp_args> | undefined,
 ): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [[12, 1, GetChatappRequest(param.request)]];
+	return typeof param === "undefined" ? [] : [[12, 1, GetChatappRequest(param.request)]];
 }
 export function getChats_args(
 	param?: PartialDeep<LINETypes.getChats_args> | undefined,
@@ -7849,9 +8846,7 @@ export function getMyAssetInformationV2_args(
 export function getMyChatapps_args(
 	param?: PartialDeep<LINETypes.getMyChatapps_args> | undefined,
 ): NestedArray {
-	return typeof param === "undefined"
-		? []
-		: [[12, 1, GetMyChatappsRequest(param.request)]];
+	return typeof param === "undefined" ? [] : [[12, 1, GetMyChatappsRequest(param.request)]];
 }
 export function getMyDashboard_args(
 	param?: PartialDeep<LINETypes.getMyDashboard_args> | undefined,
@@ -8489,7 +9484,7 @@ export function negotiateE2EEPublicKey_args(
 	return typeof param === "undefined" ? [] : [[11, 2, param.mid]];
 }
 export function noop_args(param?: PartialDeep<LINETypes.noop_args> | undefined): NestedArray {
-	return typeof param === "undefined" ? [] : [];
+	return typeof param === "undefined" ? [] : [null];
 }
 export function notifyChatAdEntry_args(
 	param?: PartialDeep<LINETypes.notifyChatAdEntry_args> | undefined,
@@ -9411,4 +10406,698 @@ export function getUserFriendIds_args(
 	param?: PartialDeep<LINETypes.getUserFriendIds_args> | undefined,
 ): NestedArray {
 	return typeof param === "undefined" ? [] : [[12, 1, GetUserFriendIdsRequest(param.request)]];
+}
+export function abortInitialBackupForMig_args(
+	param?: PartialDeep<LINETypes.abortInitialBackupForMig_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, AbortInitialBackupForMigRequest(param.request)]];
+}
+export function abortInitialBackup_args(
+	param?: PartialDeep<LINETypes.abortInitialBackup_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, AbortInitialBackupRequest(param.request)]];
+}
+export function addFavoriteMiniApps_args(
+	param?: PartialDeep<LINETypes.addFavoriteMiniApps_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, AddFavoriteMiniAppsRequest(param.request)]];
+}
+export function addFriendsByMids_args(
+	param?: PartialDeep<LINETypes.addFriendsByMids_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, AddFriendsByMidsRequest(param.request)]];
+}
+export function addLifetimeKeyBackupPayloadDataList_args(
+	param?: PartialDeep<LINETypes.addLifetimeKeyBackupPayloadDataList_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 2, AddLifetimeKeyBackupPayloadDataListRequest(param.request)]];
+}
+export function authenticatePasskey_args(
+	param?: PartialDeep<LINETypes.authenticatePasskey_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, AuthenticatePasskeyRequest(param.request)]];
+}
+export function blockRelation_args(
+	param?: PartialDeep<LINETypes.blockRelation_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, BlockRelationRequest(param.request)]];
+}
+export function checkInitialBackupStateForMig_args(
+	param?: PartialDeep<LINETypes.checkInitialBackupStateForMig_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, CheckInitialBackupStateForMigRequest(param.request)]];
+}
+export function checkInitialBackupState_args(
+	param?: PartialDeep<LINETypes.checkInitialBackupState_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, CheckInitialBackupStateRequest(param.request)]];
+}
+export function checkPinCodeVerified_args(
+	param?: PartialDeep<LINETypes.checkPinCodeVerified_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, CheckPinCodeVerifiedRequest(param.request)]];
+}
+export function checkQrCodeVerified_args(
+	param?: PartialDeep<LINETypes.checkQrCodeVerified_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, CheckQrCodeVerifiedRequest(param.request)]];
+}
+export function clearRingbackTone_args(
+	param?: PartialDeep<LINETypes.clearRingbackTone_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function confirmE2EELogin_args(
+	param?: PartialDeep<LINETypes.confirmE2EELogin_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.verifier],
+				[11, 2, param.deviceSecret as string | Uint8Array | undefined],
+			];
+}
+export function confirmPassword_args(
+	param?: PartialDeep<LINETypes.confirmPassword_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, ConfirmPasswordRequest(param.request)]];
+}
+export function createPinCode_args(
+	param?: PartialDeep<LINETypes.createPinCode_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, CreatePinCodeRequest(param.request)]];
+}
+export function createQrCodeForSecure_args(
+	param?: PartialDeep<LINETypes.createQrCodeForSecure_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, CreateQrCodeRequest(param.request)]];
+}
+export function createSessionV2_args(
+	param?: PartialDeep<LINETypes.createSessionV2_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, CreateSessionV2Request(param.request)]];
+}
+export function deleteFriend_args(
+	param?: PartialDeep<LINETypes.deleteFriend_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, DeleteFriendRequest(param.request)]];
+}
+export function deleteFromBlockList_args(
+	param?: PartialDeep<LINETypes.deleteFromBlockList_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, DeleteFromBlockListRequest(param.request)]];
+}
+export function deletePasskey_args(
+	param?: PartialDeep<LINETypes.deletePasskey_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, DeletePasskeyRequest(param.request)]];
+}
+export function deletePhoneNumber_args(
+	param?: PartialDeep<LINETypes.deletePhoneNumber_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, DeletePhoneNumberRequest(param.request)]];
+}
+export function disableNearby_args(
+	param?: PartialDeep<LINETypes.disableNearby_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function doRegister_args(
+	param?: PartialDeep<LINETypes.doRegister_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, RegisterRequest(param.request)]];
+}
+export function e2eeReencrypt_args(
+	param?: PartialDeep<LINETypes.e2eeReencrypt_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, E2eeReencryptRequest(param.request)]];
+}
+export function editMessage_args(
+	param?: PartialDeep<LINETypes.editMessage_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, EditMessageRequest(param.req)]];
+}
+export function findContactByPhoneV3_args(
+	param?: PartialDeep<LINETypes.findContactByPhoneV3_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, AddMetaByPhone(param.request)]];
+}
+export function findContactBySearchIdOrTicketV3_args(
+	param?: PartialDeep<LINETypes.findContactBySearchIdOrTicketV3_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, FindContactBySearchIdOrTicketV3Request(param.request)]];
+}
+export function getAccountProfile_args(
+	param?: PartialDeep<LINETypes.getAccountProfile_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetAccountProfileRequest(param.request)]];
+}
+export function getAssetMetaPopups_args(
+	param?: PartialDeep<LINETypes.getAssetMetaPopups_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetAssetMetaPopupsRequest(param.request)]];
+}
+export function getAuthenticationMethodsForMigration_args(
+	param?: PartialDeep<LINETypes.getAuthenticationMethodsForMigration_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetAuthenticationMethodsForMigrationRequest(param.request)]];
+}
+export function getAvailableBackupMethods_args(
+	param?: PartialDeep<LINETypes.getAvailableBackupMethods_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetAvailableBackupMethodsRequest(param.request)]];
+}
+export function getBlockDetails_args(
+	param?: PartialDeep<LINETypes.getBlockDetails_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetBlockDetailsRequest(param.request)]];
+}
+export function getBotBlockIds_args(
+	param?: PartialDeep<LINETypes.getBotBlockIds_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetBotBlockIdsRequest(param.request)]];
+}
+export function getBotFriendIds_args(
+	param?: PartialDeep<LINETypes.getBotFriendIds_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetBotFriendIdsRequest(param.request)]];
+}
+export function getByPagination_args(
+	param?: PartialDeep<LINETypes.getByPagination_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetByPaginationRequest(param.request)]];
+}
+export function getCampaignStatusModule_args(
+	param?: PartialDeep<LINETypes.getCampaignStatusModule_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, RegisterCampaignRewardRequest(param.request)]];
+}
+export function getChannelSettings_args(
+	param?: PartialDeep<LINETypes.getChannelSettings_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function getDatamode_args(
+	param?: PartialDeep<LINETypes.getDatamode_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 2, GetDatamodeRequest(param.getDatamodeRequest)]];
+}
+export function getEncryptedIdentityV3_args(
+	param?: PartialDeep<LINETypes.getEncryptedIdentityV3_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function getFavoriteData_args(
+	param?: PartialDeep<LINETypes.getFavoriteData_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetFavoriteDataRequest(param.request)]];
+}
+export function getIncrementalBackupMessages_args(
+	param?: PartialDeep<LINETypes.getIncrementalBackupMessages_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 2, GetIncrementalBackupMessagesRequest(param.request)]];
+}
+export function getJoinedMemberships_args(
+	param?: PartialDeep<LINETypes.getJoinedMemberships_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function getJustInCaseBackupContext_args(
+	param?: PartialDeep<LINETypes.getJustInCaseBackupContext_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetJustInCaseBackupContextRequest(param.request)]];
+}
+export function getKeyboardBanners_args(
+	param?: PartialDeep<LINETypes.getKeyboardBanners_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 2, GetKeyboardBannersRequest(param.request)]];
+}
+export function getLifetimeKeyBackupPayloadDataList_args(
+	param?: PartialDeep<LINETypes.getLifetimeKeyBackupPayloadDataList_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 2, GetLifetimeKeyBackupPayloadDataListRequest(param.request)]];
+}
+export function getLinePremiumStatus_args(
+	param?: PartialDeep<LINETypes.getLinePremiumStatus_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetLinePremiumStatusRequest(param.req)]];
+}
+export function getMessageEditNotice_args(
+	param?: PartialDeep<LINETypes.getMessageEditNotice_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetMessageEditNoticeRequest(param.req)]];
+}
+export function getMessageRequestBoxList_args(
+	param?: PartialDeep<LINETypes.getMessageRequestBoxList_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetMessageRequestBoxListRequest(param.request)]];
+}
+export function getMiniAppCategories_args(
+	param?: PartialDeep<LINETypes.getMiniAppCategories_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetMiniAppCategoryRequest(param.request)]];
+}
+export function getMiniAppList_args(
+	param?: PartialDeep<LINETypes.getMiniAppList_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetMiniAppListRequest(param.request)]];
+}
+export function getModuleLayoutV3_args(
+	param?: PartialDeep<LINETypes.getModuleLayoutV3_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetModuleLayoutV3Request(param.request)]];
+}
+export function getMyAssetInformationV3_args(
+	param?: PartialDeep<LINETypes.getMyAssetInformationV3_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetMyAssetInformationV2Request(param.request)]];
+}
+export function getMyMiniV2AllowDuplicate_args(
+	param?: PartialDeep<LINETypes.getMyMiniV2AllowDuplicate_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetMyMiniV2AllowDuplicateRequest(param.request)]];
+}
+export function getMyMini_args(
+	param?: PartialDeep<LINETypes.getMyMini_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetMyMiniRequest(param.request)]];
+}
+export function getPasskeyAuthenticationOptions_args(
+	param?: PartialDeep<LINETypes.getPasskeyAuthenticationOptions_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetPasskeyAuthenticationOptionsRequest(param.request)]];
+}
+export function getPasskeyRegistrationOptions_args(
+	param?: PartialDeep<LINETypes.getPasskeyRegistrationOptions_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetPasskeyRegistrationOptionsRequest(param.request)]];
+}
+export function getPasskeys_args(
+	param?: PartialDeep<LINETypes.getPasskeys_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetPasskeysRequest(param.request)]];
+}
+export function getPasswordHashingParameters_args(
+	param?: PartialDeep<LINETypes.getPasswordHashingParameters_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetPasswordHashingParametersRequest(param.request)]];
+}
+export function getPendingAgreements_args(
+	param?: PartialDeep<LINETypes.getPendingAgreements_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function getPhoneVerifSupportedCountriesForMig_args(
+	param?: PartialDeep<LINETypes.getPhoneVerifSupportedCountriesForMig_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetPhoneVerifSupportedCountriesForMigRequest(param.request)]];
+}
+export function getPremiumBackupContext_args(
+	param?: PartialDeep<LINETypes.getPremiumBackupContext_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetPremiumBackupContextRequest(param.request)]];
+}
+export function getPremiumContextForMig_args(
+	param?: PartialDeep<LINETypes.getPremiumContextForMig_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetPremiumContextForMigRequest(param.request)]];
+}
+export function getProductTiersForClient_args(
+	param?: PartialDeep<LINETypes.getProductTiersForClient_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetProductTiersRequest(param.req)]];
+}
+export function getProfiles_args(
+	param?: PartialDeep<LINETypes.getProfiles_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetProfilesRequest(param.request)]];
+}
+export function getQuickMenuV2_args(
+	param?: PartialDeep<LINETypes.getQuickMenuV2_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetQuickMenuV2Request(param.request)]];
+}
+export function getRSAKeyInfo_args(
+	param?: PartialDeep<LINETypes.getRSAKeyInfo_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[8, 2, IdentityProvider(param.provider)]];
+}
+export function getRingbackTone_args(
+	param?: PartialDeep<LINETypes.getRingbackTone_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function getRingtone_args(
+	param?: PartialDeep<LINETypes.getRingtone_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function getSSEncryptionKey_args(
+	param?: PartialDeep<LINETypes.getSSEncryptionKey_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetSSEncryptionKeyRequest(param.request)]];
+}
+export function getServerTime_args(
+	param?: PartialDeep<LINETypes.getServerTime_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function getServiceShortcutMenuV2_args(
+	param?: PartialDeep<LINETypes.getServiceShortcutMenuV2_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetServiceShortcutMenuV2Request(param.request)]];
+}
+export function getTargetProfileNotice_args(
+	param?: PartialDeep<LINETypes.getTargetProfileNotice_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetTargetProfileNoticeRequest(param.request)]];
+}
+export function getUserBlockIds_args(
+	param?: PartialDeep<LINETypes.getUserBlockIds_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetUserBlockIdsRequest(param.request)]];
+}
+export function getUserRecommendIds_args(
+	param?: PartialDeep<LINETypes.getUserRecommendIds_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, GetUserFriendIdsRequest(param.request)]];
+}
+export function getUsersWhoAddedYou_args(
+	param?: PartialDeep<LINETypes.getUsersWhoAddedYou_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, GetUsersWhoAddedYouRequest(param.getUsersWhoAddedYouRequest)]];
+}
+export function loginV2_args(param?: PartialDeep<LINETypes.loginV2_args> | undefined): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 2, LoginRequest(param.loginRequest)]];
+}
+export function logoutV2_args(
+	param?: PartialDeep<LINETypes.logoutV2_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function migratePrimaryUsingPasskey_args(
+	param?: PartialDeep<LINETypes.migratePrimaryUsingPasskey_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, MigratePrimaryUsingPasskeyRequest(param.request)]];
+}
+export function notifyBannerTapped_args(
+	param?: PartialDeep<LINETypes.notifyBannerTapped_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.hwid as string | Uint8Array | undefined],
+				[11, 2, param.secureMessage as string | Uint8Array | undefined],
+				[8, 3, ApplicationType__tt0_a(param.applicationType)],
+				[11, 4, param.applicationVersion],
+				[11, 5, param.userSessionId],
+				[10, 6, param.actionId],
+				[11, 7, param.screen],
+				[10, 8, param.bannerTappedAt],
+				[2, 9, param.beaconTermAgreed],
+			];
+}
+export function openSessionForPasskeyRegistration_args(
+	param?: PartialDeep<LINETypes.openSessionForPasskeyRegistration_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, OpenSessionForPasskeyRegistrationRequest(param.request)]];
+}
+export function premiumBlockRelation_args(
+	param?: PartialDeep<LINETypes.premiumBlockRelation_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, PremiumBlockRelationRequest(param.request)]];
+}
+export function qrCodeLoginV2ForSecure_args(
+	param?: PartialDeep<LINETypes.qrCodeLoginV2ForSecure_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, QrCodeLoginV2ForSecureRequest(param.request)]];
+}
+export function queryBeaconActions_args(
+	param?: PartialDeep<LINETypes.queryBeaconActions_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [
+				[11, 1, param.hwid as string | Uint8Array | undefined],
+				[11, 2, param.secureMessage as string | Uint8Array | undefined],
+				[8, 3, ApplicationType__tt0_a(param.applicationType)],
+				[11, 4, param.applicationVersion],
+				[11, 5, param.lang],
+				[11, 6, param.region],
+				[11, 7, param.modelName],
+			];
+}
+export function recordHistory_args(
+	param?: PartialDeep<LINETypes.recordHistory_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, LiffViewWithoutUserContextRequest(param.request)]];
+}
+export function registerPasskey_args(
+	param?: PartialDeep<LINETypes.registerPasskey_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, RegisterPasskeyRequest(param.request)]];
+}
+export function registerSSEncryptionKey_args(
+	param?: PartialDeep<LINETypes.registerSSEncryptionKey_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, I80_q0(param.request)]];
+}
+export function reloginPrimaryUsingEapAccount_args(
+	param?: PartialDeep<LINETypes.reloginPrimaryUsingEapAccount_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, ReloginPrimaryRequest(param.request)]];
+}
+export function reloginPrimaryUsingPhone_args(
+	param?: PartialDeep<LINETypes.reloginPrimaryUsingPhone_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, ReloginPrimaryRequest(param.request)]];
+}
+export function removeFavoriteMiniApps_args(
+	param?: PartialDeep<LINETypes.removeFavoriteMiniApps_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, RemoveFavoriteMiniAppsRequest(param.request)]];
+}
+export function requestDeletePaidSquare_args(
+	param?: PartialDeep<LINETypes.requestDeletePaidSquare_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, RequestDeletePaidSquareRequest(param.request)]];
+}
+export function reserveSubscriptionChange_args(
+	param?: PartialDeep<LINETypes.reserveSubscriptionChange_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, ReserveSubscriptionChangeRequest(param.request)]];
+}
+export function reserveSubscriptionMigration_args(
+	param?: PartialDeep<LINETypes.reserveSubscriptionMigration_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, ReserveSubscriptionMigrationRequest(param.request)]];
+}
+export function restoreLifetimeKeyBackupHeader_args(
+	param?: PartialDeep<LINETypes.restoreLifetimeKeyBackupHeader_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 2, Pb1_C13155r7(param.request)]];
+}
+export function restorePrimaryViaSmartSwitchUsingEapAccount_args(
+	param?: PartialDeep<LINETypes.restorePrimaryViaSmartSwitchUsingEapAccount_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, RestorePrimaryRequest(param.request)]];
+}
+export function restorePrimaryViaSmartSwitchUsingPhone_args(
+	param?: PartialDeep<LINETypes.restorePrimaryViaSmartSwitchUsingPhone_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, RestorePrimaryRequest(param.request)]];
+}
+export function sendNow_args(param?: PartialDeep<LINETypes.sendNow_args> | undefined): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, SendNowRequest(param.request)]];
+}
+export function silentlyUnsendMessage_args(
+	param?: PartialDeep<LINETypes.silentlyUnsendMessage_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, CancelReactionRequest(param.silentlyUnsendMessageRequest)]];
+}
+export function startRestoration_args(
+	param?: PartialDeep<LINETypes.startRestoration_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, I80_C0(param.request)]];
+}
+export function storeFavoriteData_args(
+	param?: PartialDeep<LINETypes.storeFavoriteData_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, StoreFavoriteDataRequest(param.request)]];
+}
+export function syncContactsV3_args(
+	param?: PartialDeep<LINETypes.syncContactsV3_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, syncContacts_args(param.request)]];
+}
+export function unblockRelation_args(
+	param?: PartialDeep<LINETypes.unblockRelation_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, UnblockRelationRequest(param.request)]];
+}
+export function unregisterUserAndDevice_args(
+	param?: PartialDeep<LINETypes.unregisterUserAndDevice_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [null];
+}
+export function unregister_args(
+	param?: PartialDeep<LINETypes.unregister_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, UnregisterRequest(param.request)]];
+}
+export function updateAndGetBalanceSummaryEpi_args(
+	param?: PartialDeep<LINETypes.updateAndGetBalanceSummaryEpi_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, UpdateAndGetBalanceSummaryEpiRequest(param.request)]];
+}
+export function updateChatStatusBulk_args(
+	param?: PartialDeep<LINETypes.updateChatStatusBulk_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, BulkUpdateChatStatusRequest(param.request)]];
+}
+export function updateFavoriteMiniAppsOrder_args(
+	param?: PartialDeep<LINETypes.updateFavoriteMiniAppsOrder_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, UpdateFavoriteMiniAppsOrderRequest(param.request)]];
+}
+export function updateFriendFavorite_args(
+	param?: PartialDeep<LINETypes.updateFriendFavorite_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, UpdateFriendFavoriteRequest(param.request)]];
+}
+export function updateFriendHidden_args(
+	param?: PartialDeep<LINETypes.updateFriendHidden_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, UpdateFriendHiddenRequest(param.request)]];
+}
+export function updateLifetimeKeyBackupHeader_args(
+	param?: PartialDeep<LINETypes.updateLifetimeKeyBackupHeader_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 2, UpdateLifetimeKeyBackupHeaderRequest(param.request)]];
+}
+export function updateNotificationSetting_args(
+	param?: PartialDeep<LINETypes.updateNotificationSetting_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, UpdateNotificationSettingRequest(param.request)]];
+}
+export function updatePasskeyName_args(
+	param?: PartialDeep<LINETypes.updatePasskeyName_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, UpdatePasskeyNameRequest(param.request)]];
+}
+export function updateUserFriendOverridenName_args(
+	param?: PartialDeep<LINETypes.updateUserFriendOverridenName_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 1, UpdateUserFriendOverridenNameRequest(param.request)]];
+}
+export function update_args(param?: PartialDeep<LINETypes.update_args> | undefined): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, UpdateRequest(param.request)]];
+}
+export function validateLifetimeKeyBackup_args(
+	param?: PartialDeep<LINETypes.validateLifetimeKeyBackup_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined"
+		? []
+		: [[12, 2, ValidateLifetimeKeyBackupRequest(param.request)]];
+}
+export function validateTexts_args(
+	param?: PartialDeep<LINETypes.validateTexts_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, ValidateTextsRequest(param.request)]];
+}
+export function verifyAccountUsingPwd_args(
+	param?: PartialDeep<LINETypes.verifyAccountUsingPwd_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, I80_E0(param.request)]];
+}
+export function verifyCertificate_args(
+	param?: PartialDeep<LINETypes.verifyCertificate_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, VerifyCertificateRequest(param.request)]];
+}
+export function verifyEmail_args(
+	param?: PartialDeep<LINETypes.verifyEmail_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, I80_u0(param.request)]];
+}
+export function verifyPassword_args(
+	param?: PartialDeep<LINETypes.verifyPassword_args> | undefined,
+): NestedArray {
+	return typeof param === "undefined" ? [] : [[12, 1, VerifyPasswordRequest(param.request)]];
 }

@@ -47,6 +47,9 @@ def main():
                     help="extract + report, do not modify packages/types/")
     ap.add_argument("--show-unresolved", action="store_true",
                     help="print discarded name-unresolved types")
+    ap.add_argument("--include-all", action="store_true",
+                    help="census merge: keep RPC-unreachable and "
+                         "name-unresolved types (see apply_thrift.py)")
     args = ap.parse_args()
 
     if args.fetch:
@@ -81,6 +84,8 @@ def main():
         apply_cmd.append("--dry-run")
     if args.show_unresolved:
         apply_cmd.append("--show-unresolved")
+    if args.include_all:
+        apply_cmd.append("--include-all")
     run("prune + discard unresolved + apply to thrift.ts", apply_cmd, env)
 
     if args.dry_run:

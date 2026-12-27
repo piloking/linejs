@@ -21,7 +21,7 @@ export function main(
     import {
         type NestedArray,
     } from "../mod.ts";
-    function map(call: ((v:any)=>NestedArray) | ((v:any)=>number), value:any):Record<keyof any, NestedArray|number>{
+    function map(call: (v:any)=>any, value:any):Record<keyof any, any>{
         const tMap: Record<keyof any, NestedArray|number> = {}
         for (const key in value) {
             const e = value[key];
@@ -56,13 +56,7 @@ export function main(
 			result.push(struct(name));
 		}
 	}
-	function field(data: {
-		fid: string;
-		name: string;
-		/** Thrift `binary`: declared in thrift.ts, see gen_typedef.ts. The
-		 *  generated LINETypes field is `(string|Uint8Array)`, so the writer
-		 *  needs the widened cast or the type check rejects Uint8Array
-		 *  callers (Node.js Buffer included, as a Uint8Array subclass). */
+	type tspec = {
 		binary?: boolean;
 		type?: number;
 		struct?: string;
@@ -70,7 +64,63 @@ export function main(
 		set?: string | number;
 		map?: string | number;
 		key?: number;
-	}): string {
+		/** Nested container sub-spec, see gen_typedef.ts. */
+		elem?: tspec;
+		value?: tspec;
+	};
+	/** Wire ttype of a (sub-)spec. */
+	function specTtype(data: tspec): number {
+		if (typeof data.type !== "undefined") return data.type;
+		if (typeof data.struct !== "undefined") {
+			return isStruct(data.struct) ? 12 : 8;
+		}
+		if (typeof data.map !== "undefined") return 13;
+		if (typeof data.set !== "undefined") return 14;
+		return 15;
+	}
+	/** Value-slot expression encoding `expr` per a nested sub-spec:
+	 *  containers become [elemTtype, mapped] / [keyTtype, valueTtype,
+	 *  mappedRecord], matching writeValue_'s nested format. */
+	function encode(data: tspec, expr: string, depth: number): string {
+		const v = depth === 0 ? "e" : `e${depth}`;
+		if (typeof data.struct !== "undefined" && isExist(data.struct)) {
+			isStruct(data.struct);
+			return `${data.struct}(${expr})`;
+		}
+		if (typeof data.list !== "undefined" || typeof data.set !== "undefined") {
+			const slot = (data.list ?? data.set) as string | number;
+			if (data.elem) {
+				return `[${specTtype(data.elem)}, ${expr}?.map(${v}=>${encode(data.elem, v, depth + 1)})]`;
+			}
+			if (typeof slot === "string" && isExist(slot)) {
+				return `[${isStruct(slot) ? 12 : 8}, ${expr}&&(${expr}).map(${v}=>${slot}(${v}))]`;
+			}
+			return `[${slot}, ${expr}]`;
+		}
+		if (typeof data.map !== "undefined" && typeof data.key === "number") {
+			if (data.value) {
+				return `[${data.key}, ${specTtype(data.value)}, map(${v}=>${encode(data.value, v, depth + 1)}, ${expr})]`;
+			}
+			if (typeof data.map === "string" && isExist(data.map)) {
+				return `[${data.key}, ${isStruct(data.map) ? 12 : 8}, map(${data.map}, ${expr})]`;
+			}
+			return `[${data.key}, ${data.map}, ${expr}]`;
+		}
+		return expr;
+	}
+	function field(
+		data: tspec & {
+			fid: string;
+			name: string;
+			/** Thrift `binary`: declared in thrift.ts, see gen_typedef.ts. The
+			 *  generated LINETypes field is `(string|Uint8Array)`, so the writer
+			 *  needs the widened cast or the type check rejects Uint8Array
+			 *  callers (Node.js Buffer included, as a Uint8Array subclass). */
+		},
+	): string {
+		if (data.elem || data.value) {
+			return `[${specTtype(data)}, ${data.fid}, ${encode(data, `param.${data.name}`, 0)}]`;
+		}
 		if (typeof data.type !== "undefined") {
 			return data.binary
 				? `[${data.type}, ${data.fid}, param.${data.name} as string | Uint8Array | undefined]`
@@ -111,6 +161,16 @@ export function main(
 	function struct(name: string): string {
 		const fields = Thrift[name];
 		if (isStruct(name)) {
+			if ((fields as any[]).length === 0) {
+				// Empty struct: [null] sentinel so the writer emits
+				// the field header + STOP instead of omitting the
+				// field entirely (an empty union slot is rejected
+				// by the server, e.g. LiffNoneContext).
+				return `
+    export function ${name}(param?: PartialDeep<LINETypes.${name}> | undefined): NestedArray {
+        return typeof param === "undefined" ? [] : [null]
+    }`;
+			}
 			return `
     export function ${name}(param?: PartialDeep<LINETypes.${name}> | undefined): NestedArray {
         return typeof param === "undefined" ? [] : [

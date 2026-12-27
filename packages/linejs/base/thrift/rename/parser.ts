@@ -68,6 +68,48 @@ export class ThriftRenameParser {
 		}
 	}
 
+	/** Rename a value per a nested container sub-spec (elem/value
+	 *  in thrift.ts, e.g. list<list<...>>, map<string, list<...>>). */
+	#renameValue(spec: any, value: any): any {
+		if (typeof value !== "object" || value === null) {
+			if (
+				spec.struct &&
+				typeof value === "number" &&
+				this.def[spec.struct] &&
+				!isStruct(this.def[spec.struct])
+			) {
+				return (this.def[spec.struct] as any)[value] || value;
+			}
+			return value;
+		}
+		if (spec.struct) {
+			return isStruct(this.def[spec.struct]) ? this.rename_thrift(spec.struct, value) : value;
+		}
+		if (typeof spec.list !== "undefined" || typeof spec.set !== "undefined") {
+			const slot = spec.list ?? spec.set;
+			if (!Array.isArray(value)) return value;
+			return value.map((e: any) =>
+				spec.elem
+					? this.#renameValue(spec.elem, e)
+					: typeof slot === "string"
+						? this.rename_thrift(slot, e)
+						: e,
+			);
+		}
+		if (typeof spec.map !== "undefined") {
+			const out: any = {};
+			for (const key in value) {
+				out[key] = spec.value
+					? this.#renameValue(spec.value, value[key])
+					: typeof spec.map === "string"
+						? this.rename_thrift(spec.map, value[key])
+						: value[key];
+			}
+			return out;
+		}
+		return value;
+	}
+
 	rename_thrift(structName: string, object: any): any {
 		const newObject: any = {};
 		if (typeof object !== "object") return object;
@@ -77,7 +119,9 @@ export class ThriftRenameParser {
 			if (typeof value === "undefined") {
 				continue;
 			}
-			if (finfo.struct && (typeof value === "object" || typeof value === "number")) {
+			if (finfo.elem || finfo.value) {
+				newObject[finfo.name] = this.#renameValue(finfo, value);
+			} else if (finfo.struct && (typeof value === "object" || typeof value === "number")) {
 				if (isStruct(this.def[finfo.struct])) {
 					newObject[finfo.name] = this.rename_thrift(finfo.struct, value);
 				} else if (this.def[finfo.struct]) {
