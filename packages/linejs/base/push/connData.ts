@@ -83,7 +83,8 @@ export class LegyH2PushFrame extends LegyH2Frame {
 		super(4);
 		this.pushType =
 			pushType === undefined ? LegyH2PushFrameType.NONE : checkByte(pushType, "pushType");
-		this.serviceType = serviceType === undefined ? undefined : checkByte(serviceType, "serviceType");
+		this.serviceType =
+			serviceType === undefined ? undefined : checkByte(serviceType, "serviceType");
 		this.pushId = pushId;
 		this.pushPayload = pushPayload;
 	}
