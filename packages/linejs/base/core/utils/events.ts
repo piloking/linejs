@@ -1,9 +1,14 @@
 import type { StructOf } from "../../thrift/mod.ts";
 import type { SyncData } from "../../polling/mod.ts";
 import type { LooseType } from "../../types.ts";
-// import type { Operation, SquareMessage, TalkMessage } from "../../event/mod.ts";
 // oxlint-disable-next-line ban-types
-type LogType = "login" | "request" | "response" | (string & {});
+type LogType =
+	| "login"
+	| "request"
+	| "response"
+	| "writeThrift"
+	| "readThrift"
+	| (string & {});
 
 export interface Log {
 	type: LogType;
@@ -14,7 +19,7 @@ export type ClientEvents = {
 	pincall: (pincode: string) => void;
 	qrcall: (loginUrl: string) => void;
 	ready: (user: StructOf<"Profile">) => void;
-	end: (user: StructOf<"Profile">) => void;
+	end: (user: StructOf<"Profile"> | undefined) => void;
 	"update:authtoken": (authToken: string) => void;
 	"update:profile": (profile: StructOf<"Profile">) => void;
 	"update:cert": (cert: string) => void;

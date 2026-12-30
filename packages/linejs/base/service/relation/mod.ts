@@ -107,10 +107,8 @@ export class RelationService implements BaseService {
 		trackingMetaType?: number;
 		trackingMetaHint?: string;
 	}): Promise<NonNullable<StructOf<"addFriendByMid_result">["success"]>> {
-		const { mid, reference, trackingMetaType, trackingMetaHint } = {
-			trackingMetaType: 5,
-			...options,
-		};
+		const { mid, reference, trackingMetaHint } = options;
+		const trackingMetaType = options.trackingMetaType ?? 5;
 		return await this.client.request.request(
 			createStruct("addFriendByMid_args", {
 				request: {
@@ -166,7 +164,7 @@ export class RelationService implements BaseService {
 			searchId: options.userId,
 		});
 		return await this.addFriendByMid({
-			mid: contact.targetUserMid as string,
+			mid: requireMid(contact.targetUserMid, "targetUserMid"),
 			reference: '{"screen":"friendAdd:idSearch","spec":"native"}',
 			trackingMetaType: 3,
 			trackingMetaHint: options.userId,
@@ -197,10 +195,17 @@ export class RelationService implements BaseService {
 	}): Promise<NonNullable<StructOf<"addFriendByMid_result">["success"]>> {
 		const contact = await this.findContactByPhoneV3({ phone: options.phone });
 		return await this.addFriendByMid({
-			mid: contact.mid as string,
+			mid: requireMid(contact.mid, "mid"),
 			reference: '{"screen":"friendAdd:phoneSearch","spec":"native"}',
 			trackingMetaType: 2,
 			trackingMetaHint: options.phone,
 		});
 	}
+}
+
+function requireMid(value: unknown, field: string): string {
+	if (typeof value !== "string" || !value) {
+		throw new Error(`relation lookup returned no ${field}`);
+	}
+	return value;
 }

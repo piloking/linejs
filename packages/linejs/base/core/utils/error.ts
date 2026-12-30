@@ -11,8 +11,8 @@ export class InternalError extends Error {
 	 */
 	readonly data: LooseType;
 
-	constructor(type: string, message: string, data: LooseType = {}) {
-		super(message);
+	constructor(type: string, message: string, data: LooseType = {}, options?: { cause?: unknown }) {
+		super(message, options?.cause !== undefined ? { cause: options.cause } : undefined);
 		this.name = type;
 		this.type = type;
 		this.message = message;

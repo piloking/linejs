@@ -47,6 +47,10 @@ export class SquareBotService implements BaseService {
 			options && "botMid" in options
 				? { req: { botMid: options.botMid } }
 				: (options as StructInit<StructOf<"getSquareBot_args">>);
+		const botMid = (param as { req?: { botMid?: unknown } } | undefined)?.req?.botMid;
+		if (typeof botMid !== "string" || !botMid) {
+			throw new Error("getSquareBot requires a nonempty botMid");
+		}
 		return await this.client.request.request(
 			createStruct("getSquareBot_args", param),
 			"getSquareBot",

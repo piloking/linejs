@@ -18,6 +18,7 @@ export class AuthService implements BaseService {
 	protocolType: ProtocolKey = 4;
 	requestPath = "/AS4";
 	errorName = "AuthServiceError";
+	#refreshPromise: Promise<void> | null = null;
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
@@ -25,12 +26,25 @@ export class AuthService implements BaseService {
 	/**
 	 * @description Try to refresh token.
 	 */
-	public async tryRefreshToken() {
+	public async tryRefreshToken(): Promise<void> {
+		// Single-flight: concurrent MUST_REFRESH responses share one
+		// refresh; parallel refreshes with a rotating token can fail
+		// or overwrite the newer token with an older result.
+		this.#refreshPromise ??= this.#tryRefreshToken().finally(() => {
+			this.#refreshPromise = null;
+		});
+		return this.#refreshPromise;
+	}
+
+	async #tryRefreshToken(): Promise<void> {
 		const refreshToken = await this.client.storage.get("refreshToken");
 		if (typeof refreshToken === "string") {
 			const RATR = await this.refresh({ request: { refreshToken } });
-			this.client.authToken = RATR.accessToken as string;
-			this.client.emit("update:authtoken", RATR.accessToken as string);
+			if (typeof RATR.accessToken !== "string" || !RATR.accessToken) {
+				throw new InternalError("RefreshError", "refresh response has no accessToken");
+			}
+			this.client.authToken = RATR.accessToken;
+			this.client.emit("update:authtoken", RATR.accessToken);
 			// The server may rotate the refresh token; persisting it is
 			// required, otherwise the next refresh reuses a stale token and
 			// fails.
@@ -251,7 +265,7 @@ export class AuthService implements BaseService {
 		);
 	}
 
-	async logoutZ(...param: any[]): Promise<any> {
+	async logoutZ(isReRequest = false): Promise<unknown> {
 		const payload = Uint8Array.from([
 			0x82, 0x21, 0x00, 0x07, 0x6c, 0x6f, 0x67, 0x6f, 0x75, 0x74, 0x5a, 0x00,
 		]);
@@ -261,6 +275,7 @@ export class AuthService implements BaseService {
 			method: "POST",
 			headers: reqClient.getHeader("POST"),
 			body: payload,
+			signal: AbortSignal.timeout(this.client.config.timeout),
 		});
 		const nextToken = response.headers.get("x-line-next-access");
 		if (nextToken) this.client.emit("update:authtoken", nextToken);
@@ -299,6 +314,17 @@ export class AuthService implements BaseService {
 				e,
 			);
 		}
+		if (isRefresh) {
+			if (isReRequest) {
+				throw new InternalError(
+					"RequestError",
+					"logoutZ -> MUST_REFRESH_V3_TOKEN after refresh",
+					e,
+				);
+			}
+			await this.tryRefreshToken();
+			return this.logoutZ(true);
+		}
 		const result = typeof success !== "undefined" ? success : true;
 		const base = this.client;
 		if (base) {
@@ -325,8 +351,9 @@ export class AuthService implements BaseService {
 				delete base.authToken;
 			} catch (_) {}
 		}
+		// Stop the reconnect/fallback loops, not just the streams.
 		try {
-			this.client = undefined as unknown as BaseClient;
+			base.poll?.stopLegyPusher?.();
 		} catch (_) {}
 		return result;
 	}
