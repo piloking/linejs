@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class ShopAuthService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class ShopAuthService implements BaseService {
 	}
 
 	async establishE2EESession(
-		...param: Parameters<typeof LINEStruct.establishE2EESession_args>
-	): Promise<LINETypes.establishE2EESession_result["success"]> {
+		param: StructInit<StructOf<"establishE2EESession_args">> = {},
+	): Promise<NonNullable<StructOf<"establishE2EESession_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.establishE2EESession_args(...param),
+			createStruct("establishE2EESession_args", param),
 			"establishE2EESession",
 			this.protocolType,
 			true,

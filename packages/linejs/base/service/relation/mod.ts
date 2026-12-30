@@ -1,7 +1,11 @@
 // For Relation (find user, etc)
 
-import { LINEStruct, type ProtocolKey } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import {
+	createStruct,
+	type StructInit,
+	type StructOf,
+	type ProtocolKey,
+} from "../../thrift/mod.ts";
 import type { BaseClient } from "../../core/mod.ts";
 import type { BaseService } from "../types.ts";
 
@@ -14,10 +18,10 @@ export class RelationService implements BaseService {
 		this.client = client;
 	}
 	async getTargetProfiles(
-		...param: Parameters<typeof LINEStruct.getTargetProfiles_args>
-	): Promise<LINETypes.getTargetProfiles_result["success"]> {
+		param: StructInit<StructOf<"getTargetProfiles_args">> = {},
+	): Promise<NonNullable<StructOf<"getTargetProfiles_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getTargetProfiles_args(...param),
+			createStruct("getTargetProfiles_args", param),
 			"getTargetProfiles",
 			this.protocolType,
 			true,
@@ -26,10 +30,10 @@ export class RelationService implements BaseService {
 	}
 
 	async getRecommendationDetails(
-		...param: Parameters<typeof LINEStruct.getRecommendationDetails_args>
-	): Promise<LINETypes.getRecommendationDetails_result["success"]> {
+		param: StructInit<StructOf<"getRecommendationDetails_args">> = {},
+	): Promise<NonNullable<StructOf<"getRecommendationDetails_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getRecommendationDetails_args(...param),
+			createStruct("getRecommendationDetails_args", param),
 			"getRecommendationDetails",
 			this.protocolType,
 			true,
@@ -38,10 +42,10 @@ export class RelationService implements BaseService {
 	}
 
 	async getContactCalendarEvents(
-		...param: Parameters<typeof LINEStruct.getContactCalendarEvents_args>
-	): Promise<LINETypes.getContactCalendarEvents_result["success"]> {
+		param: StructInit<StructOf<"getContactCalendarEvents_args">> = {},
+	): Promise<NonNullable<StructOf<"getContactCalendarEvents_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getContactCalendarEvents_args(...param),
+			createStruct("getContactCalendarEvents_args", param),
 			"getContactCalendarEvents",
 			this.protocolType,
 			true,
@@ -52,9 +56,9 @@ export class RelationService implements BaseService {
 	async getContactsV3(options: {
 		mids: string[];
 		checkUserStatusStrictly?: boolean;
-	}): Promise<LINETypes.getContactsV3_result["success"]> {
+	}): Promise<NonNullable<StructOf<"getContactsV3_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getContactsV3_args({
+			createStruct("getContactsV3_args", {
 				request: {
 					targetUsers: options.mids.map((m) => ({
 						targetUserMid: m,
@@ -71,10 +75,10 @@ export class RelationService implements BaseService {
 	}
 
 	async getFriendDetails(
-		...param: Parameters<typeof LINEStruct.getFriendDetails_args>
-	): Promise<LINETypes.getFriendDetails_result["success"]> {
+		param: StructInit<StructOf<"getFriendDetails_args">> = {},
+	): Promise<NonNullable<StructOf<"getFriendDetails_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getFriendDetails_args(...param),
+			createStruct("getFriendDetails_args", param),
 			"getFriendDetails",
 			this.protocolType,
 			true,
@@ -83,10 +87,10 @@ export class RelationService implements BaseService {
 	}
 
 	async getUserFriendIds(
-		...param: Parameters<typeof LINEStruct.getUserFriendIds_args>
-	): Promise<LINETypes.getUserFriendIds_result["success"]> {
+		param: StructInit<StructOf<"getUserFriendIds_args">> = {},
+	): Promise<NonNullable<StructOf<"getUserFriendIds_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getUserFriendIds_args(...param),
+			createStruct("getUserFriendIds_args", param),
 			"getUserFriendIds",
 			this.protocolType,
 			true,
@@ -102,30 +106,23 @@ export class RelationService implements BaseService {
 		reference?: string;
 		trackingMetaType?: number;
 		trackingMetaHint?: string;
-	}): Promise<LINETypes.addFriendByMid_result["success"]> {
+	}): Promise<NonNullable<StructOf<"addFriendByMid_result">["success"]>> {
 		const { mid, reference, trackingMetaType, trackingMetaHint } = {
 			trackingMetaType: 5,
 			...options,
 		};
 		return await this.client.request.request(
-			[
-				[
-					12,
-					1,
-					[
-						[8, 1, await this.client.getReqseq()], // seq
-						[11, 2, mid],
-						[
-							12,
-							3,
-							[
-								[11, 1, reference],
-								[12, 2, [[12, trackingMetaType, [[11, 1, trackingMetaHint]]]]],
-							],
-						],
-					],
-				],
-			],
+			createStruct("addFriendByMid_args", {
+				request: {
+					reqSeq: await this.client.getReqseq(),
+					userMid: mid,
+					tracking: {
+						reference,
+						// trackingMeta is a union; the branch is selected by fid.
+						trackingMeta: { [trackingMetaType]: { 1: trackingMetaHint } },
+					},
+				},
+			}),
 			"addFriendByMid",
 			this.protocolType,
 			true,
@@ -143,12 +140,14 @@ export class RelationService implements BaseService {
 	 */
 	public async findContactBySearchIdOrTicketV3(
 		options: { searchId: string } | { ticket: string },
-	): Promise<LINETypes.GetContactV3Response> {
-		const identifier: [11, number, string][] = "searchId" in options
-			? [[11, 1, options.searchId]]
-			: [[11, 2, options.ticket]];
+	): Promise<StructOf<"GetContactV3Response">> {
 		return await this.client.request.request(
-			[[12, 1, [[12, 1, identifier]]]],
+			createStruct("findContactBySearchIdOrTicketV3_args", {
+				request: {
+					identifier:
+						"searchId" in options ? { searchId: options.searchId } : { ticket: options.ticket },
+				},
+			}),
 			"findContactBySearchIdOrTicketV3",
 			this.protocolType,
 			"GetContactV3Response",
@@ -162,12 +161,12 @@ export class RelationService implements BaseService {
 	 */
 	public async addFriendByUserId(options: {
 		userId: string;
-	}): Promise<LINETypes.addFriendByMid_result["success"]> {
+	}): Promise<NonNullable<StructOf<"addFriendByMid_result">["success"]>> {
 		const contact = await this.findContactBySearchIdOrTicketV3({
 			searchId: options.userId,
 		});
 		return await this.addFriendByMid({
-			mid: contact.targetUserMid,
+			mid: contact.targetUserMid as string,
 			reference: '{"screen":"friendAdd:idSearch","spec":"native"}',
 			trackingMetaType: 3,
 			trackingMetaHint: options.userId,
@@ -178,9 +177,11 @@ export class RelationService implements BaseService {
 	 * @description Find a contact by phone number. The number is in E.164 form,
 	 * e.g. `+66814298575`. Throws when nothing matches or the lookup is rate limited.
 	 */
-	public async findContactByPhoneV3(options: { phone: string }): Promise<LINETypes.Contact> {
+	public async findContactByPhoneV3(options: { phone: string }): Promise<StructOf<"Contact">> {
 		return await this.client.request.request(
-			[[12, 1, [[11, 1, options.phone]]]],
+			createStruct("findContactByPhoneV3_args", {
+				request: { phone: options.phone },
+			}),
 			"findContactByPhoneV3",
 			this.protocolType,
 			"Contact",
@@ -193,10 +194,10 @@ export class RelationService implements BaseService {
 	 */
 	public async addFriendByPhone(options: {
 		phone: string;
-	}): Promise<LINETypes.addFriendByMid_result["success"]> {
+	}): Promise<NonNullable<StructOf<"addFriendByMid_result">["success"]>> {
 		const contact = await this.findContactByPhoneV3({ phone: options.phone });
 		return await this.addFriendByMid({
-			mid: contact.mid,
+			mid: contact.mid as string,
 			reference: '{"screen":"friendAdd:phoneSearch","spec":"native"}',
 			trackingMetaType: 2,
 			trackingMetaHint: options.phone,

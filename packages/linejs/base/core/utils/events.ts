@@ -1,4 +1,4 @@
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type { StructOf } from "../../thrift/mod.ts";
 import type { SyncData } from "../../polling/mod.ts";
 import type { LooseType } from "../../types.ts";
 // import type { Operation, SquareMessage, TalkMessage } from "../../event/mod.ts";
@@ -13,10 +13,10 @@ export interface Log {
 export type ClientEvents = {
 	pincall: (pincode: string) => void;
 	qrcall: (loginUrl: string) => void;
-	ready: (user: LINETypes.Profile) => void;
-	end: (user: LINETypes.Profile) => void;
+	ready: (user: StructOf<"Profile">) => void;
+	end: (user: StructOf<"Profile">) => void;
 	"update:authtoken": (authToken: string) => void;
-	"update:profile": (profile: LINETypes.Profile) => void;
+	"update:profile": (profile: StructOf<"Profile">) => void;
 	"update:cert": (cert: string) => void;
 	"update:qrcert": (qrCert: string) => void;
 	"update:syncdata": (sync: SyncData) => void;

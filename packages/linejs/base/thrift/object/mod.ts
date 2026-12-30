@@ -1,24 +1,26 @@
 // oxlint-disable no-explicit-any
 /**
- * v4 thrift-object prototype (branch `v4-thrift-object`).
+ * v4 thrift-object layer (branch `v4-thrift-object`).
  *
  * Implements the getter-generation design from
- * `line-apk-census/THRIFT-CLASS-DESIGN.md` §7 as an opt-in layer:
- * thrift values become `ThriftStruct` class instances that keep a
- * RawField tree (ttype, fid, wire order, duplicate fids, unknown
- * fields) internally, while fname accessors and fid accessors are
- * generated lazily at runtime from the schema metadata in
- * `@evex-dev/linejs-types/thrift`. No per-struct code is generated
- * when the thrift schema updates; only the schema metadata changes.
- * (TypeScript interfaces are still static: this prototype hand-writes
- * a minimal `Profile`/`Message` pair at the bottom of this file;
- * automating type generation is out of scope for the prototype.)
+ * `line-apk-census/THRIFT-CLASS-DESIGN.md` §7: thrift values are
+ * `ThriftStruct` class instances that keep a RawField tree (ttype,
+ * fid, wire order, duplicate fids, unknown fields) internally, while
+ * fname accessors and fid accessors are generated lazily at runtime
+ * from the schema metadata in `@evex-dev/linejs-types/thrift`. No
+ * per-struct code is generated when the thrift schema updates; only
+ * the schema metadata changes.
  *
- * The default request path is unchanged (plain objects). This layer
- * is reached through `RequestOptions.struct`, or directly through
- * the decode/encode helpers exported here.
+ * This is the only thrift value representation in v4: the request
+ * path, services, push/polling and e2ee all circulate
+ * `ThriftStruct` (plain objects are accepted only as init input to
+ * `createStruct`/`fromPlain` and produced only by `$toPlain()`).
+ * Static struct interfaces (`XStruct`, `ThriftStructRegistry`,
+ * `StructOf<N>`) are generated into
+ * `@evex-dev/linejs-types/struct_types`.
  */
 import { Thrift as schemaDef } from "@evex-dev/linejs-types/thrift";
+import type { StructOf, ThriftStructRegistry } from "@evex-dev/linejs-types/struct_types";
 import type { NestedArray } from "../readwrite/declares.ts";
 import {
 	TBinaryProtocol,
@@ -100,6 +102,30 @@ function enumValue(enumName_: string, value: string | number): number {
 	const num = reverse.get(value);
 	if (num === undefined) throw new Error(`thrift-object: unknown ${enumName_} value "${value}"`);
 	return num;
+}
+
+/**
+ * Numeric value of a thrift enum name (schema-driven replacement for
+ * the generated `LINEStruct.<Enum>(value)` converters in the deleted
+ * struct.ts). Numbers pass through; an unknown name yields
+ * `undefined`, matching the old converters.
+ */
+export function thriftEnumValue(
+	enumName_: string,
+	value: string | number | undefined,
+): number | undefined {
+	if (value === undefined || typeof value === "number") return value;
+	if (!isEnumSchema(enumName_)) return undefined;
+	try {
+		return enumValue(enumName_, value);
+	} catch {
+		return undefined;
+	}
+}
+
+/** Enum name for a numeric value; unknown values pass through. */
+export function thriftEnumName(enumName_: string, value: number): string | number {
+	return enumName(enumName_, value);
 }
 
 function specTtype(spec: ValueSpec | FieldSpec | undefined): number | undefined {
@@ -598,6 +624,17 @@ export class ThriftStruct {
 		return this.#fields.length !== before;
 	}
 
+	/**
+	 * Stable-sort fields by fid. Plain-built structs have no wire
+	 * order to preserve, so `fromPlain` canonicalizes to fid order
+	 * (the order the deleted generated struct.ts functions emitted).
+	 * Decoded structs are never reordered implicitly.
+	 */
+	$sortFieldsByFid(): this {
+		this.#fields = [...this.#fields].sort((a, b) => a.fid - b.fid);
+		return this;
+	}
+
 	/** NestedArray form for the existing writer (`writeStruct` etc.). */
 	$toNestedArray(): NestedArray {
 		return this.#fields.map((field) => [
@@ -797,13 +834,65 @@ function canonicalEnvelope(envelope: ThriftEnvelope): string {
 }
 
 /**
+ * Plain init object for a struct type: every field optional, nested
+ * structs/containers may be given as plain values (or as already
+ * built `ThriftStruct`/`ThriftList`/`ThriftMap` instances), i64
+ * fields accept `number | bigint`, map fields accept a plain record
+ * or a `Map`. `$`-prefixed members and methods of the struct
+ * interface are not init fields.
+ */
+export type StructInit<T, D extends unknown[] = []> = {
+	[
+		K in keyof T as K extends `$${string}`
+			? never
+			: // oxlint-disable-next-line no-explicit-any
+				T[K] extends (...args: any[]) => any
+				? never
+				: K
+	]?: InitField<NonNullable<T[K]>, D>;
+};
+
+// Depth-limited: struct graphs are cyclic (Message -> ... -> Message),
+// and an unbounded mapped recursion hits TS2589 once the registry
+// types are concrete. Eight levels covers every real init object.
+type InitField<V, D extends unknown[] = []> = D["length"] extends 8
+	? V
+	: V extends Uint8Array
+		? V
+		: V extends { readonly $structName: string | undefined }
+			? StructInit<V, [...D, unknown]> | V
+			: V extends ReadonlyMap<infer K, infer MV>
+				? | ReadonlyMap<K, InitField<NonNullable<MV>, [...D, unknown]>>
+					| Record<string, InitField<NonNullable<MV>, [...D, unknown]>>
+					| V
+				: V extends readonly (infer E)[]
+					? ReadonlyArray<InitField<NonNullable<E>, [...D, unknown]>> | V
+					: V extends bigint
+						? bigint | number
+						: V extends Record<string, infer MV>
+							? Record<string, InitField<NonNullable<MV>, [...D, unknown]>> | V
+							: V;
+
+/**
  * Build a struct from an init/plain object keyed by fname (numeric
  * fid keys also accepted for schema-known fields). Unknown fields
  * are rejected: plain values carry no ttype, so guessing would be
  * the silent-misjudgment this design removes. Use `$set` with an
  * explicit ttype, or the envelope form, for unknown fields.
+ * Fields are canonicalized to fid order (see `$sortFieldsByFid`).
  */
-export function fromPlain(structName: string, init: Record<string, unknown> = {}): ThriftStruct {
+export function fromPlain<N extends keyof ThriftStructRegistry>(
+	structName: N,
+	init?: StructInit<ThriftStructRegistry[N]>,
+): ThriftStructRegistry[N];
+export function fromPlain(
+	structName: string,
+	init?: Record<string, unknown> | ThriftStruct,
+): ThriftStruct;
+export function fromPlain(
+	structName: string,
+	init: Record<string, unknown> | ThriftStruct = {},
+): ThriftStruct {
 	if (init instanceof ThriftStruct) return init.$clone();
 	const cls = structClass(structName);
 	const instance = new cls([], structName);
@@ -811,11 +900,84 @@ export function fromPlain(structName: string, init: Record<string, unknown> = {}
 		if (value === undefined) continue;
 		instance.$set(key, value);
 	}
+	instance.$sortFieldsByFid();
 	instance.$markClean();
 	return instance;
 }
 
-export function createStruct(structName: string, init: Record<string, unknown> = {}): ThriftStruct {
+export function createStruct<N extends keyof ThriftStructRegistry>(
+	structName: N,
+	init?: StructInit<ThriftStructRegistry[N]>,
+): ThriftStructRegistry[N];
+export function createStruct(
+	structName: string,
+	init?: Record<string, unknown> | ThriftStruct,
+): ThriftStruct;
+export function createStruct(
+	structName: string,
+	init: Record<string, unknown> | ThriftStruct = {},
+): ThriftStruct {
+	return fromPlain(structName, init as Record<string, unknown>);
+}
+
+/**
+ * Re-read an unnamed (or differently named) struct as `structName`:
+ * re-encodes to wire bytes and decodes with the schema, so nested
+ * structs, enums and binary/string fields get their schema types.
+ * Used where the result struct is not in the schema but the success
+ * or exception struct is (the request layer's string `parse` form).
+ */
+export function reinterpretStruct(value: ThriftStruct, structName: string): ThriftStruct {
+	if (value.$structName === structName) return value;
+	return decodeStruct(encodeStruct(value), structName);
+}
+
+function fidObjectValue(spec: ValueSpec | FieldSpec | undefined, value: unknown): unknown {
+	if (value === undefined || value === null || typeof value !== "object") {
+		if (spec?.struct !== undefined && isEnumSchema(spec.struct) && typeof value === "number") {
+			return enumName(spec.struct, value);
+		}
+		return value;
+	}
+	if (spec?.struct !== undefined && isStructSchema(spec.struct)) {
+		return structFromFidObject(spec.struct, value as Record<string, unknown>);
+	}
+	if (spec?.list !== undefined || spec?.set !== undefined) {
+		if (!Array.isArray(value)) return value;
+		const eSpec = elemSpec(spec);
+		return value.map((item) => fidObjectValue(eSpec, item));
+	}
+	if (spec?.map !== undefined) {
+		const vSpec = mapValueSpec(spec);
+		const out: Record<string, unknown> = {};
+		for (const [key, entryValue] of Object.entries(value as Record<string, unknown>)) {
+			out[key] = fidObjectValue(vSpec, entryValue);
+		}
+		return out;
+	}
+	return value;
+}
+
+/**
+ * Build a struct from a fid-keyed plain object (the shape the
+ * TMoreCompact push decoder produces: no ttypes, enum values
+ * numeric, nested structs fid-keyed). Field types come from the
+ * schema; fids the schema does not know are dropped, since their
+ * ttype cannot be recovered from the plain value. This replaces the
+ * deleted rename parser for that path.
+ */
+export function structFromFidObject(
+	structName: string,
+	object: Record<string, unknown>,
+): ThriftStruct {
+	const init: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(object)) {
+		if (value === undefined) continue;
+		const fid = Number(key);
+		const spec = Number.isInteger(fid) ? specByFid(structName, fid) : undefined;
+		if (!spec) continue;
+		init[key] = fidObjectValue(spec, value);
+	}
 	return fromPlain(structName, init);
 }
 
@@ -824,6 +986,7 @@ export const Struct = {
 	create: createStruct,
 	fromPlain,
 	fromEnvelope,
+	fromFidObject: structFromFidObject,
 	decode: decodeStruct,
 	encode: encodeStruct,
 };
@@ -966,39 +1129,9 @@ export function encodeMessage(
 }
 
 /**
- * Hand-written minimal typed views for the prototype. Automating
- * interface/fid-map generation from the schema is out of scope here
- * (design §7.3); these exist so the getProfile path is typed.
+ * Static struct interfaces are generated into
+ * `@evex-dev/linejs-types/struct_types` (`XStruct` per schema
+ * struct, all fields optional, fname + fid keys). Re-exported here
+ * so base code has a single thrift import surface.
  */
-export interface ProfileStruct extends ThriftStruct {
-	mid?: string;
-	userid?: string;
-	phone?: string;
-	displayName?: string;
-	statusMessage?: string;
-	picturePath?: string;
-	allowSearchByUserid?: boolean;
-	1?: string;
-	20?: string;
-}
-
-export interface MessageStruct extends ThriftStruct {
-	from?: string;
-	to?: string;
-	toType?: string | number;
-	id?: string;
-	createdTime?: bigint;
-	text?: string;
-	hasContent?: boolean;
-	contentType?: string | number;
-	contentMetadata?: ThriftMap<string, string>;
-	chunks?: ThriftList<Uint8Array>;
-	5?: bigint;
-	10?: string;
-	18?: ThriftMap<string, string>;
-}
-
-export interface ThriftStructRegistry {
-	Profile: ProfileStruct;
-	Message: MessageStruct;
-}
+export type { StructOf, ThriftStructRegistry };

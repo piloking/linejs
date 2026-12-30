@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class OaMembershipService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class OaMembershipService implements BaseService {
 	}
 
 	async activateSubscription(
-		...param: Parameters<typeof LINEStruct.activateSubscription_args>
+		param: StructInit<StructOf<"activateSubscription_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.activateSubscription_args(...param),
+			createStruct("activateSubscription_args", param),
 			"activateSubscription",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class OaMembershipService implements BaseService {
 	}
 
 	async getJoinedMembership(
-		...param: Parameters<typeof LINEStruct.getJoinedMembership_args>
-	): Promise<LINETypes.getJoinedMembership_result["success"]> {
+		param: StructInit<StructOf<"getJoinedMembership_args">> = {},
+	): Promise<NonNullable<StructOf<"getJoinedMembership_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getJoinedMembership_args(...param),
+			createStruct("getJoinedMembership_args", param),
 			"getJoinedMembership",
 			this.protocolType,
 			true,

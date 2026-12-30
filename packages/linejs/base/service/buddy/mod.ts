@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class BuddyService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class BuddyService implements BaseService {
 	}
 
 	async getPromotedBuddyContacts(
-		...param: Parameters<typeof LINEStruct.getPromotedBuddyContacts_args>
-	): Promise<LINETypes.getPromotedBuddyContacts_result["success"]> {
+		param: StructInit<StructOf<"getPromotedBuddyContacts_args">> = {},
+	): Promise<NonNullable<StructOf<"getPromotedBuddyContacts_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPromotedBuddyContacts_args(...param),
+			createStruct("getPromotedBuddyContacts_args", param),
 			"getPromotedBuddyContacts",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class BuddyService implements BaseService {
 	}
 
 	async getBuddyDetailWithPersonal(
-		...param: Parameters<typeof LINEStruct.getBuddyDetailWithPersonal_args>
-	): Promise<LINETypes.getBuddyDetailWithPersonal_result["success"]> {
+		param: StructInit<StructOf<"getBuddyDetailWithPersonal_args">> = {},
+	): Promise<NonNullable<StructOf<"getBuddyDetailWithPersonal_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getBuddyDetailWithPersonal_args(...param),
+			createStruct("getBuddyDetailWithPersonal_args", param),
 			"getBuddyDetailWithPersonal",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class BuddyService implements BaseService {
 	}
 
 	async getNewlyReleasedBuddyIds(
-		...param: Parameters<typeof LINEStruct.getNewlyReleasedBuddyIds_args>
-	): Promise<LINETypes.getNewlyReleasedBuddyIds_result["success"]> {
+		param: StructInit<StructOf<"getNewlyReleasedBuddyIds_args">> = {},
+	): Promise<NonNullable<StructOf<"getNewlyReleasedBuddyIds_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getNewlyReleasedBuddyIds_args(...param),
+			createStruct("getNewlyReleasedBuddyIds_args", param),
 			"getNewlyReleasedBuddyIds",
 			this.protocolType,
 			true,
@@ -55,10 +58,10 @@ export class BuddyService implements BaseService {
 	}
 
 	async getBuddyDetail(
-		...param: Parameters<typeof LINEStruct.getBuddyDetail_args>
-	): Promise<LINETypes.getBuddyDetail_result["success"]> {
+		param: StructInit<StructOf<"getBuddyDetail_args">> = {},
+	): Promise<NonNullable<StructOf<"getBuddyDetail_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getBuddyDetail_args(...param),
+			createStruct("getBuddyDetail_args", param),
 			"getBuddyDetail",
 			this.protocolType,
 			true,

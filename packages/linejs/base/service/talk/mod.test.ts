@@ -1,9 +1,8 @@
 import { assert, test } from "vite-plus/test";
 import { assertRejects } from "../../../test/assert.ts";
 import { BaseClient, InternalError } from "../../core/mod.ts";
-import { type NestedArray, Protocols } from "../../thrift/readwrite/declares.ts";
-import { readThrift } from "../../thrift/readwrite/read.ts";
-import { writeThrift } from "../../thrift/readwrite/write.ts";
+import { Protocols } from "../../thrift/readwrite/declares.ts";
+import { decodeMessage, encodeMessage, type ThriftStruct } from "../../thrift/mod.ts";
 import { TalkService } from "./mod.ts";
 
 interface RequestCall {
@@ -40,15 +39,19 @@ function makeStubClient(respond: (call: number) => Promise<unknown>) {
 	};
 }
 
+/** Wire round-trip of a react_args struct, as a plain fname view. */
 function decodeReactRequest(value: unknown) {
-	return readThrift(writeThrift(value as NestedArray, "react", Protocols[4]), Protocols[4]).data;
+	const bytes = encodeMessage(value as ThriftStruct, "react", Protocols[4]);
+	return decodeMessage(bytes, "react_args", Protocols[4]).data.$toPlain() as {
+		reactRequest: { reqSeq: number; messageId: bigint; reactionType: unknown };
+	};
 }
 
-// `sendMessage_args` is already a NestedArray, so read the fields without
-// round-tripping: the stub's Uint8Array chunks cannot be re-encoded.
+// Read sendMessage_args fields off the struct directly: the stub's
+// Uint8Array chunks cannot be re-encoded.
 function sendMessageField(value: unknown, fieldId: number): unknown {
-	const message = (value as NestedArray)[1]![2] as NestedArray;
-	return message.find((entry) => (entry as number[])[1] === fieldId)?.[2];
+	const message = (value as ThriftStruct).$get(2) as ThriftStruct;
+	return message.$get(fieldId);
 }
 
 // `InternalError.data` defaults to `{}`, and throw sites such as the
@@ -76,7 +79,7 @@ test("concurrent reactions allocate distinct persisted sequences on a fresh clie
 	const sequences: number[] = [];
 	base.request.request = ((value: unknown) => {
 		const decoded = decodeReactRequest(value);
-		sequences.push(decoded[1][1]);
+		sequences.push(decoded.reactRequest.reqSeq);
 		return Promise.resolve();
 	}) as typeof base.request.request;
 	await Promise.all(
@@ -137,7 +140,11 @@ test("react takes its sequence number from the talk bucket", async () => {
 		["react"],
 	);
 	assert.deepEqual(decodeReactRequest(stub.calls[0]!.value), {
-		1: { 1: 7, 2: 42, 3: { 1: 2 } },
+		reactRequest: {
+			reqSeq: 7,
+			messageId: 42n,
+			reactionType: { predefinedReactionType: "NICE" },
+		},
 	});
 });
 
@@ -150,7 +157,11 @@ test("react uses a caller-supplied sequence number", async () => {
 	// The caller owns the sequence; the client's own one is left untouched.
 	assert.deepEqual(stub.reqseqBuckets, []);
 	assert.deepEqual(decodeReactRequest(stub.calls[0]!.value), {
-		1: { 1: 1234, 2: 42, 3: { 1: 2 } },
+		reactRequest: {
+			reqSeq: 1234,
+			messageId: 42n,
+			reactionType: { predefinedReactionType: "NICE" },
+		},
 	});
 });
 
@@ -169,12 +180,11 @@ test("sendMessage keeps an explicit contentType on the wire when the caller pass
 		contentMetadata: undefined,
 	});
 
-	assert.strictEqual(sendMessageField(stub.calls[0].value, 15), 0);
-	assert.deepEqual(sendMessageField(stub.calls[0].value, 18), [
-		11,
-		11,
+	assert.strictEqual(sendMessageField(stub.calls[0].value, 15), "NONE");
+	assert.deepEqual(
+		Object.fromEntries(sendMessageField(stub.calls[0].value, 18) as Map<string, string>),
 		{ e2eeVersion: "2", contentType: "0", e2eeMark: "2" },
-	]);
+	);
 });
 
 for (const code of [undefined, null, 5]) {
@@ -219,7 +229,11 @@ test("react preserves an explicit zero sequence and a large message ID", async (
 	});
 	assert.deepEqual(stub.reqseqBuckets, []);
 	assert.deepEqual(decodeReactRequest(stub.calls[0].value), {
-		1: { 1: 0, 2: 9007199254740993n, 3: { 1: 2 } },
+		reactRequest: {
+			reqSeq: 0,
+			messageId: 9007199254740993n,
+			reactionType: { predefinedReactionType: "NICE" },
+		},
 	});
 });
 

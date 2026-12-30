@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class PrimarySeamlessLoginService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class PrimarySeamlessLoginService implements BaseService {
 	}
 
 	async permitLogin(
-		...param: Parameters<typeof LINEStruct.permitLogin_args>
-	): Promise<LINETypes.permitLogin_result["success"]> {
+		param: StructInit<StructOf<"permitLogin_args">> = {},
+	): Promise<NonNullable<StructOf<"permitLogin_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.permitLogin_args(...param),
+			createStruct("permitLogin_args", param),
 			"permitLogin",
 			this.protocolType,
 			true,

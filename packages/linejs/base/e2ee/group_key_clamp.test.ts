@@ -4,6 +4,7 @@ import { Buffer } from "node:buffer";
 import crypto from "node:crypto";
 import { x25519 } from "../crypto/x25519.ts";
 import { bytesToBase64 } from "../core/bytes.ts";
+import { createStruct } from "../thrift/mod.ts";
 import { clampX25519, E2EE, isClampedX25519, x25519Unclamped } from "./mod.ts";
 
 // #301: the LINE apps run X25519 over all 256 bits of a group key without
@@ -116,7 +117,10 @@ test("tryRegisterE2EEGroupKey — registers a clamped group key", async () => {
 	store.set("e2eeKeys:5", { privKey: bytesToBase64(self), pubKey: selfPub.toString("base64") });
 	let registered: { members: string[]; encryptedSharedKeys: Uint8Array[] } | undefined;
 	const e2ee = fakeE2EE(store, {
-		getLastE2EEPublicKeys: () => Promise.resolve({ "u-self": { keyId: 5, keyData: selfPub } }),
+		getLastE2EEPublicKeys: () =>
+			Promise.resolve(
+				new Map([["u-self", createStruct("Pb1_C13097n4", { keyId: 5, keyData: selfPub })]]),
+			),
 		registerE2EEGroupKey: (args: typeof registered) => ((registered = args), Promise.resolve({})),
 	});
 

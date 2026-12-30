@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class E2EEKeyBackupService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class E2EEKeyBackupService implements BaseService {
 	}
 
 	async getE2EEKeyBackupCertificates(
-		...param: Parameters<typeof LINEStruct.getE2EEKeyBackupCertificates_args>
-	): Promise<LINETypes.getE2EEKeyBackupCertificates_result["success"]> {
+		param: StructInit<StructOf<"getE2EEKeyBackupCertificates_args">> = {},
+	): Promise<NonNullable<StructOf<"getE2EEKeyBackupCertificates_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getE2EEKeyBackupCertificates_args(...param),
+			createStruct("getE2EEKeyBackupCertificates_args", param),
 			"getE2EEKeyBackupCertificates",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class E2EEKeyBackupService implements BaseService {
 	}
 
 	async getE2EEKeyBackupInfo(
-		...param: Parameters<typeof LINEStruct.getE2EEKeyBackupInfo_args>
-	): Promise<LINETypes.getE2EEKeyBackupInfo_result["success"]> {
+		param: StructInit<StructOf<"getE2EEKeyBackupInfo_args">> = {},
+	): Promise<NonNullable<StructOf<"getE2EEKeyBackupInfo_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getE2EEKeyBackupInfo_args(...param),
+			createStruct("getE2EEKeyBackupInfo_args", param),
 			"getE2EEKeyBackupInfo",
 			this.protocolType,
 			true,

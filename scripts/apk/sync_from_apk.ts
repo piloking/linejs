@@ -206,13 +206,7 @@ if (import.meta.main) {
 		[pathResolve(linejsRoot, "scripts/thrift/gen_typedef.ts")],
 		{ cwd: linejsRoot },
 	);
-	await runStep(
-		"regenerate struct.ts (Thrift wire writers)",
-		node,
-		[pathResolve(linejsRoot, "scripts/thrift/gen_struct.ts")],
-		{ cwd: linejsRoot },
-	);
-	// Format only what the previous two steps wrote. `vp fmt packages/linejs`
+	// Format only what the previous steps wrote. `vp fmt packages/linejs`
 	// reformats every file that predates the current formatter settings, which
 	// buries a two-file schema diff under an unrelated repo-wide reformat.
 	await runStep(
@@ -224,7 +218,6 @@ if (import.meta.main) {
 			"fmt",
 			pathResolve(linejsRoot, "packages/types/thrift.ts"),
 			pathResolve(linejsRoot, "packages/types/line_types.ts"),
-			pathResolve(linejsRoot, "packages/linejs/base/thrift/readwrite/struct.ts"),
 			"--write",
 		],
 		{ cwd: packageRoot },

@@ -5,7 +5,7 @@
  */
 import { Protocols } from "../readwrite/declares.ts";
 import { writeStruct } from "../readwrite/write.ts";
-import { decodeStruct, type MessageStruct } from "./mod.ts";
+import { decodeStruct, type StructOf } from "./mod.ts";
 
 const nested = [
 	[11, 1, "u1234567890abcdef"],
@@ -51,9 +51,9 @@ function bench(name: string, iterations: number, fn: () => number): void {
 	console.log(`${name}: ${perOpUs.toFixed(2)} us/op (sink=${sink})`);
 }
 
-const messages: MessageStruct[] = Array.from({ length: 50 }, () =>
+const messages: StructOf<"Message">[] = Array.from({ length: 50 }, () =>
 	decodeStruct(bytes, "Message", Protocols[4]),
-) as MessageStruct[];
+) as StructOf<"Message">[];
 const plains = Array.from({ length: 50 }, () => ({ ...plain }));
 
 // DTO-style read: 12 fields x 50 messages.
@@ -102,6 +102,6 @@ bench("struct $fields traversal 50", 2000, () => {
 
 // Construction from wire bytes + 1 field read (decode path).
 bench("struct decode + 1 field", 20000, () => {
-	const m = decodeStruct(bytes, "Message", Protocols[4]) as MessageStruct;
+	const m = decodeStruct(bytes, "Message", Protocols[4]) as StructOf<"Message">;
 	return m.text?.length ?? 0;
 });

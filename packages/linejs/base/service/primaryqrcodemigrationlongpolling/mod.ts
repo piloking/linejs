@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class PrimaryQrCodeMigrationLongPollingService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class PrimaryQrCodeMigrationLongPollingService implements BaseService {
 	}
 
 	async checkIfEncryptedE2EEKeyReceived(
-		...param: Parameters<typeof LINEStruct.checkIfEncryptedE2EEKeyReceived_args>
-	): Promise<LINETypes.checkIfEncryptedE2EEKeyReceived_result["success"]> {
+		param: StructInit<StructOf<"checkIfEncryptedE2EEKeyReceived_args">> = {},
+	): Promise<NonNullable<StructOf<"checkIfEncryptedE2EEKeyReceived_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.checkIfEncryptedE2EEKeyReceived_args(...param),
+			createStruct("checkIfEncryptedE2EEKeyReceived_args", param),
 			"checkIfEncryptedE2EEKeyReceived",
 			this.protocolType,
 			true,

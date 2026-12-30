@@ -5,23 +5,19 @@ import { TCompactProtocol } from "../thrift/readwrite/protocol.ts";
 
 import { TMoreCompactProtocol } from "../thrift/readwrite/tmc.ts";
 
-// GOMI:
 import {
-	type PartialDeep,
-	SquareService_fetchMyEvents_args as gen_SquareService_fetchMyEvents_args,
-	sync_args as gen_sync_args,
-} from "../thrift/readwrite/struct.ts";
+	createStruct,
+	decodeMessage,
+	decodeStruct,
+	type StructInit,
+	type StructOf,
+	structFromFidObject,
+	ThriftStruct,
+} from "../thrift/mod.ts";
 
-import type {
-	Operation,
-	SquareEvent,
-	SquareService_fetchMyEvents_args,
-	SquareService_fetchMyEvents_result,
-	sync_args,
-	sync_result,
-} from "@evex-dev/linejs-types";
-
-import type { ParsedThrift } from "../thrift/mod.ts";
+/** Talk sync operation (`Operation` in line_types is this schema struct). */
+export type Operation = StructOf<"Pb1_C13154r6">;
+export type SquareEvent = StructOf<"SquareEvent">;
 import type { LooseType } from "../types.ts";
 
 function gen_m(ss = [1, 3, 5, 6, 8, 9, 10]) {
@@ -242,19 +238,20 @@ export class ConnManager {
 		idBuf[1] = id & 0xff;
 		let methodName: string | undefined;
 		// build payload body depending on serviceType
-		let req = new Uint8Array(0);
+		let req: Uint8Array = new Uint8Array(0);
 		if (serviceType === 3) {
-			// fetchMyEvents - delegate to client generator
-			// @ts-ignore: will fix
 			req = cl.thrift.writeThrift(
-				gen_SquareService_fetchMyEvents_args(kwargs),
+				createStruct("SquareService_fetchMyEvents_args", kwargs).$toNestedArray(),
 				"fetchMyEvents",
 				TCompactProtocol,
 			);
 			methodName = "fetchMyEvents";
 		} else if ([5, 8].includes(serviceType)) {
-			// @ts-ignore: will fix
-			req = cl.thrift.writeThrift(gen_sync_args(kwargs), "sync", TCompactProtocol);
+			req = cl.thrift.writeThrift(
+				createStruct("sync_args", kwargs).$toNestedArray(),
+				"sync",
+				TCompactProtocol,
+			);
 			methodName = "sync";
 		}
 		const header = new Uint8Array(2 + 1 + 1 + 2 + req.length);
@@ -292,26 +289,24 @@ export class ConnManager {
 		try {
 			// service 3: Square.fetchMyEvents
 			if (serviceType === 3) {
-				const resp: SquareService_fetchMyEvents_result = cl.thrift.rename_data(
-					cl.thrift.readThrift(data, TCompactProtocol),
-					true,
-				).data;
-				// validate resp similarly to Python
+				const resp = decodeMessage(data, "SquareService_fetchMyEvents_result", TCompactProtocol)
+					.data as StructOf<"SquareService_fetchMyEvents_result">;
 
 				if (resp.e) {
 					this.log(`can't use PUSH for OpenChat:${resp.e.errorCode}`, resp.e);
 					return false;
 				}
-				// use client's helpers to pick values (mirror Python checkAndGetValue)
 
-				const {
-					subscription: { subscriptionId },
-					events,
-					syncToken,
-				} = resp.success;
+				const success = resp.success;
+				if (!success) {
+					throw new Error("fetchMyEvents response has no success field");
+				}
+				const subscriptionId = success.subscription?.subscriptionId;
+				const events = success.events;
+				const syncToken = success.syncToken;
 
 				this.client.log("SquareService_fetchMyEvents_result", {
-					res: resp.success,
+					res: success,
 				});
 
 				if (!Array.isArray(events)) {
@@ -320,93 +315,82 @@ export class ConnManager {
 				if (typeof syncToken !== "string") {
 					throw new Error(`syncToken should be str: ${syncToken}`);
 				}
-				this.log(
-					`response fetchMyEvent(${subscriptionId}) events:${events.length}, syncToken:${syncToken}`,
-				);
-				if (typeof subscriptionId !== "number") {
+				// subscriptionId is i64: bigint in ThriftStruct form.
+				if (typeof subscriptionId !== "bigint" && typeof subscriptionId !== "number") {
 					throw new Error(`subscriptionId should be int: ${subscriptionId}`);
 				}
+				const subscriptionIdNumber = Number(subscriptionId);
+				this.log(
+					`response fetchMyEvent(${subscriptionIdNumber}) events:${events.length}, syncToken:${syncToken}`,
+				);
 
-				if (subscriptionId != null) {
-					this.subscriptionIds[subscriptionId] = Date.now() / 1000;
-				}
+				this.subscriptionIds[subscriptionIdNumber] = Date.now() / 1000;
 
 				for (const ev of events) {
 					this.sqStream.enqueue(ev);
 				}
 
 				this.#updateSync({ square: syncToken });
-				this.subscriptionId = subscriptionId;
+				this.subscriptionId = subscriptionIdNumber;
 
 				if (!this._eventSynced) {
-					this.log(`myEvents start(${subscriptionId}) : syncToken:${syncToken}`);
+					this.log(`myEvents start(${subscriptionIdNumber}) : syncToken:${syncToken}`);
 					this._eventSynced = true;
 				}
 				return;
 			} else if ([5, 8].includes(serviceType)) {
-				// Talk: may be sync or fetchOps
+				// Talk sync sign-on response. The payload is
+				// TMoreCompact-encoded; its decoder yields a fid-keyed
+				// plain object, converted to a ThriftStruct through
+				// the schema (structFromFidObject). Plain compact
+				// thrift is the fallback.
 				const _conn = this.conns[0];
-				// try to parse TMoreCompact-like response first if available
-				let parsed: ParsedThrift | null = null;
+				let result: StructOf<"sync_result"> | null = null;
 				let detectedMethod = methodName;
 				try {
 					const proto = new TMoreCompactProtocol(data);
-					parsed = {
-						data: proto.res,
-						_info: {
-							fname: detectedMethod,
-						},
-					} as LooseType;
-					cl.thrift.rename_data(parsed!);
-
-					if (parsed!.data.e) {
-						this.log("sync error:", parsed!.data.e);
+					result = structFromFidObject(
+						"sync_result",
+						proto.res as Record<string, unknown>,
+					) as StructOf<"sync_result">;
+					if (result.e) {
+						this.log("sync error:", result.e);
 					}
 				} catch (e) {
-					// ignore and let outer handler manage
 					this.log(`[PUSH] parse error: ${e}`);
 					try {
-						parsed = cl.thrift.readThrift(data, TCompactProtocol);
+						const decoded = decodeMessage(data, "sync_result", TCompactProtocol);
+						result = decoded.data as StructOf<"sync_result">;
+						detectedMethod ??= decoded._info.fname;
 					} catch (_) {
 						return false;
 					}
 				}
 
-				if (!detectedMethod && parsed) {
-					detectedMethod = parsed._info.fname;
-				}
+				if (detectedMethod === "sync" && result) {
+					const response = result.success;
+					if (!response) {
+						this.log("sync response has no success field", result);
+						return;
+					}
 
-				if (detectedMethod === "sync" && parsed) {
-					// handle sync response flow
-
-					const res: sync_result = parsed.data;
-					const response = res.success;
-
-					this.client.log("sync_result", { res });
+					this.client.log("sync_result", { res: result });
 
 					const talk: Partial<{
 						revision: number | bigint;
 						globalRev: number | bigint;
 						individualRev: number | bigint;
 					}> = {};
-					if (response.fullSyncResponse && response.fullSyncResponse.nextRevision) {
+					if (response.fullSyncResponse?.nextRevision) {
 						talk.revision = response.fullSyncResponse.nextRevision;
 					}
-					if (
-						response.operationResponse &&
-						response.operationResponse.globalEvents &&
-						response.operationResponse.globalEvents.lastRevision
-					) {
+					if (response.operationResponse?.globalEvents?.lastRevision) {
 						talk.globalRev = response.operationResponse.globalEvents.lastRevision;
 					}
-					if (
-						response.operationResponse &&
-						response.operationResponse.individualEvents &&
-						response.operationResponse.individualEvents.lastRevision
-					) {
+					if (response.operationResponse?.individualEvents?.lastRevision) {
 						talk.individualRev = response.operationResponse.individualEvents.lastRevision;
 					}
-					if (response.operationResponse && response.operationResponse.operations) {
+					if (response.operationResponse?.operations) {
 						this.#noteOperations(response.operationResponse.operations);
 						for (const event of response.operationResponse.operations) {
 							talk.revision = event.revision;
@@ -416,7 +400,7 @@ export class ConnManager {
 
 					this.#updateSync({ talk });
 
-					const ex_val: PartialDeep<sync_args> = {
+					const ex_val: StructInit<StructOf<"sync_args">> = {
 						request: {
 							lastRevision: this.client.poll.sync.talk.revision,
 							count: 100,
@@ -428,53 +412,8 @@ export class ConnManager {
 					this.log(`request talk fetcher:`, ex_val);
 					await this.buildAndSendSignOnRequest(_conn, serviceType, ex_val);
 					return;
-				} /*else if (detectedMethod === "fetchOps") {
-					// handle fetchOps response
-					const ops = resp;
-					if (!Array.isArray(ops)) {
-						throw new Error(`ops should be list: ${ops}`);
-					}
-					this.log(`response fetchOps. operations:${ops.length}`);
-					for (const op of ops) {
-						const opType = cl.checkAndGetValue
-							? cl.checkAndGetValue(op, "type", 3)
-							: op.type;
-
-						const param1 = cl.checkAndGetValue
-							? cl.checkAndGetValue(op, "param1", 10)
-							: op.param1;
-
-						const param2 = cl.checkAndGetValue
-							? cl.checkAndGetValue(op, "param2", 11)
-							: op.param2;
-						if (opType === 0) {
-							if (param1 != null) {
-								// split behavior as Python
-
-								cl.individualRev = String(param1).split("\x1e")[0];
-								this.log(`individualRev: ${cl.individualRev}`);
-							}
-							if (param2 != null) {
-								cl.globalRev = String(param2).split("\x1e")[0];
-								this.log(`globalRev: ${cl.globalRev}`);
-							}
-						}
-
-						const rev = cl.checkAndGetValue
-							? cl.checkAndGetValue(op, "revision", 1)
-							: op.revision;
-
-						cl.setRevision && cl.setRevision(rev);
-						if (typeof this.hookCallback === "function") {
-							this.hookCallback(cl, serviceType, op);
-						}
-					}
-					// LOOP: request next fetch
-					const fetch_req_data = { revision: cl.revision };
-					await this.buildAndSendSignOnRequest(_conn, serviceType, fetch_req_data);
-					return;
-				} */ else {
-					this.log("unknown:", parsed);
+				} else {
+					this.log("unknown:", result);
 					return;
 				}
 			} else {
@@ -491,23 +430,23 @@ export class ConnManager {
 		this.log("_OnPushResponse", pushFrame);
 		if (pushFrame.serviceType === 3 && pushFrame.pushPayload) {
 			try {
-				this.subscriptionId = this.client.thrift.readThriftStruct(
-					pushFrame.pushPayload,
-					TCompactProtocol,
-				)[1];
+				this.subscriptionId = Number(
+					decodeStruct(pushFrame.pushPayload, undefined, TCompactProtocol).$get(1) ?? 0,
+				);
 				const res = await this.client.square.fetchMyEvents({
 					subscriptionId: this.subscriptionId,
 					syncToken: this.client.poll.sync.square,
 					limit: 100,
 				});
 				const { events, syncToken, subscription } = res;
+				if (!events || !syncToken) throw new Error("fetchMyEvents response incomplete");
 
 				for (const ev of events) {
 					this.sqStream.enqueue(ev);
 				}
 				this.#updateSync({ square: syncToken });
 
-				this.subscriptionId = Number(subscription.subscriptionId);
+				this.subscriptionId = Number(subscription?.subscriptionId ?? 0);
 
 				this.log("SQ_fetchMyEvents", {
 					syncToken,
@@ -609,7 +548,7 @@ export class ConnManager {
 				if (service === 3) {
 					const subscriptionId = Math.floor(Date.now());
 					const syncToken = this.client.poll.sync.square;
-					const ex_val: PartialDeep<SquareService_fetchMyEvents_args> = {
+					const ex_val: StructInit<StructOf<"SquareService_fetchMyEvents_args">> = {
 						request: {
 							subscriptionId,
 							syncToken,
@@ -621,7 +560,7 @@ export class ConnManager {
 					this.subscriptionIds = {};
 					await this.buildAndSendSignOnRequest(_conn, service, ex_val);
 				} else if ([5, 8].includes(service)) {
-					const ex_val: PartialDeep<sync_args> = {
+					const ex_val: StructInit<StructOf<"sync_args">> = {
 						request: {
 							lastRevision: this.client.poll.sync.talk.revision,
 							count: 100,

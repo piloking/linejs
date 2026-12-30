@@ -1,7 +1,15 @@
 // For Auth (login, refresh, etc)
 
-import { LINEStruct, type ProtocolKey, Protocols } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import {
+	createStruct,
+	decodeMessage,
+	type ProtocolKey,
+	Protocols,
+	reinterpretStruct,
+	type StructInit,
+	type StructOf,
+	ThriftStruct,
+} from "../../thrift/mod.ts";
 import { type BaseClient, InternalError } from "../../core/mod.ts";
 import type { BaseService } from "../types.ts";
 
@@ -21,18 +29,18 @@ export class AuthService implements BaseService {
 		const refreshToken = await this.client.storage.get("refreshToken");
 		if (typeof refreshToken === "string") {
 			const RATR = await this.refresh({ request: { refreshToken } });
-			this.client.authToken = RATR.accessToken;
-			this.client.emit("update:authtoken", RATR.accessToken);
+			this.client.authToken = RATR.accessToken as string;
+			this.client.emit("update:authtoken", RATR.accessToken as string);
 			// The server may rotate the refresh token; persisting it is
 			// required, otherwise the next refresh reuses a stale token and
 			// fails.
 			if (RATR.refreshToken) {
 				await this.client.storage.set("refreshToken", RATR.refreshToken);
 			}
+			// i64 fields decode as bigint; epoch seconds fit a number.
 			await this.client.storage.set(
 				"expire",
-				((RATR.tokenIssueTimeEpochSec as number) +
-					(RATR.durationUntilRefreshInSec as number)) as number,
+				Number(RATR.tokenIssueTimeEpochSec ?? 0n) + Number(RATR.durationUntilRefreshInSec ?? 0n),
 			);
 		} else {
 			throw new InternalError("RefreshError", "refreshToken not found");
@@ -40,10 +48,10 @@ export class AuthService implements BaseService {
 	}
 
 	async refresh(
-		...param: Parameters<typeof LINEStruct.refresh_args>
-	): Promise<LINETypes.refresh_result["success"]> {
+		param: StructInit<StructOf<"refresh_args">> = {},
+	): Promise<NonNullable<StructOf<"refresh_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.refresh_args(...param),
+			createStruct("refresh_args", param),
 			"refresh",
 			this.protocolType,
 			true,
@@ -52,10 +60,10 @@ export class AuthService implements BaseService {
 	}
 
 	async reportRefreshedAccessToken(
-		...param: Parameters<typeof LINEStruct.reportRefreshedAccessToken_args>
-	): Promise<LINETypes.reportRefreshedAccessToken_result["success"]> {
+		param: StructInit<StructOf<"reportRefreshedAccessToken_args">> = {},
+	): Promise<NonNullable<StructOf<"reportRefreshedAccessToken_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.reportRefreshedAccessToken_args(...param),
+			createStruct("reportRefreshedAccessToken_args", param),
 			"reportRefreshedAccessToken",
 			this.protocolType,
 			true,
@@ -64,10 +72,10 @@ export class AuthService implements BaseService {
 	}
 	//
 	async connectEapAccount(
-		...param: Parameters<typeof LINEStruct.connectEapAccount_args>
-	): Promise<LINETypes.connectEapAccount_result["success"]> {
+		param: StructInit<StructOf<"connectEapAccount_args">> = {},
+	): Promise<NonNullable<StructOf<"connectEapAccount_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.connectEapAccount_args(...param),
+			createStruct("connectEapAccount_args", param),
 			"connectEapAccount",
 			this.protocolType,
 			true,
@@ -76,10 +84,10 @@ export class AuthService implements BaseService {
 	}
 
 	async disconnectEapAccount(
-		...param: Parameters<typeof LINEStruct.disconnectEapAccount_args>
-	): Promise<LINETypes.disconnectEapAccount_result["success"]> {
+		param: StructInit<StructOf<"disconnectEapAccount_args">> = {},
+	): Promise<NonNullable<StructOf<"disconnectEapAccount_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.disconnectEapAccount_args(...param),
+			createStruct("disconnectEapAccount_args", param),
 			"disconnectEapAccount",
 			this.protocolType,
 			true,
@@ -88,10 +96,10 @@ export class AuthService implements BaseService {
 	}
 
 	async openSession(
-		...param: Parameters<typeof LINEStruct.openSession_args>
-	): Promise<LINETypes.openSession_result["success"]> {
+		param: StructInit<StructOf<"openSession_args">> = {},
+	): Promise<NonNullable<StructOf<"openSession_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.openSession_args(...param),
+			createStruct("openSession_args", param),
 			"openSession",
 			this.protocolType,
 			true,
@@ -100,10 +108,10 @@ export class AuthService implements BaseService {
 	}
 
 	async verifyEapLogin(
-		...param: Parameters<typeof LINEStruct.verifyEapLogin_args>
-	): Promise<LINETypes.verifyEapLogin_result["success"]> {
+		param: StructInit<StructOf<"verifyEapLogin_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyEapLogin_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyEapLogin_args(...param),
+			createStruct("verifyEapLogin_args", param),
 			"verifyEapLogin",
 			this.protocolType,
 			true,
@@ -112,10 +120,10 @@ export class AuthService implements BaseService {
 	}
 	//
 	async updatePassword(
-		...param: Parameters<typeof LINEStruct.updatePassword_args>
-	): Promise<LINETypes.updatePassword_result["success"]> {
+		param: StructInit<StructOf<"updatePassword_args">> = {},
+	): Promise<NonNullable<StructOf<"updatePassword_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.updatePassword_args(...param),
+			createStruct("updatePassword_args", param),
 			"updatePassword",
 			this.protocolType,
 			true,
@@ -124,10 +132,10 @@ export class AuthService implements BaseService {
 	}
 
 	async establishE2EESession(
-		...param: Parameters<typeof LINEStruct.establishE2EESession_args>
-	): Promise<LINETypes.establishE2EESession_result["success"]> {
+		param: StructInit<StructOf<"establishE2EESession_args">> = {},
+	): Promise<NonNullable<StructOf<"establishE2EESession_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.establishE2EESession_args(...param),
+			createStruct("establishE2EESession_args", param),
 			"establishE2EESession",
 			this.protocolType,
 			true,
@@ -136,10 +144,10 @@ export class AuthService implements BaseService {
 	}
 
 	async issueTokenForAccountMigrationSettings(
-		...param: Parameters<typeof LINEStruct.issueTokenForAccountMigrationSettings_args>
-	): Promise<LINETypes.issueTokenForAccountMigrationSettings_result["success"]> {
+		param: StructInit<StructOf<"issueTokenForAccountMigrationSettings_args">> = {},
+	): Promise<NonNullable<StructOf<"issueTokenForAccountMigrationSettings_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.issueTokenForAccountMigrationSettings_args(...param),
+			createStruct("issueTokenForAccountMigrationSettings_args", param),
 			"issueTokenForAccountMigrationSettings",
 			this.protocolType,
 			true,
@@ -148,10 +156,10 @@ export class AuthService implements BaseService {
 	}
 
 	async openAuthSession(
-		...param: Parameters<typeof LINEStruct.openAuthSession_args>
-	): Promise<LINETypes.openAuthSession_result["success"]> {
+		param: StructInit<StructOf<"openAuthSession_args">> = {},
+	): Promise<NonNullable<StructOf<"openAuthSession_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.openAuthSession_args(...param),
+			createStruct("openAuthSession_args", param),
 			"openAuthSession",
 			this.protocolType,
 			true,
@@ -160,10 +168,10 @@ export class AuthService implements BaseService {
 	}
 
 	async getAuthRSAKey(
-		...param: Parameters<typeof LINEStruct.getAuthRSAKey_args>
-	): Promise<LINETypes.getAuthRSAKey_result["success"]> {
+		param: StructInit<StructOf<"getAuthRSAKey_args">> = {},
+	): Promise<NonNullable<StructOf<"getAuthRSAKey_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getAuthRSAKey_args(...param),
+			createStruct("getAuthRSAKey_args", param),
 			"getAuthRSAKey",
 			this.protocolType,
 			true,
@@ -172,10 +180,10 @@ export class AuthService implements BaseService {
 	}
 
 	async setIdentifier(
-		...param: Parameters<typeof LINEStruct.setIdentifier_args>
-	): Promise<LINETypes.setIdentifier_result["success"]> {
+		param: StructInit<StructOf<"setIdentifier_args">> = {},
+	): Promise<NonNullable<StructOf<"setIdentifier_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.setIdentifier_args(...param),
+			createStruct("setIdentifier_args", param),
 			"setIdentifier",
 			this.protocolType,
 			true,
@@ -184,10 +192,10 @@ export class AuthService implements BaseService {
 	}
 
 	async updateIdentifier(
-		...param: Parameters<typeof LINEStruct.updateIdentifier_args>
-	): Promise<LINETypes.updateIdentifier_result["success"]> {
+		param: StructInit<StructOf<"updateIdentifier_args">> = {},
+	): Promise<NonNullable<StructOf<"updateIdentifier_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.updateIdentifier_args(...param),
+			createStruct("updateIdentifier_args", param),
 			"updateIdentifier",
 			this.protocolType,
 			true,
@@ -196,10 +204,10 @@ export class AuthService implements BaseService {
 	}
 
 	async resendIdentifierConfirmation(
-		...param: Parameters<typeof LINEStruct.resendIdentifierConfirmation_args>
-	): Promise<LINETypes.resendIdentifierConfirmation_result["success"]> {
+		param: StructInit<StructOf<"resendIdentifierConfirmation_args">> = {},
+	): Promise<NonNullable<StructOf<"resendIdentifierConfirmation_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.resendIdentifierConfirmation_args(...param),
+			createStruct("resendIdentifierConfirmation_args", param),
 			"resendIdentifierConfirmation",
 			this.protocolType,
 			true,
@@ -208,10 +216,10 @@ export class AuthService implements BaseService {
 	}
 
 	async confirmIdentifier(
-		...param: Parameters<typeof LINEStruct.confirmIdentifier_args>
-	): Promise<LINETypes.confirmIdentifier_result["success"]> {
+		param: StructInit<StructOf<"confirmIdentifier_args">> = {},
+	): Promise<NonNullable<StructOf<"confirmIdentifier_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.confirmIdentifier_args(...param),
+			createStruct("confirmIdentifier_args", param),
 			"confirmIdentifier",
 			this.protocolType,
 			true,
@@ -220,10 +228,10 @@ export class AuthService implements BaseService {
 	}
 
 	async removeIdentifier(
-		...param: Parameters<typeof LINEStruct.removeIdentifier_args>
-	): Promise<LINETypes.removeIdentifier_result["success"]> {
+		param: StructInit<StructOf<"removeIdentifier_args">> = {},
+	): Promise<NonNullable<StructOf<"removeIdentifier_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.removeIdentifier_args(...param),
+			createStruct("removeIdentifier_args", param),
 			"removeIdentifier",
 			this.protocolType,
 			true,
@@ -232,10 +240,10 @@ export class AuthService implements BaseService {
 	}
 
 	async issueV3TokenForPrimary(
-		...param: Parameters<typeof LINEStruct.issueV3TokenForPrimary_args>
-	): Promise<LINETypes.issueV3TokenForPrimary_result["success"]> {
+		param: StructInit<StructOf<"issueV3TokenForPrimary_args">> = {},
+	): Promise<NonNullable<StructOf<"issueV3TokenForPrimary_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.issueV3TokenForPrimary_args(...param),
+			createStruct("issueV3TokenForPrimary_args", param),
 			"issueV3TokenForPrimary",
 			this.protocolType,
 			true,
@@ -258,10 +266,18 @@ export class AuthService implements BaseService {
 		if (nextToken) this.client.emit("update:authtoken", nextToken);
 		const buf = await response.arrayBuffer();
 		const parsedBody = new Uint8Array(buf);
-		let res: any;
+		// logoutZ_result is not in the schema: decode unnamed, then
+		// name the fid-1 exception as TalkException for `code` access.
+		let success: unknown;
+		let e: unknown;
 		try {
 			const protocol = Protocols[this.protocolType];
-			res = this.client.thrift.readThrift(parsedBody, protocol);
+			const result = decodeMessage(parsedBody, undefined, protocol).data;
+			success = result.$get(0);
+			e = result.$get(1);
+			if (e instanceof ThriftStruct && e.$structName === undefined) {
+				e = reinterpretStruct(e, "TalkException");
+			}
 		} catch (_) {
 			throw new InternalError(
 				"RequestError",
@@ -270,20 +286,20 @@ export class AuthService implements BaseService {
 					.join(" ")}>`,
 			);
 		}
-		this.client.thrift.rename_data(res, false);
+		const exceptionCode = (e as { code?: unknown } | undefined)?.code;
 		const isRefresh = Boolean(
-			res.data.e &&
-			res.data.e.code === "MUST_REFRESH_V3_TOKEN" &&
+			e &&
+			exceptionCode === "MUST_REFRESH_V3_TOKEN" &&
 			(await this.client.storage.get("refreshToken")),
 		);
-		if (res.data.e && !isRefresh) {
+		if (e && !isRefresh) {
 			throw new InternalError(
 				"RequestError",
-				`logoutZ(${path}) -> ` + JSON.stringify(res.data.e),
-				res.data.e,
+				`logoutZ(${path}) -> ` + JSON.stringify(e instanceof ThriftStruct ? e.$toPlain() : e),
+				e,
 			);
 		}
-		const result = typeof res.data.success !== "undefined" ? res.data.success : true;
+		const result = typeof success !== "undefined" ? success : true;
 		const base = this.client;
 		if (base) {
 			base.disabled = true;

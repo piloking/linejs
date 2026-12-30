@@ -4,7 +4,13 @@ import { type Device, isV3Support } from "../core/utils/devices.ts";
 import { InternalError } from "../core/mod.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
 import { base64ToBytes } from "../core/bytes.ts";
-import { LINEStruct, type ProtocolKey } from "../thrift/mod.ts";
+import {
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+	ThriftStruct,
+	thriftEnumValue,
+} from "../thrift/mod.ts";
 import type { BaseClient } from "../core/mod.ts";
 import type { LooseType } from "../types.ts";
 import { type AuthTokenInput, parseAuthTokenInput } from "../request/auth_token.ts";
@@ -41,11 +47,6 @@ export function registrationAuthEndpoint(device: Device): "/api/v3p/rs" | "/api/
 
 export function registrationAuthProtocol(device: Device): ProtocolKey {
 	return registrationAuthEndpoint(device) === "/api/v4p/rs" ? 4 : 3;
-}
-
-interface LoginVer {
-	loginV2: LooseType;
-	loginZ: LINETypes.LoginResult;
 }
 
 export interface PasswordLoginOption {
@@ -160,7 +161,7 @@ export class Login {
 			return;
 		}
 		this.client.profile = await this.client.talk.getProfile();
-		this.client.emit("ready", this.client.profile);
+		this.client.emit("ready", this.client.profile as StructOf<"Profile">);
 	}
 
 	/**
@@ -235,9 +236,9 @@ export class Login {
 	public async requestSQR(options: QrCodeLoginRequestOptions = {}): Promise<string> {
 		const { signal } = options;
 		throwIfAborted(signal);
-		const { 1: sqr } = await this.createSession({ signal });
+		const sqr = (await this.createSession({ signal })).sessionId as string;
 		throwIfAborted(signal);
-		let { 1: url } = await this.createQrCode(sqr, { signal });
+		let url = (await this.createQrCode(sqr, { signal })).$get(1) as string;
 		throwIfAborted(signal);
 		const [secret, secretUrl] = await this.client.e2ee.createSqrSecret();
 		url = url + secretUrl;
@@ -253,14 +254,17 @@ export class Login {
 				if (signal?.aborted) throw abortReason(signal);
 				if (isAbortError(error)) throw error;
 				throwIfAborted(signal);
-				const { 1: pincode } = await this.createPinCode(sqr, { signal });
+				const pincode = (await this.createPinCode(sqr, { signal })).pinCode as string;
 				throwIfAborted(signal);
 				this.client.emit("pincall", pincode);
 				await this.checkPinCodeVerified(sqr, undefined, undefined, { signal });
 			}
 			throwIfAborted(signal);
 			const response = await this.qrCodeLogin(sqr, true, { signal });
-			const { 1: pem, 2: authToken, 4: e2eeInfo, 5: _mid } = response;
+			// qrCodeLogin_result is not in the schema: fid access.
+			const pem = response.$get(1) as string | undefined;
+			const authToken = response.$get(2) as string;
+			const e2eeInfo = response.$get(4) as LooseType;
 			throwIfAborted(signal);
 			if (pem) {
 				this.client.emit("update:qrcert", pem);
@@ -284,20 +288,20 @@ export class Login {
 	public async requestSQR2(options: QrCodeLoginRequestOptions = {}): Promise<string> {
 		const { signal } = options;
 		throwIfAborted(signal);
-		const { 1: sqr } = await this.createSession({ signal });
+		const sqr = (await this.createSession({ signal })).sessionId as string;
 		throwIfAborted(signal);
 		const forSecure = await this.createQrCodeForSecure(sqr, { signal });
 		throwIfAborted(signal);
 		// Response shape per `oc4.i` (CreateQrCodeForSecureResponse):
 		//   1: callbackUrl, 2: longPollingMaxCount,
 		//   3: longPollingIntervalSec, 4: nonce
-		let url: string = forSecure[1];
+		let url: string = forSecure.callbackUrl as string;
 		// Generous fallbacks: if the server omits these (older builds, or
 		// future protocol drift), we still get up to 6 minutes of total
 		// poll budget instead of immediately giving up.
-		const longPollingMaxCount: number = forSecure[2] ?? 12;
-		const longPollingIntervalSec: number = forSecure[3] ?? 30;
-		const nonce: string = forSecure[4] ?? "";
+		const longPollingMaxCount: number = forSecure.longPollingMaxCount ?? 12;
+		const longPollingIntervalSec: number = forSecure.longPollingIntervalSec ?? 30;
+		const nonce: string = forSecure.nonce ?? "";
 		this.client.log("login", {
 			method: "qr_v3",
 			longPollingMaxCount,
@@ -327,7 +331,7 @@ export class Login {
 				if (signal?.aborted) throw abortReason(signal);
 				if (isAbortError(error)) throw error;
 				throwIfAborted(signal);
-				const { 1: pincode } = await this.createPinCode(sqr, { signal });
+				const pincode = (await this.createPinCode(sqr, { signal })).pinCode as string;
 				throwIfAborted(signal);
 				this.client.emit("pincall", pincode);
 				await this.checkPinCodeVerified(sqr, longPollingMaxCount, longPollingIntervalSec, {
@@ -343,21 +347,18 @@ export class Login {
 				undefined,
 				{ signal },
 			);
-			// Response shape per `oc4.q` (QrCodeLoginV2Response — reused
-			// by both V2 and V2ForSecure):
-			//   1: certificate, 2: accessTokenV2 (legacy str),
-			//   3: tokenV3IssueResult, 4: mid, 5: lastBindTimestamp,
-			//   6: metaData (map<string,string>)
-			const { 1: pem, 3: tokenInfo, 4: _mid, 6: metaData } = response;
+			// QrCodeLoginV2Response (schema): 1: certificate,
+			// 2: accessTokenV2, 3: tokenV3IssueResult, 4: mid,
+			// 9: lastBindTimestamp, 10: metaData (map<string,string>)
+			const pem = response.certificate;
+			const tokenInfo = response.tokenV3IssueResult as StructOf<"TokenV3IssueResult">;
 			throwIfAborted(signal);
 			if (pem) {
 				this.client.emit("update:qrcert", pem);
 				await this.registerQrCert(pem);
 			}
-			// E2EE info historically arrived in field 10 on the non-
-			// ForSecure response, and in metaData["e2eeInfo"] on
-			// ForSecure.  Try both.
-			const e2eeInfo = response[10] ?? metaData?.["e2eeInfo"];
+			// E2EE info arrives as metaData["e2eeInfo"] (fid 10 map).
+			const e2eeInfo = response.metaData?.get("e2eeInfo");
 			let e2eeKeyResult: LooseType = undefined;
 			if (e2eeInfo) {
 				throwIfAborted(signal);
@@ -368,10 +369,14 @@ export class Login {
 				await this.client.e2ee.registerE2EEKeyPair();
 			}
 			throwIfAborted(signal);
-			await this.client.storage.set("refreshToken", tokenInfo[2]);
-			await this.client.storage.set("expire", tokenInfo[3] + tokenInfo[6]);
+			await this.client.storage.set("refreshToken", tokenInfo.refreshToken);
+			await this.client.storage.set(
+				"expire",
+				Number(tokenInfo.durationUntilRefreshInSec ?? 0n) +
+					Number(tokenInfo.tokenIssueTimeEpochSec ?? 0n),
+			);
 			throwIfAborted(signal);
-			return tokenInfo[1];
+			return tokenInfo.accessToken as string;
 		}
 		throw new InternalError("TimeoutError", "checkQrCodeVerified timed out");
 	}
@@ -465,7 +470,8 @@ export class Login {
 		});
 
 		const rsaKey = await this.getRSAKeyInfo();
-		const { keynm, sessionKey } = rsaKey;
+		const keynm = rsaKey.keynm as string;
+		const sessionKey = rsaKey.sessionKey as string;
 
 		const message =
 			String.fromCharCode(sessionKey.length) +
@@ -507,7 +513,7 @@ export class Login {
 				const headers = {
 					"user-agent": this.client.request.userAgent,
 					"x-line-application": this.client.request.systemType,
-					"x-line-access": response.verifier,
+					"x-line-access": response.verifier as string,
 					"x-lal": "ja_JP",
 					"x-lpv": "1",
 					"x-lhm": "GET",
@@ -527,7 +533,7 @@ export class Login {
 					secret,
 					base64ToBytes(e2eeInfo.metadata.encryptedKeyChain),
 				);
-				const e2eeLogin = await this.confirmE2EELogin(response.verifier, deviceSecret);
+				const e2eeLogin = await this.confirmE2EELogin(response.verifier as string, deviceSecret);
 				response = await this.loginV2(
 					keynm,
 					encryptedMessage,
@@ -542,7 +548,7 @@ export class Login {
 					accept: "application/x-thrift",
 					"user-agent": this.client.request.userAgent,
 					"x-line-application": this.client.request.systemType,
-					"x-line-access": response.verifier,
+					"x-line-access": response.verifier as string,
 					"x-lal": "ja_JP",
 					"x-lpv": "1",
 					"x-lhm": "GET",
@@ -569,7 +575,7 @@ export class Login {
 			this.client.emit("update:cert", response.certificate);
 			await this.registerCert(response.certificate, email);
 		}
-		return response.authToken;
+		return response.authToken as string;
 	}
 
 	public async requestEmailLoginV2(
@@ -592,7 +598,8 @@ export class Login {
 		});
 
 		const rsaKey = await this.getRSAKeyInfo();
-		const { keynm, sessionKey } = rsaKey;
+		const keynm = rsaKey.keynm as string;
+		const sessionKey = rsaKey.sessionKey as string;
 
 		const message =
 			String.fromCharCode(sessionKey.length) +
@@ -622,13 +629,13 @@ export class Login {
 			"loginV2",
 		);
 
-		if (!response[9]) {
+		if (!response.tokenV3IssueResult) {
 			this.client.emit("pincall", constantPincode);
 			const headers = {
 				accept: "application/x-thrift",
 				"user-agent": this.client.request.userAgent,
 				"x-line-application": this.client.request.systemType,
-				"x-line-access": response[3],
+				"x-line-access": response.verifier as string,
 				"x-lal": "ja_JP",
 				"x-lpv": "1",
 				"x-lhm": "GET",
@@ -648,7 +655,7 @@ export class Login {
 				secret,
 				base64ToBytes(e2eeInfo.metadata.encryptedKeyChain),
 			);
-			const e2eeLogin = await this.confirmE2EELogin(response[3], deviceSecret);
+			const e2eeLogin = await this.confirmE2EELogin(response.verifier as string, deviceSecret);
 			response = await this.loginV2(
 				keynm,
 				encryptedMessage,
@@ -659,41 +666,48 @@ export class Login {
 				"loginV2",
 			);
 		}
-		if (response[2]) {
-			this.client.emit("update:cert", response[2]);
-			await this.registerCert(response[2], email);
+		if (response.certificate) {
+			this.client.emit("update:cert", response.certificate);
+			await this.registerCert(response.certificate, email);
 		}
-		await this.client.storage.set("refreshToken", response[9][2]);
-		await this.client.storage.set("expire", response[9][3] + response[9][6]);
-		return response[9][1];
+		const tokenInfo = response.tokenV3IssueResult as StructOf<"TokenV3IssueResult">;
+		await this.client.storage.set("refreshToken", tokenInfo.refreshToken);
+		await this.client.storage.set(
+			"expire",
+			Number(tokenInfo.durationUntilRefreshInSec ?? 0n) +
+				Number(tokenInfo.tokenIssueTimeEpochSec ?? 0n),
+		);
+		return tokenInfo.accessToken as string;
 	}
 
 	/**
 	 * @description Get RSA key info for login.
 	 *
 	 * @param {number} [provider=0] Provider to get RSA key info from.
-	 * @returns {Promise<LINETypes.RSAKey>} RSA key info.
+	 * @returns {Promise<StructOf<"RSAKey">>} RSA key info.
 	 * @throws {FetchError} If failed to fetch RSA key info.
 	 */
-	public async getRSAKeyInfo(provider: LINETypes.IdentityProvider = 0): Promise<LINETypes.RSAKey> {
+	public async getRSAKeyInfo(
+		provider: LINETypes.IdentityProvider = 0,
+	): Promise<StructOf<"RSAKey">> {
 		return await this.client.request.request(
-			[[12, 1, [[8, 2, LINEStruct.IdentityProvider(provider)]]]],
+			[[12, 1, [[8, 2, thriftEnumValue("IdentityProvider", provider)]]]],
 			"getRSAKeyInfo",
 			3,
-			"RSAKey",
+			true,
 			"/api/v3/TalkService.do",
 		);
 	}
 
-	private async loginV2<K extends keyof LoginVer>(
+	private async loginV2(
 		keynm: string,
 		encryptedMessage: string,
 		deviceName: Device,
 		verifier: string | undefined,
 		secret: Uint8Array | undefined,
 		cert: string | undefined,
-		methodName: K,
-	): Promise<LoginVer[K]> {
+		methodName: "loginV2" | "loginZ",
+	): Promise<StructOf<"LoginResult">> {
 		let loginType = 2;
 		if (!secret) loginType = 0;
 		if (verifier) {
@@ -722,18 +736,21 @@ export class Login {
 			],
 			methodName,
 			registrationAuthProtocol(this.client.device),
-			methodName === "loginZ" ? "LoginResult" : false,
+			// loginZ_result is not in the schema; loginV2_result is.
+			methodName === "loginZ" ? "LoginResult" : true,
 			registrationAuthEndpoint(this.client.device),
 		);
 	}
 
-	public async createSession(options: QrCodeLoginRequestOptions = {}): Promise<LooseType> {
+	public async createSession(
+		options: QrCodeLoginRequestOptions = {},
+	): Promise<StructOf<"CreateSessionResponse">> {
 		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[],
 			"createSession",
 			4,
-			false,
+			true,
 			"/acct/lgn/sq/v1",
 			{},
 			undefined,
@@ -746,13 +763,15 @@ export class Login {
 	public async createQrCode(
 		qrcode: string,
 		options: QrCodeLoginRequestOptions = {},
-	): Promise<LooseType> {
+	): Promise<ThriftStruct> {
+		// createQrCode_result is not in the schema: the success
+		// struct stays unnamed (fid 1 = callback URL).
 		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[[12, 1, [[11, 1, qrcode]]]],
 			"createQrCode",
 			4,
-			false,
+			true,
 			"/acct/lgn/sq/v1",
 			{},
 			undefined,
@@ -775,7 +794,7 @@ export class Login {
 					[[12, 1, [[11, 1, qrcode]]]],
 					"checkQrCodeVerified",
 					4,
-					false,
+					true,
 					"/acct/lp/lgn/sq/v1",
 					{
 						"x-lst": intervalMs.toString(),
@@ -807,7 +826,7 @@ export class Login {
 		qrcode: string,
 		cert?: string | undefined,
 		options: QrCodeLoginRequestOptions = {},
-	): Promise<LooseType> {
+	): Promise<StructOf<"VerifyCertificateResponse">> {
 		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[
@@ -822,7 +841,7 @@ export class Login {
 			],
 			"verifyCertificate",
 			4,
-			false,
+			true,
 			"/acct/lgn/sq/v1",
 			{},
 			undefined,
@@ -833,13 +852,13 @@ export class Login {
 	public async createPinCode(
 		qrcode: string,
 		options: QrCodeLoginRequestOptions = {},
-	): Promise<LooseType> {
+	): Promise<StructOf<"VerifyPinCodeRequest">> {
 		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[[12, 1, [[11, 1, qrcode]]]],
 			"createPinCode",
 			4,
-			false,
+			true,
 			"/acct/lgn/sq/v1",
 			{},
 			undefined,
@@ -862,7 +881,7 @@ export class Login {
 					[[12, 1, [[11, 1, qrcode]]]],
 					"checkPinCodeVerified",
 					4,
-					false,
+					true,
 					"/acct/lp/lgn/sq/v1",
 					{
 						"x-lst": intervalMs.toString(),
@@ -892,7 +911,8 @@ export class Login {
 		authSessionId: string,
 		autoLoginIsRequired: boolean = true,
 		options: QrCodeLoginRequestOptions = {},
-	): Promise<LooseType> {
+	): Promise<ThriftStruct> {
+		// qrCodeLogin_result is not in the schema: unnamed success.
 		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[
@@ -908,7 +928,7 @@ export class Login {
 			],
 			"qrCodeLogin",
 			4,
-			false,
+			true,
 			"/acct/lgn/sq/v1",
 			{},
 			undefined,
@@ -922,7 +942,7 @@ export class Login {
 		systemName: string = "linejs-v2",
 		autoLoginIsRequired: boolean = true,
 		options: QrCodeLoginRequestOptions = {},
-	): Promise<LooseType> {
+	): Promise<StructOf<"QrCodeLoginV2Response">> {
 		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[
@@ -939,7 +959,8 @@ export class Login {
 			],
 			"qrCodeLoginV2",
 			4,
-			false,
+			// qrCodeLoginV2_result is not in the schema.
+			"QrCodeLoginV2Response",
 			"/acct/lgn/sq/v1",
 			{},
 			undefined,
@@ -964,13 +985,13 @@ export class Login {
 	public async createQrCodeForSecure(
 		authSessionId: string,
 		options: QrCodeLoginRequestOptions = {},
-	): Promise<LooseType> {
+	): Promise<StructOf<"CreateQrCodeForSecureResponse">> {
 		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[[12, 1, [[11, 1, authSessionId]]]],
 			"createQrCodeForSecure",
 			4,
-			false,
+			true,
 			"/acct/lgn/sq/v1",
 			{},
 			undefined,
@@ -997,7 +1018,7 @@ export class Login {
 		systemName: string = "linejs-v2",
 		autoLoginIsRequired: boolean = true,
 		options: QrCodeLoginRequestOptions = {},
-	): Promise<LooseType> {
+	): Promise<StructOf<"QrCodeLoginV2Response">> {
 		throwIfAborted(options.signal);
 		return await this.client.request.request(
 			[
@@ -1015,7 +1036,7 @@ export class Login {
 			],
 			"qrCodeLoginV2ForSecure",
 			4,
-			false,
+			true,
 			"/acct/lgn/sq/v1",
 			{},
 			undefined,
@@ -1023,7 +1044,7 @@ export class Login {
 		);
 	}
 
-	public async confirmE2EELogin(verifier: string, deviceSecret: Uint8Array): Promise<LooseType> {
+	public async confirmE2EELogin(verifier: string, deviceSecret: Uint8Array): Promise<string> {
 		return await this.client.request.request(
 			[
 				[11, 1, verifier],
@@ -1031,7 +1052,7 @@ export class Login {
 			],
 			"confirmE2EELogin",
 			registrationAuthProtocol(this.client.device),
-			false,
+			true,
 			registrationAuthEndpoint(this.client.device),
 		);
 	}
@@ -1057,11 +1078,11 @@ export class Login {
 	 */
 	public async respondE2EELoginRequest(opts: {
 		verifier: string;
-		publicKey: LINETypes.Pb1_C13097n4;
+		publicKey: StructInit<StructOf<"Pb1_C13097n4">> | StructOf<"Pb1_C13097n4">;
 		encryptedKeyChain: Uint8Array;
 		hashKeyChain: Uint8Array;
 		errorCode?: number;
-	}): Promise<LooseType> {
+	}): Promise<void> {
 		const { verifier, publicKey, encryptedKeyChain, hashKeyChain } = opts;
 		const errorCode = opts.errorCode ?? 0;
 		const pk = publicKey as unknown as {
@@ -1083,7 +1104,7 @@ export class Login {
 			],
 			"respondE2EELoginRequest",
 			4,
-			false,
+			true,
 			"/S4",
 		);
 	}

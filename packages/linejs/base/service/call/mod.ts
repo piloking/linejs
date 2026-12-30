@@ -1,7 +1,11 @@
 // For Call (call, etc)
 
-import { LINEStruct, type ProtocolKey } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import {
+	createStruct,
+	type StructInit,
+	type StructOf,
+	type ProtocolKey,
+} from "../../thrift/mod.ts";
 import type { BaseClient } from "../../core/mod.ts";
 import type { BaseService } from "../types.ts";
 
@@ -14,10 +18,10 @@ export class CallService implements BaseService {
 		this.client = client;
 	}
 	async acquireCallRoute(
-		...param: Parameters<typeof LINEStruct.acquireCallRoute_args>
-	): Promise<LINETypes.acquireCallRoute_result["success"]> {
+		param: StructInit<StructOf<"acquireCallRoute_args">> = {},
+	): Promise<NonNullable<StructOf<"acquireCallRoute_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.acquireCallRoute_args(...param),
+			createStruct("acquireCallRoute_args", param),
 			"acquireCallRoute",
 			this.protocolType,
 			true,
@@ -26,10 +30,10 @@ export class CallService implements BaseService {
 	}
 
 	async acquireOACallRoute(
-		...param: Parameters<typeof LINEStruct.acquireOACallRoute_args>
-	): Promise<LINETypes.acquireOACallRoute_result["success"]> {
+		param: StructInit<StructOf<"acquireOACallRoute_args">> = {},
+	): Promise<NonNullable<StructOf<"acquireOACallRoute_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.acquireOACallRoute_args(...param),
+			createStruct("acquireOACallRoute_args", param),
 			"acquireOACallRoute",
 			this.protocolType,
 			true,
@@ -38,10 +42,10 @@ export class CallService implements BaseService {
 	}
 
 	async lookupPaidCall(
-		...param: Parameters<typeof LINEStruct.lookupPaidCall_args>
-	): Promise<LINETypes.lookupPaidCall_result["success"]> {
+		param: StructInit<StructOf<"lookupPaidCall_args">> = {},
+	): Promise<NonNullable<StructOf<"lookupPaidCall_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.lookupPaidCall_args(...param),
+			createStruct("lookupPaidCall_args", param),
 			"lookupPaidCall",
 			this.protocolType,
 			true,
@@ -50,10 +54,10 @@ export class CallService implements BaseService {
 	}
 
 	async acquirePaidCallRoute(
-		...param: Parameters<typeof LINEStruct.acquirePaidCallRoute_args>
-	): Promise<LINETypes.acquirePaidCallRoute_result["success"]> {
+		param: StructInit<StructOf<"acquirePaidCallRoute_args">> = {},
+	): Promise<NonNullable<StructOf<"acquirePaidCallRoute_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.acquirePaidCallRoute_args(...param),
+			createStruct("acquirePaidCallRoute_args", param),
 			"acquirePaidCallRoute",
 			this.protocolType,
 			true,
@@ -62,10 +66,10 @@ export class CallService implements BaseService {
 	}
 
 	async acquireGroupCallRoute(
-		...param: Parameters<typeof LINEStruct.acquireGroupCallRoute_args>
-	): Promise<LINETypes.acquireGroupCallRoute_result["success"]> {
+		param: StructInit<StructOf<"acquireGroupCallRoute_args">> = {},
+	): Promise<NonNullable<StructOf<"acquireGroupCallRoute_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.acquireGroupCallRoute_args(...param),
+			createStruct("acquireGroupCallRoute_args", param),
 			"acquireGroupCallRoute",
 			this.protocolType,
 			true,
@@ -74,10 +78,10 @@ export class CallService implements BaseService {
 	}
 
 	async getGroupCall(
-		...param: Parameters<typeof LINEStruct.getGroupCall_args>
-	): Promise<LINETypes.getGroupCall_result["success"]> {
+		param: StructInit<StructOf<"getGroupCall_args">> = {},
+	): Promise<NonNullable<StructOf<"getGroupCall_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getGroupCall_args(...param),
+			createStruct("getGroupCall_args", param),
 			"getGroupCall",
 			this.protocolType,
 			true,
@@ -86,10 +90,10 @@ export class CallService implements BaseService {
 	}
 
 	async inviteIntoGroupCall(
-		...param: Parameters<typeof LINEStruct.inviteIntoGroupCall_args>
+		param: StructInit<StructOf<"inviteIntoGroupCall_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.inviteIntoGroupCall_args(...param),
+			createStruct("inviteIntoGroupCall_args", param),
 			"inviteIntoGroupCall",
 			this.protocolType,
 			true,
@@ -98,10 +102,10 @@ export class CallService implements BaseService {
 	}
 
 	async getGroupCallUrls(
-		...param: Parameters<typeof LINEStruct.getGroupCallUrls_args>
-	): Promise<LINETypes.getGroupCallUrls_result["success"]> {
+		param: StructInit<StructOf<"getGroupCallUrls_args">> = {},
+	): Promise<NonNullable<StructOf<"getGroupCallUrls_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getGroupCallUrls_args(...param),
+			createStruct("getGroupCallUrls_args", param),
 			"getGroupCallUrls",
 			this.protocolType,
 			true,
@@ -110,10 +114,10 @@ export class CallService implements BaseService {
 	}
 
 	async createGroupCallUrl(
-		...param: Parameters<typeof LINEStruct.createGroupCallUrl_args>
-	): Promise<LINETypes.createGroupCallUrl_result["success"]> {
+		param: StructInit<StructOf<"createGroupCallUrl_args">> = {},
+	): Promise<NonNullable<StructOf<"createGroupCallUrl_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.createGroupCallUrl_args(...param),
+			createStruct("createGroupCallUrl_args", param),
 			"createGroupCallUrl",
 			this.protocolType,
 			true,
@@ -122,10 +126,10 @@ export class CallService implements BaseService {
 	}
 
 	async deleteGroupCallUrl(
-		...param: Parameters<typeof LINEStruct.deleteGroupCallUrl_args>
-	): Promise<LINETypes.deleteGroupCallUrl_result["success"]> {
+		param: StructInit<StructOf<"deleteGroupCallUrl_args">> = {},
+	): Promise<NonNullable<StructOf<"deleteGroupCallUrl_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.deleteGroupCallUrl_args(...param),
+			createStruct("deleteGroupCallUrl_args", param),
 			"deleteGroupCallUrl",
 			this.protocolType,
 			true,
@@ -134,10 +138,10 @@ export class CallService implements BaseService {
 	}
 
 	async updateGroupCallUrl(
-		...param: Parameters<typeof LINEStruct.updateGroupCallUrl_args>
-	): Promise<LINETypes.updateGroupCallUrl_result["success"]> {
+		param: StructInit<StructOf<"updateGroupCallUrl_args">> = {},
+	): Promise<NonNullable<StructOf<"updateGroupCallUrl_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.updateGroupCallUrl_args(...param),
+			createStruct("updateGroupCallUrl_args", param),
 			"updateGroupCallUrl",
 			this.protocolType,
 			true,
@@ -146,10 +150,10 @@ export class CallService implements BaseService {
 	}
 
 	async getGroupCallUrlInfo(
-		...param: Parameters<typeof LINEStruct.getGroupCallUrlInfo_args>
-	): Promise<LINETypes.getGroupCallUrlInfo_result["success"]> {
+		param: StructInit<StructOf<"getGroupCallUrlInfo_args">> = {},
+	): Promise<NonNullable<StructOf<"getGroupCallUrlInfo_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getGroupCallUrlInfo_args(...param),
+			createStruct("getGroupCallUrlInfo_args", param),
 			"getGroupCallUrlInfo",
 			this.protocolType,
 			true,
@@ -158,10 +162,10 @@ export class CallService implements BaseService {
 	}
 
 	async joinChatByCallUrl(
-		...param: Parameters<typeof LINEStruct.joinChatByCallUrl_args>
-	): Promise<LINETypes.joinChatByCallUrl_result["success"]> {
+		param: StructInit<StructOf<"joinChatByCallUrl_args">> = {},
+	): Promise<NonNullable<StructOf<"joinChatByCallUrl_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.joinChatByCallUrl_args(...param),
+			createStruct("joinChatByCallUrl_args", param),
 			"joinChatByCallUrl",
 			this.protocolType,
 			true,
@@ -170,10 +174,10 @@ export class CallService implements BaseService {
 	}
 
 	async kickoutFromGroupCall(
-		...param: Parameters<typeof LINEStruct.kickoutFromGroupCall_args>
-	): Promise<LINETypes.kickoutFromGroupCall_result["success"]> {
+		param: StructInit<StructOf<"kickoutFromGroupCall_args">> = {},
+	): Promise<NonNullable<StructOf<"kickoutFromGroupCall_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.kickoutFromGroupCall_args(...param),
+			createStruct("kickoutFromGroupCall_args", param),
 			"kickoutFromGroupCall",
 			this.protocolType,
 			true,
@@ -182,10 +186,10 @@ export class CallService implements BaseService {
 	}
 
 	async startPhotobooth(
-		...param: Parameters<typeof LINEStruct.startPhotobooth_args>
-	): Promise<LINETypes.startPhotobooth_result["success"]> {
+		param: StructInit<StructOf<"startPhotobooth_args">> = {},
+	): Promise<NonNullable<StructOf<"startPhotobooth_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.startPhotobooth_args(...param),
+			createStruct("startPhotobooth_args", param),
 			"startPhotobooth",
 			this.protocolType,
 			true,
@@ -194,10 +198,10 @@ export class CallService implements BaseService {
 	}
 
 	async usePhotoboothTicket(
-		...param: Parameters<typeof LINEStruct.usePhotoboothTicket_args>
-	): Promise<LINETypes.usePhotoboothTicket_result["success"]> {
+		param: StructInit<StructOf<"usePhotoboothTicket_args">> = {},
+	): Promise<NonNullable<StructOf<"usePhotoboothTicket_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.usePhotoboothTicket_args(...param),
+			createStruct("usePhotoboothTicket_args", param),
 			"usePhotoboothTicket",
 			this.protocolType,
 			true,
@@ -206,10 +210,10 @@ export class CallService implements BaseService {
 	}
 
 	async getPhotoboothBalance(
-		...param: Parameters<typeof LINEStruct.getPhotoboothBalance_args>
-	): Promise<LINETypes.getPhotoboothBalance_result["success"]> {
+		param: StructInit<StructOf<"getPhotoboothBalance_args">> = {},
+	): Promise<NonNullable<StructOf<"getPhotoboothBalance_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPhotoboothBalance_args(...param),
+			createStruct("getPhotoboothBalance_args", param),
 			"getPhotoboothBalance",
 			this.protocolType,
 			true,
@@ -218,10 +222,10 @@ export class CallService implements BaseService {
 	}
 
 	async getCallStatus(
-		...param: Parameters<typeof LINEStruct.getCallStatus_args>
-	): Promise<LINETypes.getCallStatus_result["success"]> {
+		param: StructInit<StructOf<"getCallStatus_args">> = {},
+	): Promise<NonNullable<StructOf<"getCallStatus_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCallStatus_args(...param),
+			createStruct("getCallStatus_args", param),
 			"getCallStatus",
 			this.protocolType,
 			true,

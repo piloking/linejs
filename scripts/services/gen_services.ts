@@ -119,12 +119,14 @@ function emitModule(
 
 	const methodBodies = included
 		.map((name) => {
-			const ret = hasSuccessField(name, thrift) ? `LINETypes.${name}_result["success"]` : "void";
+			const ret = hasSuccessField(name, thrift)
+				? `NonNullable<StructOf<"${name}_result">["success"]>`
+				: "void";
 			return `	async ${name}(
-		...param: Parameters<typeof LINEStruct.${name}_args>
+		param: StructInit<StructOf<"${name}_args">> = {}
 	): Promise<${ret}> {
 		return await this.client.request.request(
-			LINEStruct.${name}_args(...param),
+			createStruct("${name}_args", param),
 			"${name}",
 			this.protocolType,
 			true,
@@ -140,10 +142,13 @@ function emitModule(
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class ${serviceClassName} implements BaseService {
 	client: BaseClient;

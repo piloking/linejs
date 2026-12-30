@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class MultiProfileService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class MultiProfileService implements BaseService {
 	}
 
 	async deleteMultiProfile(
-		...param: Parameters<typeof LINEStruct.deleteMultiProfile_args>
-	): Promise<LINETypes.deleteMultiProfile_result["success"]> {
+		param: StructInit<StructOf<"deleteMultiProfile_args">> = {},
+	): Promise<NonNullable<StructOf<"deleteMultiProfile_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.deleteMultiProfile_args(...param),
+			createStruct("deleteMultiProfile_args", param),
 			"deleteMultiProfile",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class MultiProfileService implements BaseService {
 	}
 
 	async getMappedProfileIds(
-		...param: Parameters<typeof LINEStruct.getMappedProfileIds_args>
-	): Promise<LINETypes.getMappedProfileIds_result["success"]> {
+		param: StructInit<StructOf<"getMappedProfileIds_args">> = {},
+	): Promise<NonNullable<StructOf<"getMappedProfileIds_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getMappedProfileIds_args(...param),
+			createStruct("getMappedProfileIds_args", param),
 			"getMappedProfileIds",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class MultiProfileService implements BaseService {
 	}
 
 	async mapProfileToUsers(
-		...param: Parameters<typeof LINEStruct.mapProfileToUsers_args>
-	): Promise<LINETypes.mapProfileToUsers_result["success"]> {
+		param: StructInit<StructOf<"mapProfileToUsers_args">> = {},
+	): Promise<NonNullable<StructOf<"mapProfileToUsers_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.mapProfileToUsers_args(...param),
+			createStruct("mapProfileToUsers_args", param),
 			"mapProfileToUsers",
 			this.protocolType,
 			true,
@@ -55,10 +58,10 @@ export class MultiProfileService implements BaseService {
 	}
 
 	async updateProfileAttributes(
-		...param: Parameters<typeof LINEStruct.updateProfileAttributes_args>
+		param: StructInit<StructOf<"updateProfileAttributes_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.updateProfileAttributes_args(...param),
+			createStruct("updateProfileAttributes_args", param),
 			"updateProfileAttributes",
 			this.protocolType,
 			true,
@@ -67,10 +70,10 @@ export class MultiProfileService implements BaseService {
 	}
 
 	async createMultiProfile(
-		...param: Parameters<typeof LINEStruct.createMultiProfile_args>
-	): Promise<LINETypes.createMultiProfile_result["success"]> {
+		param: StructInit<StructOf<"createMultiProfile_args">> = {},
+	): Promise<NonNullable<StructOf<"createMultiProfile_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.createMultiProfile_args(...param),
+			createStruct("createMultiProfile_args", param),
 			"createMultiProfile",
 			this.protocolType,
 			true,
@@ -79,10 +82,10 @@ export class MultiProfileService implements BaseService {
 	}
 
 	async getProfile(
-		...param: Parameters<typeof LINEStruct.getProfile_args>
-	): Promise<LINETypes.getProfile_result["success"]> {
+		param: StructInit<StructOf<"getProfile_args">> = {},
+	): Promise<NonNullable<StructOf<"getProfile_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getProfile_args(...param),
+			createStruct("getProfile_args", param),
 			"getProfile",
 			this.protocolType,
 			true,
@@ -91,10 +94,10 @@ export class MultiProfileService implements BaseService {
 	}
 
 	async getUsersMappedByProfile(
-		...param: Parameters<typeof LINEStruct.getUsersMappedByProfile_args>
-	): Promise<LINETypes.getUsersMappedByProfile_result["success"]> {
+		param: StructInit<StructOf<"getUsersMappedByProfile_args">> = {},
+	): Promise<NonNullable<StructOf<"getUsersMappedByProfile_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getUsersMappedByProfile_args(...param),
+			createStruct("getUsersMappedByProfile_args", param),
 			"getUsersMappedByProfile",
 			this.protocolType,
 			true,

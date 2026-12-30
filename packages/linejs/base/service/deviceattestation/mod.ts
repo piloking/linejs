@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class DeviceAttestationService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class DeviceAttestationService implements BaseService {
 	}
 
 	async getAssertionChallenge(
-		...param: Parameters<typeof LINEStruct.getAssertionChallenge_args>
-	): Promise<LINETypes.getAssertionChallenge_result["success"]> {
+		param: StructInit<StructOf<"getAssertionChallenge_args">> = {},
+	): Promise<NonNullable<StructOf<"getAssertionChallenge_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getAssertionChallenge_args(...param),
+			createStruct("getAssertionChallenge_args", param),
 			"getAssertionChallenge",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class DeviceAttestationService implements BaseService {
 	}
 
 	async getAttestationChallenge(
-		...param: Parameters<typeof LINEStruct.getAttestationChallenge_args>
-	): Promise<LINETypes.getAttestationChallenge_result["success"]> {
+		param: StructInit<StructOf<"getAttestationChallenge_args">> = {},
+	): Promise<NonNullable<StructOf<"getAttestationChallenge_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getAttestationChallenge_args(...param),
+			createStruct("getAttestationChallenge_args", param),
 			"getAttestationChallenge",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class DeviceAttestationService implements BaseService {
 	}
 
 	async verifyAssertion(
-		...param: Parameters<typeof LINEStruct.verifyAssertion_args>
-	): Promise<LINETypes.verifyAssertion_result["success"]> {
+		param: StructInit<StructOf<"verifyAssertion_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyAssertion_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyAssertion_args(...param),
+			createStruct("verifyAssertion_args", param),
 			"verifyAssertion",
 			this.protocolType,
 			true,
@@ -55,10 +58,10 @@ export class DeviceAttestationService implements BaseService {
 	}
 
 	async verifyAttestation(
-		...param: Parameters<typeof LINEStruct.verifyAttestation_args>
-	): Promise<LINETypes.verifyAttestation_result["success"]> {
+		param: StructInit<StructOf<"verifyAttestation_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyAttestation_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyAttestation_args(...param),
+			createStruct("verifyAttestation_args", param),
 			"verifyAttestation",
 			this.protocolType,
 			true,

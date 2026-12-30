@@ -1,8 +1,18 @@
-import type { Location, Message } from "@evex-dev/linejs-types";
 import { InternalError } from "../core/utils/error.ts";
 import * as LINETypes from "@evex-dev/linejs-types";
 import type { BaseClient } from "../core/mod.ts";
-import { ContentType } from "../thrift/readwrite/struct.ts";
+import {
+	createStruct,
+	decodeStruct,
+	type StructInit,
+	type StructOf,
+	ThriftStruct,
+	thriftEnumValue,
+} from "../thrift/mod.ts";
+
+/** E2EE message struct (fname/fid access, ThriftMap metadata). */
+export type Message = StructOf<"Message">;
+export type Location = StructInit<StructOf<"Location">> | StructOf<"Location">;
 import type { LooseType } from "../types.ts";
 import {
 	base64ToBytes,
@@ -86,9 +96,12 @@ export function buildE2EEV2Nonce(sequenceNumber: bigint): Uint8Array {
  * (linejs used to treat a missing version as "2".)
  */
 export function e2eeSpecVersionFromMetadata(
-	contentMetadata: Record<string, string> | undefined | null,
+	contentMetadata: Record<string, string> | ReadonlyMap<string, string> | undefined | null,
 ): 1 | 2 | undefined {
-	const raw = contentMetadata?.e2eeVersion;
+	const raw =
+		contentMetadata instanceof Map
+			? contentMetadata.get("e2eeVersion")
+			: (contentMetadata as Record<string, string> | undefined | null)?.e2eeVersion;
 	if (typeof raw !== "string" || !/^-?\d+$/.test(raw)) return undefined;
 	const value = Number(raw);
 	return value === 1 || value === 2 ? value : undefined;
@@ -504,7 +517,7 @@ export class E2EE {
 			if (keyId !== undefined) {
 				key = (await this.client.storage.get(cacheKey)) as string;
 			}
-			let receiverKeyData: LINETypes.E2EENegotiationResult;
+			let receiverKeyData: StructOf<"E2EENegotiationResult">;
 			if (!key) {
 				receiverKeyData = await this.client.talk.negotiateE2EEPublicKey({ mid });
 				const specVersion = receiverKeyData.specVersion;
@@ -512,14 +525,17 @@ export class E2EE {
 					throw new InternalError("Not support E2EE", `${mid}`);
 				}
 				const publicKey = receiverKeyData.publicKey;
-				const receiverKeyId = publicKey.keyId;
+				if (!publicKey) {
+					throw new InternalError("NoE2EEKey", `No E2EE public key negotiated for ${mid}`);
+				}
+				const receiverKeyId = publicKey.keyId as number;
 				await this.saveE2EEUsableInfo(mid, {
 					currentKeyId: receiverKeyId,
 					specVersion,
 					allowedTypes: normalizeAllowedTypes(receiverKeyData.allowedTypes),
 				});
 				if (keyId === undefined || receiverKeyId == keyId) {
-					key = bytesToBase64(toBytes(publicKey.keyData));
+					key = bytesToBase64(toBytes(publicKey.keyData as Uint8Array));
 					await this.client.storage.set(`e2eePublicKeys:${mid}:${receiverKeyId}`, key);
 				} else {
 					throw new InternalError(
@@ -545,7 +561,7 @@ export class E2EE {
 			if (cached) {
 				return cached;
 			}
-			let e2eeGroupSharedKey: LINETypes.Pb1_U3 | undefined;
+			let e2eeGroupSharedKey: StructOf<"Pb1_U3"> | undefined;
 			if (requestedKeyId !== undefined) {
 				// LINE rotates a group's shared key whenever the membership
 				// changes, so a message must be decrypted with the generation
@@ -581,6 +597,9 @@ export class E2EE {
 						throw error;
 					}
 				}
+			}
+			if (!e2eeGroupSharedKey) {
+				throw new InternalError("NoE2EEKey", `No E2EE group shared key for ${mid}`);
 			}
 			return await this.unwrapE2EEGroupSharedKey(mid, e2eeGroupSharedKey);
 		}
@@ -618,13 +637,13 @@ export class E2EE {
 	 *  wrapped shared key — the same for a keyed and for a last-key fetch. */
 	private async unwrapE2EEGroupSharedKey(
 		mid: string,
-		e2eeGroupSharedKey: LINETypes.Pb1_U3,
+		e2eeGroupSharedKey: StructOf<"Pb1_U3">,
 	): Promise<GroupKey> {
-		const groupKeyId = e2eeGroupSharedKey.groupKeyId;
-		const creator = e2eeGroupSharedKey.creator;
-		const creatorKeyId = e2eeGroupSharedKey.creatorKeyId;
-		const receiverKeyId = e2eeGroupSharedKey.receiverKeyId;
-		const encryptedSharedKey = toBytes(e2eeGroupSharedKey.encryptedSharedKey);
+		const groupKeyId = e2eeGroupSharedKey.groupKeyId as number;
+		const creator = e2eeGroupSharedKey.creator as string;
+		const creatorKeyId = e2eeGroupSharedKey.creatorKeyId as number;
+		const receiverKeyId = e2eeGroupSharedKey.receiverKeyId as number;
+		const encryptedSharedKey = toBytes(e2eeGroupSharedKey.encryptedSharedKey as Uint8Array);
 		const selfKey = base64ToBytes((await this.getE2EESelfKeyDataByKeyId(receiverKeyId))["privKey"]);
 		const creatorKey = await this.getE2EELocalPublicKey(creator, creatorKeyId);
 
@@ -649,7 +668,7 @@ export class E2EE {
 		// allowed content types decide how later sends are encrypted.
 		await this.saveE2EEUsableInfo(mid, {
 			currentKeyId: groupKeyId,
-			specVersion: e2eeGroupSharedKey.specVersion,
+			specVersion: e2eeGroupSharedKey.specVersion as number,
 			allowedTypes: normalizeAllowedTypes(e2eeGroupSharedKey.allowedTypes),
 		});
 		await this.client.storage.set(`e2eeGroupKeys:${mid}:${groupKeyId}`, { ...data });
@@ -658,14 +677,14 @@ export class E2EE {
 		await this.client.storage.set(`e2eeGroupKeys:${mid}`, { ...data });
 		return data;
 	}
-	public async tryRegisterE2EEGroupKey(chatMid: string): Promise<LINETypes.Pb1_U3> {
+	public async tryRegisterE2EEGroupKey(chatMid: string): Promise<StructOf<"Pb1_U3">> {
 		const e2eePublicKeys = await this.client.talk.getLastE2EEPublicKeys({
 			chatMid,
 		});
 		const members: string[] = [];
 		const keyIds: number[] = [];
 		const encryptedSharedKeys: Uint8Array[] = [];
-		const selfKeyId = e2eePublicKeys[this.client.profile!.mid].keyId;
+		const selfKeyId = e2eePublicKeys.get(this.client.profile!.mid)?.keyId as number;
 		const selfKeyData = await this.getE2EESelfKeyDataByKeyId(selfKeyId);
 		if (!selfKeyData) {
 			throw new InternalError(
@@ -678,14 +697,13 @@ export class E2EE {
 		// over all 256 bits of the scalar without clamping, so an unclamped key
 		// gives them different message keys than linejs (#301).
 		const private_key = clampX25519(randomBytes(32));
-		for (const mid in e2eePublicKeys) {
-			if (Object.prototype.hasOwnProperty.call(e2eePublicKeys, mid)) {
-				const key = e2eePublicKeys[mid];
+		for (const [mid, key] of e2eePublicKeys) {
+			{
 				members.push(mid);
-				const { keyId, keyData } = key;
+				const keyId = key.keyId as number;
 				keyIds.push(keyId);
 
-				const aesKey = await this.generateSharedSecret(selfKey, toBytes(keyData));
+				const aesKey = await this.generateSharedSecret(selfKey, toBytes(key.keyData as Uint8Array));
 				const aes_key = await this.getSHA256Sum(aesKey, "Key");
 				const aes_iv = this.xor(await this.getSHA256Sum(aesKey, "IV"));
 				const encryptedSharedKey = await aesCbcEncrypt(aes_key, aes_iv, private_key);
@@ -780,7 +798,20 @@ export class E2EE {
 		  }
 		| undefined
 	> {
-		if (data.encryptedKeyChain) {
+		// Login flows hand over metaData["e2eeInfo"] (a JSON string), a
+		// ThriftStruct, or a plain object depending on the path.
+		if (typeof data === "string") {
+			try {
+				data = JSON.parse(data);
+			} catch {
+				return undefined;
+			}
+		} else if (data instanceof ThriftStruct) {
+			data = data.$toPlain();
+		} else if (data instanceof Map) {
+			data = Object.fromEntries(data);
+		}
+		if (data?.encryptedKeyChain) {
 			const encryptedKeyChain = base64ToBytes(data.encryptedKeyChain);
 			const keyId = data.keyId;
 			const publicKey = base64ToBytes(data.publicKey);
@@ -840,14 +871,14 @@ export class E2EE {
 		const keychainData = await aesCbcDecrypt(aesKey, aesIv, encryptedKeyChain, {
 			padding: false,
 		});
-		const entries = this.client.thrift.readThriftStruct(keychainData)[1];
+		const entries = decodeStruct(keychainData).$get(1);
 		if (!Array.isArray(entries) || entries.length === 0) {
 			throw new InternalError("NoE2EEKey", "Login keychain is empty or malformed");
 		}
 		const seen = new Set<number>();
 		const result: Array<{ keyId: number; privKey: Uint8Array; pubKey: Uint8Array }> = [];
-		for (const entry of entries) {
-			const keyId = entry[2];
+		for (const entry of entries as ThriftStruct[]) {
+			const keyId = entry.$get(2) as number;
 			if (!Number.isInteger(keyId) || seen.has(keyId)) {
 				throw new InternalError(
 					"NoE2EEKey",
@@ -855,8 +886,8 @@ export class E2EE {
 				);
 			}
 			seen.add(keyId);
-			const pubKey = toBytes(entry[4]);
-			const privKey = toBytes(entry[5]);
+			const pubKey = toBytes(entry.$get(4) as Uint8Array);
+			const privKey = toBytes(entry.$get(5) as Uint8Array);
 			if (
 				privKey.length !== 32 ||
 				pubKey.length !== 32 ||
@@ -983,7 +1014,7 @@ export class E2EE {
 		contentType: LINETypes.ContentType = 0,
 		specVersion = 2,
 	): Promise<Uint8Array[]> {
-		contentType = ContentType(contentType) ?? 0;
+		const contentTypeValue = thriftEnumValue("ContentType", contentType) ?? 0;
 		const _from = this.client.profile?.mid as string;
 		const selfKeyData = await this.getE2EESelfKeyData(_from);
 
@@ -1022,7 +1053,7 @@ export class E2EE {
 				specVersion,
 				allowedTypes,
 			});
-			const receiverKeyDataBuffer = toBytes(publicKey.keyData);
+			const receiverKeyDataBuffer = toBytes(publicKey.keyData as Uint8Array);
 			keyData = await this.generateSharedSecret(privateKey, receiverKeyDataBuffer);
 		} else {
 			const groupK = (await this.getE2EELocalPublicKey(to, undefined)) as GroupKey;
@@ -1043,12 +1074,12 @@ export class E2EE {
 			}
 			allowedTypes = usableInfo?.allowedTypes;
 		}
-		this.assertContentTypeAllowed(to, allowedTypes, contentType);
+		this.assertContentTypeAllowed(to, allowedTypes, contentTypeValue);
 		// V2 nonce sequence numbers are per destination, persisted and
 		// pre-incremented before encrypting, as in the LINE apps.
 		const options =
 			specVersion === 2 ? { sequenceNumber: await this.nextE2EESequenceNumber(to) } : {};
-		if (contentType === LINETypes.enums.ContentType.LOCATION && typeof data === "object") {
+		if (contentTypeValue === LINETypes.enums.ContentType.LOCATION && typeof data === "object") {
 			return await this.encryptE2EELocationMessage(
 				senderKeyId,
 				receiverKeyId,
@@ -1079,7 +1110,7 @@ export class E2EE {
 				data,
 				to,
 				_from,
-				contentType,
+				contentTypeValue,
 				options,
 			);
 		}
@@ -1224,7 +1255,9 @@ export class E2EE {
 				senderKeyId,
 				receiverKeyId,
 				keyData,
-				JSON.stringify({ location: location }),
+				JSON.stringify({
+					location: location instanceof ThriftStruct ? location.$toPlain() : location,
+				}),
 			);
 		}
 		if (specVersion !== 2) {
@@ -1234,7 +1267,11 @@ export class E2EE {
 		const gcmKey = await this.getSHA256Sum(keyData, salt, "Key");
 		const aad = this.generateAAD(to, _from, senderKeyId, receiverKeyId, specVersion, 15);
 		const sign = buildE2EEV2Nonce(this.#resolveSequenceNumber(to, options.sequenceNumber));
-		const data = utf8Encode(JSON.stringify({ location: location }));
+		const data = utf8Encode(
+			JSON.stringify({
+				location: location instanceof ThriftStruct ? location.$toPlain() : location,
+			}),
+		);
 		const encData = await this.encryptE2EEMessageV2(data, gcmKey, sign, aad);
 
 		const bSenderKeyId = this.getIntBytes(senderKeyId);
@@ -1299,10 +1336,12 @@ export class E2EE {
 		) {
 			const [text, meta] = await this.decryptE2EETextMessage(messageObj);
 			messageObj.text = text;
+			// contentMetadata is a ThriftMap; the setter converts the
+			// plain record back.
 			messageObj.contentMetadata = {
-				...messageObj.contentMetadata,
+				...Object.fromEntries(messageObj.contentMetadata ?? []),
 				...meta,
-			};
+			} as Message["contentMetadata"];
 		} else if (
 			(messageObj.contentType === "LOCATION" ||
 				messageObj.contentType === LINETypes.enums.ContentType.LOCATION) &&
@@ -1318,8 +1357,8 @@ export class E2EE {
 		messageObj: Message,
 		isSelf = false,
 	): Promise<[string, Record<string, string>]> {
-		const _from = messageObj.from;
-		const to = messageObj.to;
+		const _from = messageObj.from as string;
+		const to = messageObj.to as string;
 		if (_from === this.client.profile?.mid) {
 			isSelf = true;
 		}
@@ -1329,9 +1368,9 @@ export class E2EE {
 		// the numeric value the AAD carries.
 		const contentType =
 			typeof messageObj.contentType === "string"
-				? LINETypes.enums.ContentType[messageObj.contentType]
+				? thriftEnumValue("ContentType", messageObj.contentType)
 				: messageObj.contentType;
-		const chunks = messageObj.chunks.map((chunk) =>
+		const chunks = (messageObj.chunks ?? []).map((chunk: Uint8Array) =>
 			typeof chunk === "string" ? utf8Encode(chunk) : chunk,
 		);
 		const senderKeyId = byte2int(chunks[3]);
@@ -1400,7 +1439,10 @@ export class E2EE {
 		}
 		return [text, meta];
 	}
-	public async decryptE2EELocationMessage(messageObj: Message, isSelf = false): Promise<Location> {
+	public async decryptE2EELocationMessage(
+		messageObj: Message,
+		isSelf = false,
+	): Promise<StructOf<"Location">> {
 		const _from = messageObj.from;
 		if (_from === this.client.profile?.mid) {
 			isSelf = true;
@@ -1408,15 +1450,15 @@ export class E2EE {
 		const to = messageObj.to;
 		const toType = messageObj.toType;
 		const specVersion = this.#specVersionOrThrow(messageObj);
-		// Incoming messages carry the enum *name* (e.g. "LOCATION") because
-		// rename_thrift maps numeric enums back to strings. The AAD needs the
+		// Incoming messages carry the enum *name* (e.g. "LOCATION"):
+		// ThriftStruct enum fields decode to name strings. The AAD needs the
 		// numeric value (LOCATION = 15) — passing the string through produced
 		// NaN → 0 in getIntBytes, so decryption always failed GCM auth.
 		const contentType =
 			typeof messageObj.contentType === "string"
-				? LINETypes.enums.ContentType[messageObj.contentType]
+				? thriftEnumValue("ContentType", messageObj.contentType)
 				: messageObj.contentType;
-		const chunks = messageObj.chunks.map((chunk) =>
+		const chunks = (messageObj.chunks ?? []).map((chunk: Uint8Array) =>
 			typeof chunk === "string" ? utf8Encode(chunk) : chunk,
 		);
 
@@ -1467,14 +1509,14 @@ export class E2EE {
 			decrypted = await this.decryptE2EEMessageV1(chunks, privK, pubK, isGroupKey);
 		}
 
-		return decrypted.location || undefined;
+		return decrypted.location ? createStruct("Location", decrypted.location) : (undefined as never);
 	}
 	public async decryptE2EEDataMessage(
 		messageObj: Message,
 		isSelf = false,
 	): Promise<Record<string, LooseType>> {
-		const _from = messageObj.from;
-		const to = messageObj.to;
+		const _from = messageObj.from as string;
+		const to = messageObj.to as string;
 		if (_from === this.client.profile?.mid) {
 			isSelf = true;
 		}
@@ -1482,9 +1524,9 @@ export class E2EE {
 		const specVersion = this.#specVersionOrThrow(messageObj);
 		const contentType =
 			typeof messageObj.contentType === "string"
-				? LINETypes.enums.ContentType[messageObj.contentType]
+				? thriftEnumValue("ContentType", messageObj.contentType)
 				: messageObj.contentType;
-		const chunks = messageObj.chunks.map((chunk) =>
+		const chunks = (messageObj.chunks ?? []).map((chunk: Uint8Array) =>
 			typeof chunk === "string" ? utf8Encode(chunk) : chunk,
 		);
 

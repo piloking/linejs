@@ -2,7 +2,9 @@ import { base64ToBytes, bytesToBase64, utf8Encode } from "../core/bytes.ts";
 import { type BaseClient, InternalError } from "../core/mod.ts";
 import { chunkDigests } from "../e2ee/mod.ts";
 import { MimeType } from "./mime.ts";
-import type { Message } from "@evex-dev/linejs-types";
+import type { StructOf } from "../thrift/mod.ts";
+
+type Message = StructOf<"Message">;
 import { writeStruct } from "../thrift/readwrite/write.ts";
 import { TBinaryProtocol } from "../thrift/readwrite/protocol.ts";
 import {
@@ -544,7 +546,7 @@ export class LineObs {
 	}
 
 	public async downloadMediaByE2EE(message: Message): Promise<File | null> {
-		if (!(message.to[0] === "u" || message.to[0] === "c")) {
+		if (!(message.to?.[0] === "u" || message.to?.[0] === "c")) {
 			throw new InternalError("ObsError", "Invalid mid");
 		}
 		const { id, contentMetadata, chunks } = message;
@@ -568,8 +570,8 @@ export class LineObs {
 			),
 		);
 		const data = await this.downloadObjectForService({
-			oid: contentMetadata.OID,
-			obsPath: "talk/" + contentMetadata.SID,
+			oid: contentMetadata?.get("OID") as string,
+			obsPath: "talk/" + contentMetadata?.get("SID"),
 			addHeaders: { "X-Talk-Meta": talkMeta },
 		});
 		const fileData = new File(

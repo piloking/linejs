@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class HomeSafetyCheckService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class HomeSafetyCheckService implements BaseService {
 	}
 
 	async deleteSafetyStatus(
-		...param: Parameters<typeof LINEStruct.deleteSafetyStatus_args>
+		param: StructInit<StructOf<"deleteSafetyStatus_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.deleteSafetyStatus_args(...param),
+			createStruct("deleteSafetyStatus_args", param),
 			"deleteSafetyStatus",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class HomeSafetyCheckService implements BaseService {
 	}
 
 	async getDisasterCases(
-		...param: Parameters<typeof LINEStruct.getDisasterCases_args>
-	): Promise<LINETypes.getDisasterCases_result["success"]> {
+		param: StructInit<StructOf<"getDisasterCases_args">> = {},
+	): Promise<NonNullable<StructOf<"getDisasterCases_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getDisasterCases_args(...param),
+			createStruct("getDisasterCases_args", param),
 			"getDisasterCases",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class HomeSafetyCheckService implements BaseService {
 	}
 
 	async updateSafetyStatus(
-		...param: Parameters<typeof LINEStruct.updateSafetyStatus_args>
+		param: StructInit<StructOf<"updateSafetyStatus_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.updateSafetyStatus_args(...param),
+			createStruct("updateSafetyStatus_args", param),
 			"updateSafetyStatus",
 			this.protocolType,
 			true,

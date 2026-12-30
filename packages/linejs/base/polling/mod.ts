@@ -1,6 +1,10 @@
 import type { BaseClient } from "../core/mod.ts";
 import { classifyError } from "../core/utils/errors.ts";
-import type { Operation, SquareEvent } from "@evex-dev/linejs-types";
+import type { StructOf } from "../thrift/mod.ts";
+
+/** Talk sync operation (`Operation` in line_types is this schema struct). */
+export type Operation = StructOf<"Pb1_C13154r6">;
+export type SquareEvent = StructOf<"SquareEvent">;
 import {
 	DEFAULT_SYNC_DATA_KEY,
 	detectRevisionGap,
@@ -181,7 +185,7 @@ export class Polling {
 		});
 		this.#squareContinuationToken = response.continuationToken;
 		this.updateSyncData({ square: response.syncToken });
-		return response.events;
+		return response.events ?? [];
 	}
 
 	async #pollTalkOnce(): Promise<Operation[]> {
@@ -394,10 +398,7 @@ export class Polling {
 					!this.#pusherStopped
 				) {
 					await this.#pollFallbackOnce();
-					await this.#sleepUnlessStopped(
-						this.options.fallbackPollIntervalMs ?? 10000,
-						generation,
-					);
+					await this.#sleepUnlessStopped(this.options.fallbackPollIntervalMs ?? 10000, generation);
 				}
 			} finally {
 				if (fallbackGeneration === this.#fallbackGeneration) {

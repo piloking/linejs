@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class CoinService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class CoinService implements BaseService {
 	}
 
 	async getTotalCoinBalance(
-		...param: Parameters<typeof LINEStruct.getTotalCoinBalance_args>
-	): Promise<LINETypes.getTotalCoinBalance_result["success"]> {
+		param: StructInit<StructOf<"getTotalCoinBalance_args">> = {},
+	): Promise<NonNullable<StructOf<"getTotalCoinBalance_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getTotalCoinBalance_args(...param),
+			createStruct("getTotalCoinBalance_args", param),
 			"getTotalCoinBalance",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class CoinService implements BaseService {
 	}
 
 	async getCoinPurchaseHistory(
-		...param: Parameters<typeof LINEStruct.getCoinPurchaseHistory_args>
-	): Promise<LINETypes.getCoinPurchaseHistory_result["success"]> {
+		param: StructInit<StructOf<"getCoinPurchaseHistory_args">> = {},
+	): Promise<NonNullable<StructOf<"getCoinPurchaseHistory_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCoinPurchaseHistory_args(...param),
+			createStruct("getCoinPurchaseHistory_args", param),
 			"getCoinPurchaseHistory",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class CoinService implements BaseService {
 	}
 
 	async getCoinProducts(
-		...param: Parameters<typeof LINEStruct.getCoinProducts_args>
-	): Promise<LINETypes.getCoinProducts_result["success"]> {
+		param: StructInit<StructOf<"getCoinProducts_args">> = {},
+	): Promise<NonNullable<StructOf<"getCoinProducts_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCoinProducts_args(...param),
+			createStruct("getCoinProducts_args", param),
 			"getCoinProducts",
 			this.protocolType,
 			true,
@@ -55,10 +58,10 @@ export class CoinService implements BaseService {
 	}
 
 	async reserveCoinPurchase(
-		...param: Parameters<typeof LINEStruct.reserveCoinPurchase_args>
-	): Promise<LINETypes.reserveCoinPurchase_result["success"]> {
+		param: StructInit<StructOf<"reserveCoinPurchase_args">> = {},
+	): Promise<NonNullable<StructOf<"reserveCoinPurchase_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.reserveCoinPurchase_args(...param),
+			createStruct("reserveCoinPurchase_args", param),
 			"reserveCoinPurchase",
 			this.protocolType,
 			true,
@@ -67,10 +70,10 @@ export class CoinService implements BaseService {
 	}
 
 	async getCoinUseAndRefundHistory(
-		...param: Parameters<typeof LINEStruct.getCoinUseAndRefundHistory_args>
-	): Promise<LINETypes.getCoinUseAndRefundHistory_result["success"]> {
+		param: StructInit<StructOf<"getCoinUseAndRefundHistory_args">> = {},
+	): Promise<NonNullable<StructOf<"getCoinUseAndRefundHistory_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCoinUseAndRefundHistory_args(...param),
+			createStruct("getCoinUseAndRefundHistory_args", param),
 			"getCoinUseAndRefundHistory",
 			this.protocolType,
 			true,

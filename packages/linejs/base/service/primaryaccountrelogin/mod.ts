@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class PrimaryAccountReLoginService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class PrimaryAccountReLoginService implements BaseService {
 	}
 
 	async createSession(
-		...param: Parameters<typeof LINEStruct.createSession_args>
-	): Promise<LINETypes.createSession_result["success"]> {
+		param: StructInit<StructOf<"createSession_args">> = {},
+	): Promise<NonNullable<StructOf<"createSession_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.createSession_args(...param),
+			createStruct("createSession_args", param),
 			"createSession",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class PrimaryAccountReLoginService implements BaseService {
 	}
 
 	async getCountryInfo(
-		...param: Parameters<typeof LINEStruct.getCountryInfo_args>
-	): Promise<LINETypes.getCountryInfo_result["success"]> {
+		param: StructInit<StructOf<"getCountryInfo_args">> = {},
+	): Promise<NonNullable<StructOf<"getCountryInfo_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCountryInfo_args(...param),
+			createStruct("getCountryInfo_args", param),
 			"getCountryInfo",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class PrimaryAccountReLoginService implements BaseService {
 	}
 
 	async getPhoneVerifMethodV2(
-		...param: Parameters<typeof LINEStruct.getPhoneVerifMethodV2_args>
-	): Promise<LINETypes.getPhoneVerifMethodV2_result["success"]> {
+		param: StructInit<StructOf<"getPhoneVerifMethodV2_args">> = {},
+	): Promise<NonNullable<StructOf<"getPhoneVerifMethodV2_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPhoneVerifMethodV2_args(...param),
+			createStruct("getPhoneVerifMethodV2_args", param),
 			"getPhoneVerifMethodV2",
 			this.protocolType,
 			true,
@@ -55,10 +58,10 @@ export class PrimaryAccountReLoginService implements BaseService {
 	}
 
 	async requestToSendPhonePinCode(
-		...param: Parameters<typeof LINEStruct.requestToSendPhonePinCode_args>
-	): Promise<LINETypes.requestToSendPhonePinCode_result["success"]> {
+		param: StructInit<StructOf<"requestToSendPhonePinCode_args">> = {},
+	): Promise<NonNullable<StructOf<"requestToSendPhonePinCode_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.requestToSendPhonePinCode_args(...param),
+			createStruct("requestToSendPhonePinCode_args", param),
 			"requestToSendPhonePinCode",
 			this.protocolType,
 			true,
@@ -67,10 +70,10 @@ export class PrimaryAccountReLoginService implements BaseService {
 	}
 
 	async verifyEapLogin(
-		...param: Parameters<typeof LINEStruct.verifyEapLogin_args>
-	): Promise<LINETypes.verifyEapLogin_result["success"]> {
+		param: StructInit<StructOf<"verifyEapLogin_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyEapLogin_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyEapLogin_args(...param),
+			createStruct("verifyEapLogin_args", param),
 			"verifyEapLogin",
 			this.protocolType,
 			true,
@@ -79,10 +82,10 @@ export class PrimaryAccountReLoginService implements BaseService {
 	}
 
 	async verifyPhonePinCode(
-		...param: Parameters<typeof LINEStruct.verifyPhonePinCode_args>
-	): Promise<LINETypes.verifyPhonePinCode_result["success"]> {
+		param: StructInit<StructOf<"verifyPhonePinCode_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyPhonePinCode_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyPhonePinCode_args(...param),
+			createStruct("verifyPhonePinCode_args", param),
 			"verifyPhonePinCode",
 			this.protocolType,
 			true,

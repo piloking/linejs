@@ -1,9 +1,20 @@
 // For Square (chat, etc)
 
-import { LINEStruct, type ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type StructInit,
+	type StructOf,
+	type ProtocolKey,
+} from "../../thrift/mod.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
 import type { BaseClient } from "../../core/mod.ts";
 import type { BaseService } from "../types.ts";
+
+/** A fetched SquareMember struct, its plain init, or a member mid. */
+export type SquareMemberInput =
+	| string
+	| StructInit<StructOf<"SquareMember">>
+	| StructOf<"SquareMember">;
 
 export class SquareService implements BaseService {
 	client: BaseClient;
@@ -14,10 +25,10 @@ export class SquareService implements BaseService {
 		this.client = client;
 	}
 	async inviteIntoSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_inviteIntoSquareChat_args>
-	): Promise<LINETypes.SquareService_inviteIntoSquareChat_result["success"]> {
+		param: StructInit<StructOf<"SquareService_inviteIntoSquareChat_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_inviteIntoSquareChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_inviteIntoSquareChat_args(...param),
+			createStruct("SquareService_inviteIntoSquareChat_args", param),
 			"inviteIntoSquareChat",
 			this.protocolType,
 			true,
@@ -26,10 +37,10 @@ export class SquareService implements BaseService {
 	}
 
 	async inviteToSquare(
-		...param: Parameters<typeof LINEStruct.SquareService_inviteToSquare_args>
-	): Promise<LINETypes.SquareService_inviteToSquare_result["success"]> {
+		param: StructInit<StructOf<"SquareService_inviteToSquare_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_inviteToSquare_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_inviteToSquare_args(...param),
+			createStruct("SquareService_inviteToSquare_args", param),
 			"inviteToSquare",
 			this.protocolType,
 			true,
@@ -42,9 +53,9 @@ export class SquareService implements BaseService {
 			limit?: number;
 			continuationToken?: string;
 		} = {},
-	): Promise<LINETypes.SquareService_getJoinedSquares_result["success"]> {
+	): Promise<NonNullable<StructOf<"SquareService_getJoinedSquares_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getJoinedSquares_args({
+			createStruct("SquareService_getJoinedSquares_args", {
 				request: { limit: 100, ...options },
 			}),
 			"getJoinedSquares",
@@ -55,10 +66,10 @@ export class SquareService implements BaseService {
 	}
 
 	async markAsRead(
-		...param: Parameters<typeof LINEStruct.SquareService_markAsRead_args>
-	): Promise<LINETypes.SquareService_markAsRead_result["success"]> {
+		param: StructInit<StructOf<"SquareService_markAsRead_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_markAsRead_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_markAsRead_args(...param),
+			createStruct("SquareService_markAsRead_args", param),
 			"markAsRead",
 			this.protocolType,
 			true,
@@ -67,10 +78,10 @@ export class SquareService implements BaseService {
 	}
 
 	async reactToMessage(
-		...param: Parameters<typeof LINEStruct.SquareService_reactToMessage_args>
-	): Promise<LINETypes.SquareService_reactToMessage_result["success"]> {
+		param: StructInit<StructOf<"SquareService_reactToMessage_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_reactToMessage_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reactToMessage_args(...param),
+			createStruct("SquareService_reactToMessage_args", param),
 			"reactToMessage",
 			this.protocolType,
 			true,
@@ -79,10 +90,12 @@ export class SquareService implements BaseService {
 	}
 
 	async findSquareByInvitationTicket(
-		...param: Parameters<typeof LINEStruct.SquareService_findSquareByInvitationTicket_args>
-	): Promise<LINETypes.SquareService_findSquareByInvitationTicket_result["success"]> {
+		param: StructInit<StructOf<"SquareService_findSquareByInvitationTicket_args">> = {},
+	): Promise<
+		NonNullable<StructOf<"SquareService_findSquareByInvitationTicket_result">["success"]>
+	> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_findSquareByInvitationTicket_args(...param),
+			createStruct("SquareService_findSquareByInvitationTicket_args", param),
 			"findSquareByInvitationTicket",
 			this.protocolType,
 			true,
@@ -94,10 +107,10 @@ export class SquareService implements BaseService {
 		syncToken?: string;
 		continuationToken?: string;
 		limit?: number;
-		subscriptionId?: number;
-	}): Promise<LINETypes.SquareService_fetchMyEvents_result["success"]> {
+		subscriptionId?: number | bigint;
+	}): Promise<NonNullable<StructOf<"SquareService_fetchMyEvents_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_fetchMyEvents_args({
+			createStruct("SquareService_fetchMyEvents_args", {
 				request: {
 					limit: 100,
 					...options,
@@ -128,9 +141,9 @@ export class SquareService implements BaseService {
 		inclusive?: LINETypes.BooleanState;
 		continuationToken?: string;
 		fetchType?: LINETypes.FetchType;
-	}): Promise<LINETypes.SquareService_fetchSquareChatEvents_result["success"]> {
+	}): Promise<NonNullable<StructOf<"SquareService_fetchSquareChatEvents_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_fetchSquareChatEvents_args({
+			createStruct("SquareService_fetchSquareChatEvents_args", {
 				request: { limit: 100, ...options },
 			}),
 			"fetchSquareChatEvents",
@@ -146,10 +159,10 @@ export class SquareService implements BaseService {
 		contentType?: LINETypes.ContentType;
 		contentMetadata?: Record<string, string>;
 		relatedMessageId?: string;
-		location?: LINETypes.Location;
-	}): Promise<LINETypes.SquareService_sendMessage_result["success"]> {
+		location?: StructInit<StructOf<"Location">> | StructOf<"Location">;
+	}): Promise<NonNullable<StructOf<"SquareService_sendMessage_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_sendMessage_args({
+			createStruct("SquareService_sendMessage_args", {
 				request: {
 					reqSeq: await this.client.getReqseq("sq"),
 					squareChatMid: options.squareChatMid,
@@ -181,9 +194,9 @@ export class SquareService implements BaseService {
 
 	async getSquare(options: {
 		squareMid: string;
-	}): Promise<LINETypes.SquareService_getSquare_result["success"]> {
+	}): Promise<NonNullable<StructOf<"SquareService_getSquare_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquare_args({
+			createStruct("SquareService_getSquare_args", {
 				request: { mid: options.squareMid },
 			}),
 			"getSquare",
@@ -194,10 +207,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getJoinableSquareChats(
-		...param: Parameters<typeof LINEStruct.SquareService_getJoinableSquareChats_args>
-	): Promise<LINETypes.SquareService_getJoinableSquareChats_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getJoinableSquareChats_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getJoinableSquareChats_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getJoinableSquareChats_args(...param),
+			createStruct("SquareService_getJoinableSquareChats_args", param),
 			"getJoinableSquareChats",
 			this.protocolType,
 			true,
@@ -218,9 +231,9 @@ export class SquareService implements BaseService {
 		description?: string;
 		searchable?: boolean;
 		squareJoinMethodType?: LINETypes.SquareJoinMethodType;
-	}): Promise<LINETypes.SquareService_createSquare_result["success"]> {
+	}): Promise<NonNullable<StructOf<"SquareService_createSquare_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_createSquare_args({
+			createStruct("SquareService_createSquare_args", {
 				request: {
 					reqSeq: await this.client.getReqseq("sq"),
 					square: {
@@ -251,10 +264,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareChatAnnouncements(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareChatAnnouncements_args>
-	): Promise<LINETypes.SquareService_getSquareChatAnnouncements_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareChatAnnouncements_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareChatAnnouncements_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatAnnouncements_args(...param),
+			createStruct("SquareService_getSquareChatAnnouncements_args", param),
 			"getSquareChatAnnouncements",
 			this.protocolType,
 			true,
@@ -263,10 +276,10 @@ export class SquareService implements BaseService {
 	}
 
 	async leaveSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_leaveSquareChat_args>
-	): Promise<LINETypes.SquareService_leaveSquareChat_result["success"]> {
+		param: StructInit<StructOf<"SquareService_leaveSquareChat_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_leaveSquareChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_leaveSquareChat_args(...param),
+			createStruct("SquareService_leaveSquareChat_args", param),
 			"leaveSquareChat",
 			this.protocolType,
 			true,
@@ -275,10 +288,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareChatMember(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareChatMember_args>
-	): Promise<LINETypes.SquareService_getSquareChatMember_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareChatMember_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareChatMember_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatMember_args(...param),
+			createStruct("SquareService_getSquareChatMember_args", param),
 			"getSquareChatMember",
 			this.protocolType,
 			true,
@@ -287,10 +300,10 @@ export class SquareService implements BaseService {
 	}
 
 	async searchSquares(
-		...param: Parameters<typeof LINEStruct.SquareService_searchSquares_args>
-	): Promise<LINETypes.SquareService_searchSquares_result["success"]> {
+		param: StructInit<StructOf<"SquareService_searchSquares_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_searchSquares_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_searchSquares_args(...param),
+			createStruct("SquareService_searchSquares_args", param),
 			"searchSquares",
 			this.protocolType,
 			true,
@@ -299,10 +312,10 @@ export class SquareService implements BaseService {
 	}
 
 	async updateSquareFeatureSet(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareFeatureSet_args>
-	): Promise<LINETypes.SquareService_updateSquareFeatureSet_result["success"]> {
+		param: StructInit<StructOf<"SquareService_updateSquareFeatureSet_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareFeatureSet_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareFeatureSet_args(...param),
+			createStruct("SquareService_updateSquareFeatureSet_args", param),
 			"updateSquareFeatureSet",
 			this.protocolType,
 			true,
@@ -320,9 +333,9 @@ export class SquareService implements BaseService {
 		passCode?: string | undefined;
 		/** APPROVAL join method: answer stored as member.joinMessage. */
 		joinMessage?: string;
-	}): Promise<LINETypes.SquareService_joinSquare_result["success"]> {
+	}): Promise<NonNullable<StructOf<"SquareService_joinSquare_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_joinSquare_args({
+			createStruct("SquareService_joinSquare_args", {
 				request: {
 					squareMid: options.squareMid,
 					squareChatMid: options.squareChatMid,
@@ -346,10 +359,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getPopularKeywords(
-		...param: Parameters<typeof LINEStruct.SquareService_getPopularKeywords_args>
-	): Promise<LINETypes.SquareService_getPopularKeywords_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getPopularKeywords_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getPopularKeywords_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getPopularKeywords_args(...param),
+			createStruct("SquareService_getPopularKeywords_args", param),
 			"getPopularKeywords",
 			this.protocolType,
 			true,
@@ -358,10 +371,10 @@ export class SquareService implements BaseService {
 	}
 
 	async reportSquareMessage(
-		...param: Parameters<typeof LINEStruct.SquareService_reportSquareMessage_args>
-	): Promise<LINETypes.SquareService_reportSquareMessage_result["success"]> {
+		param: StructInit<StructOf<"SquareService_reportSquareMessage_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_reportSquareMessage_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reportSquareMessage_args(...param),
+			createStruct("SquareService_reportSquareMessage_args", param),
 			"reportSquareMessage",
 			this.protocolType,
 			true,
@@ -370,10 +383,10 @@ export class SquareService implements BaseService {
 	}
 
 	async updateSquareMemberRelation(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareMemberRelation_args>
-	): Promise<LINETypes.SquareService_updateSquareMemberRelation_result["success"]> {
+		param: StructInit<StructOf<"SquareService_updateSquareMemberRelation_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareMemberRelation_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareMemberRelation_args(...param),
+			createStruct("SquareService_updateSquareMemberRelation_args", param),
 			"updateSquareMemberRelation",
 			this.protocolType,
 			true,
@@ -382,10 +395,10 @@ export class SquareService implements BaseService {
 	}
 
 	async leaveSquare(
-		...param: Parameters<typeof LINEStruct.SquareService_leaveSquare_args>
-	): Promise<LINETypes.SquareService_leaveSquare_result["success"]> {
+		param: StructInit<StructOf<"SquareService_leaveSquare_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_leaveSquare_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_leaveSquare_args(...param),
+			createStruct("SquareService_leaveSquare_args", param),
 			"leaveSquare",
 			this.protocolType,
 			true,
@@ -394,10 +407,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareMemberRelations(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareMemberRelations_args>
-	): Promise<LINETypes.SquareService_getSquareMemberRelations_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareMemberRelations_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareMemberRelations_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareMemberRelations_args(...param),
+			createStruct("SquareService_getSquareMemberRelations_args", param),
 			"getSquareMemberRelations",
 			this.protocolType,
 			true,
@@ -406,10 +419,10 @@ export class SquareService implements BaseService {
 	}
 
 	async removeSubscriptions(
-		...param: Parameters<typeof LINEStruct.SquareService_removeSubscriptions_args>
-	): Promise<LINETypes.SquareService_removeSubscriptions_result["success"]> {
+		param: StructInit<StructOf<"SquareService_removeSubscriptions_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_removeSubscriptions_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_removeSubscriptions_args(...param),
+			createStruct("SquareService_removeSubscriptions_args", param),
 			"removeSubscriptions",
 			this.protocolType,
 			true,
@@ -418,10 +431,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareMembers_args>
-	): Promise<LINETypes.SquareService_getSquareMembers_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareMembers_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareMembers_args(...param),
+			createStruct("SquareService_getSquareMembers_args", param),
 			"getSquareMembers",
 			this.protocolType,
 			true,
@@ -430,10 +443,10 @@ export class SquareService implements BaseService {
 	}
 
 	async updateSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareChat_args>
-	): Promise<LINETypes.SquareService_updateSquareChat_result["success"]> {
+		param: StructInit<StructOf<"SquareService_updateSquareChat_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareChat_args(...param),
+			createStruct("SquareService_updateSquareChat_args", param),
 			"updateSquareChat",
 			this.protocolType,
 			true,
@@ -445,9 +458,9 @@ export class SquareService implements BaseService {
 		messageId: string;
 		squareChatMid: string;
 		threadMid?: string;
-	}): Promise<LINETypes.SquareService_destroyMessage_result["success"]> {
+	}): Promise<NonNullable<StructOf<"SquareService_destroyMessage_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_destroyMessage_args({
+			createStruct("SquareService_destroyMessage_args", {
 				request: {
 					messageId: options.messageId,
 					squareChatMid: options.squareChatMid,
@@ -462,10 +475,10 @@ export class SquareService implements BaseService {
 	}
 
 	async reportSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_reportSquareChat_args>
-	): Promise<LINETypes.SquareService_reportSquareChat_result["success"]> {
+		param: StructInit<StructOf<"SquareService_reportSquareChat_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_reportSquareChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reportSquareChat_args(...param),
+			createStruct("SquareService_reportSquareChat_args", param),
 			"reportSquareChat",
 			this.protocolType,
 			true,
@@ -477,9 +490,9 @@ export class SquareService implements BaseService {
 		messageId: string;
 		squareChatMid: string;
 		threadMid?: string;
-	}): Promise<LINETypes.SquareService_unsendMessage_result["success"]> {
+	}): Promise<NonNullable<StructOf<"SquareService_unsendMessage_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_unsendMessage_args({
+			createStruct("SquareService_unsendMessage_args", {
 				request: {
 					messageId: options.messageId,
 					squareChatMid: options.squareChatMid,
@@ -494,10 +507,12 @@ export class SquareService implements BaseService {
 	}
 
 	async deleteSquareChatAnnouncement(
-		...param: Parameters<typeof LINEStruct.SquareService_deleteSquareChatAnnouncement_args>
-	): Promise<LINETypes.SquareService_deleteSquareChatAnnouncement_result["success"]> {
+		param: StructInit<StructOf<"SquareService_deleteSquareChatAnnouncement_args">> = {},
+	): Promise<
+		NonNullable<StructOf<"SquareService_deleteSquareChatAnnouncement_result">["success"]>
+	> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_deleteSquareChatAnnouncement_args(...param),
+			createStruct("SquareService_deleteSquareChatAnnouncement_args", param),
 			"deleteSquareChatAnnouncement",
 			this.protocolType,
 			true,
@@ -506,10 +521,10 @@ export class SquareService implements BaseService {
 	}
 
 	async createSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_createSquareChat_args>
-	): Promise<LINETypes.SquareService_createSquareChat_result["success"]> {
+		param: StructInit<StructOf<"SquareService_createSquareChat_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_createSquareChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_createSquareChat_args(...param),
+			createStruct("SquareService_createSquareChat_args", param),
 			"createSquareChat",
 			this.protocolType,
 			true,
@@ -518,10 +533,10 @@ export class SquareService implements BaseService {
 	}
 
 	async deleteSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_deleteSquareChat_args>
-	): Promise<LINETypes.SquareService_deleteSquareChat_result["success"]> {
+		param: StructInit<StructOf<"SquareService_deleteSquareChat_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_deleteSquareChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_deleteSquareChat_args(...param),
+			createStruct("SquareService_deleteSquareChat_args", param),
 			"deleteSquareChat",
 			this.protocolType,
 			true,
@@ -533,9 +548,9 @@ export class SquareService implements BaseService {
 		continuationToken?: string;
 		squareChatMid: string;
 		limit?: number;
-	}): Promise<LINETypes.SquareService_getSquareChatMembers_result["success"]> {
+	}): Promise<NonNullable<StructOf<"SquareService_getSquareChatMembers_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatMembers_args({
+			createStruct("SquareService_getSquareChatMembers_args", {
 				request: {
 					continuationToken: options.continuationToken,
 					squareChatMid: options.squareChatMid,
@@ -550,10 +565,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareFeatureSet(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareFeatureSet_args>
-	): Promise<LINETypes.SquareService_getSquareFeatureSet_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareFeatureSet_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareFeatureSet_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareFeatureSet_args(...param),
+			createStruct("SquareService_getSquareFeatureSet_args", param),
 			"getSquareFeatureSet",
 			this.protocolType,
 			true,
@@ -562,10 +577,10 @@ export class SquareService implements BaseService {
 	}
 
 	async updateSquareAuthority(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareAuthority_args>
-	): Promise<LINETypes.SquareService_updateSquareAuthority_result["success"]> {
+		param: StructInit<StructOf<"SquareService_updateSquareAuthority_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareAuthority_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareAuthority_args(...param),
+			createStruct("SquareService_updateSquareAuthority_args", param),
 			"updateSquareAuthority",
 			this.protocolType,
 			true,
@@ -574,10 +589,10 @@ export class SquareService implements BaseService {
 	}
 
 	async rejectSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_rejectSquareMembers_args>
-	): Promise<LINETypes.SquareService_rejectSquareMembers_result["success"]> {
+		param: StructInit<StructOf<"SquareService_rejectSquareMembers_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_rejectSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_rejectSquareMembers_args(...param),
+			createStruct("SquareService_rejectSquareMembers_args", param),
 			"rejectSquareMembers",
 			this.protocolType,
 			true,
@@ -586,10 +601,10 @@ export class SquareService implements BaseService {
 	}
 
 	async deleteSquare(
-		...param: Parameters<typeof LINEStruct.SquareService_deleteSquare_args>
-	): Promise<LINETypes.SquareService_deleteSquare_result["success"]> {
+		param: StructInit<StructOf<"SquareService_deleteSquare_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_deleteSquare_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_deleteSquare_args(...param),
+			createStruct("SquareService_deleteSquare_args", param),
 			"deleteSquare",
 			this.protocolType,
 			true,
@@ -598,10 +613,10 @@ export class SquareService implements BaseService {
 	}
 
 	async reportSquare(
-		...param: Parameters<typeof LINEStruct.SquareService_reportSquare_args>
-	): Promise<LINETypes.SquareService_reportSquare_result["success"]> {
+		param: StructInit<StructOf<"SquareService_reportSquare_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_reportSquare_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reportSquare_args(...param),
+			createStruct("SquareService_reportSquare_args", param),
 			"reportSquare",
 			this.protocolType,
 			true,
@@ -610,10 +625,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getInvitationTicketUrl(
-		...param: Parameters<typeof LINEStruct.SquareService_getInvitationTicketUrl_args>
-	): Promise<LINETypes.SquareService_getInvitationTicketUrl_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getInvitationTicketUrl_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getInvitationTicketUrl_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getInvitationTicketUrl_args(...param),
+			createStruct("SquareService_getInvitationTicketUrl_args", param),
 			"getInvitationTicketUrl",
 			this.protocolType,
 			true,
@@ -622,10 +637,10 @@ export class SquareService implements BaseService {
 	}
 
 	async updateSquareChatMember(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareChatMember_args>
-	): Promise<LINETypes.SquareService_updateSquareChatMember_result["success"]> {
+		param: StructInit<StructOf<"SquareService_updateSquareChatMember_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareChatMember_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareChatMember_args(...param),
+			createStruct("SquareService_updateSquareChatMember_args", param),
 			"updateSquareChatMember",
 			this.protocolType,
 			true,
@@ -634,10 +649,10 @@ export class SquareService implements BaseService {
 	}
 
 	async updateSquareMember(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareMember_args>
-	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+		param: StructInit<StructOf<"SquareService_updateSquareMember_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareMember_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareMember_args(...param),
+			createStruct("SquareService_updateSquareMember_args", param),
 			"updateSquareMember",
 			this.protocolType,
 			true,
@@ -646,10 +661,10 @@ export class SquareService implements BaseService {
 	}
 
 	async updateSquare(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquare_args>
-	): Promise<LINETypes.SquareService_updateSquare_result["success"]> {
+		param: StructInit<StructOf<"SquareService_updateSquare_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_updateSquare_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquare_args(...param),
+			createStruct("SquareService_updateSquare_args", param),
 			"updateSquare",
 			this.protocolType,
 			true,
@@ -658,10 +673,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareAuthorities(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareAuthorities_args>
-	): Promise<LINETypes.SquareService_getSquareAuthorities_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareAuthorities_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareAuthorities_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareAuthorities_args(...param),
+			createStruct("SquareService_getSquareAuthorities_args", param),
 			"getSquareAuthorities",
 			this.protocolType,
 			true,
@@ -670,10 +685,10 @@ export class SquareService implements BaseService {
 	}
 
 	async updateSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareMembers_args>
-	): Promise<LINETypes.SquareService_updateSquareMembers_result["success"]> {
+		param: StructInit<StructOf<"SquareService_updateSquareMembers_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareMembers_args(...param),
+			createStruct("SquareService_updateSquareMembers_args", param),
 			"updateSquareMembers",
 			this.protocolType,
 			true,
@@ -682,10 +697,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareChatStatus(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareChatStatus_args>
-	): Promise<LINETypes.SquareService_getSquareChatStatus_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareChatStatus_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareChatStatus_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatStatus_args(...param),
+			createStruct("SquareService_getSquareChatStatus_args", param),
 			"getSquareChatStatus",
 			this.protocolType,
 			true,
@@ -694,10 +709,10 @@ export class SquareService implements BaseService {
 	}
 
 	async approveSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_approveSquareMembers_args>
-	): Promise<LINETypes.SquareService_approveSquareMembers_result["success"]> {
+		param: StructInit<StructOf<"SquareService_approveSquareMembers_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_approveSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_approveSquareMembers_args(...param),
+			createStruct("SquareService_approveSquareMembers_args", param),
 			"approveSquareMembers",
 			this.protocolType,
 			true,
@@ -706,10 +721,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareStatus(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareStatus_args>
-	): Promise<LINETypes.SquareService_getSquareStatus_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareStatus_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareStatus_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareStatus_args(...param),
+			createStruct("SquareService_getSquareStatus_args", param),
 			"getSquareStatus",
 			this.protocolType,
 			true,
@@ -718,10 +733,10 @@ export class SquareService implements BaseService {
 	}
 
 	async searchSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_searchSquareMembers_args>
-	): Promise<LINETypes.SquareService_searchSquareMembers_result["success"]> {
+		param: StructInit<StructOf<"SquareService_searchSquareMembers_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_searchSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_searchSquareMembers_args(...param),
+			createStruct("SquareService_searchSquareMembers_args", param),
 			"searchSquareMembers",
 			this.protocolType,
 			true,
@@ -730,10 +745,10 @@ export class SquareService implements BaseService {
 	}
 
 	async checkJoinCode(
-		...param: Parameters<typeof LINEStruct.SquareService_checkJoinCode_args>
-	): Promise<LINETypes.SquareService_checkJoinCode_result["success"]> {
+		param: StructInit<StructOf<"SquareService_checkJoinCode_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_checkJoinCode_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_checkJoinCode_args(...param),
+			createStruct("SquareService_checkJoinCode_args", param),
 			"checkJoinCode",
 			this.protocolType,
 			true,
@@ -747,9 +762,11 @@ export class SquareService implements BaseService {
 		messageId: string;
 		text: string;
 		createdAt: bigint | number;
-	}): Promise<LINETypes.SquareService_createSquareChatAnnouncement_result["success"]> {
+	}): Promise<
+		NonNullable<StructOf<"SquareService_createSquareChatAnnouncement_result">["success"]>
+	> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_createSquareChatAnnouncement_args({
+			createStruct("SquareService_createSquareChatAnnouncement_args", {
 				createSquareChatAnnouncementRequest: {
 					reqSeq: 0,
 					squareChatMid: options.squareChatMid,
@@ -775,10 +792,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareAuthority(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareAuthority_args>
-	): Promise<LINETypes.SquareService_getSquareAuthority_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareAuthority_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareAuthority_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareAuthority_args(...param),
+			createStruct("SquareService_getSquareAuthority_args", param),
 			"getSquareAuthority",
 			this.protocolType,
 			true,
@@ -788,9 +805,9 @@ export class SquareService implements BaseService {
 
 	async getSquareChat(options: {
 		squareChatMid: string;
-	}): Promise<LINETypes.SquareService_getSquareChat_result["success"]> {
+	}): Promise<NonNullable<StructOf<"SquareService_getSquareChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChat_args({
+			createStruct("SquareService_getSquareChat_args", {
 				request: { squareChatMid: options.squareChatMid },
 			}),
 			"getSquareChat",
@@ -801,10 +818,10 @@ export class SquareService implements BaseService {
 	}
 
 	async refreshSubscriptions(
-		...param: Parameters<typeof LINEStruct.SquareService_refreshSubscriptions_args>
-	): Promise<LINETypes.SquareService_refreshSubscriptions_result["success"]> {
+		param: StructInit<StructOf<"SquareService_refreshSubscriptions_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_refreshSubscriptions_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_refreshSubscriptions_args(...param),
+			createStruct("SquareService_refreshSubscriptions_args", param),
 			"refreshSubscriptions",
 			this.protocolType,
 			true,
@@ -813,10 +830,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getJoinedSquareChats(
-		...param: Parameters<typeof LINEStruct.SquareService_getJoinedSquareChats_args>
-	): Promise<LINETypes.SquareService_getJoinedSquareChats_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getJoinedSquareChats_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getJoinedSquareChats_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getJoinedSquareChats_args(...param),
+			createStruct("SquareService_getJoinedSquareChats_args", param),
 			"getJoinedSquareChats",
 			this.protocolType,
 			true,
@@ -825,10 +842,10 @@ export class SquareService implements BaseService {
 	}
 
 	async joinSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_joinSquareChat_args>
-	): Promise<LINETypes.SquareService_joinSquareChat_result["success"]> {
+		param: StructInit<StructOf<"SquareService_joinSquareChat_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_joinSquareChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_joinSquareChat_args(...param),
+			createStruct("SquareService_joinSquareChat_args", param),
 			"joinSquareChat",
 			this.protocolType,
 			true,
@@ -837,10 +854,10 @@ export class SquareService implements BaseService {
 	}
 
 	async findSquareByEmid(
-		...param: Parameters<typeof LINEStruct.SquareService_findSquareByEmid_args>
-	): Promise<LINETypes.SquareService_findSquareByEmid_result["success"]> {
+		param: StructInit<StructOf<"SquareService_findSquareByEmid_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_findSquareByEmid_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_findSquareByEmid_args(...param),
+			createStruct("SquareService_findSquareByEmid_args", param),
 			"findSquareByEmid",
 			this.protocolType,
 			true,
@@ -849,10 +866,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareMemberRelation(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareMemberRelation_args>
-	): Promise<LINETypes.SquareService_getSquareMemberRelation_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareMemberRelation_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareMemberRelation_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareMemberRelation_args(...param),
+			createStruct("SquareService_getSquareMemberRelation_args", param),
 			"getSquareMemberRelation",
 			this.protocolType,
 			true,
@@ -862,9 +879,9 @@ export class SquareService implements BaseService {
 
 	async getSquareMember(options: {
 		squareMemberMid: string;
-	}): Promise<LINETypes.SquareService_getSquareMember_result["success"]> {
+	}): Promise<NonNullable<StructOf<"SquareService_getSquareMember_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareMember_args({
+			createStruct("SquareService_getSquareMember_args", {
 				request: options,
 			}),
 			"getSquareMember",
@@ -875,20 +892,18 @@ export class SquareService implements BaseService {
 	}
 	async deleteOtherFromSquare(
 		squareMemberMid: string,
-	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareMember_result">["success"]>> {
 		if (typeof squareMemberMid !== "string" || !squareMemberMid.startsWith("p")) {
 			throw new Error("Invalid value: squareMemberMid");
 		}
-		const response = await this.getSquareMember({ squareMemberMid });
-		const squareMember = response.squareMember;
+		const squareMember = await this.#resolveSquareMember(squareMemberMid);
+		const updated = squareMember.$clone() as StructOf<"SquareMember">;
+		updated.membershipState = "KICK_OUT";
 		return await this.updateSquareMember({
 			request: {
 				updatedAttrs: [5],
 				updatedPreferenceAttrs: [],
-				squareMember: {
-					...squareMember,
-					membershipState: "KICK_OUT",
-				},
+				squareMember: updated,
 			},
 		});
 	}
@@ -906,7 +921,7 @@ export class SquareService implements BaseService {
 			continuationToken?: string;
 			limit?: number;
 		} = {},
-	): Promise<LINETypes.SquareService_searchSquareMembers_result["success"]> {
+	): Promise<NonNullable<StructOf<"SquareService_searchSquareMembers_result">["success"]>> {
 		return await this.searchSquareMembers({
 			request: {
 				squareMid,
@@ -930,7 +945,7 @@ export class SquareService implements BaseService {
 			continuationToken?: string;
 			limit?: number;
 		} = {},
-	): Promise<LINETypes.SquareService_searchSquareMembers_result["success"]> {
+	): Promise<NonNullable<StructOf<"SquareService_searchSquareMembers_result">["success"]>> {
 		return await this.searchSquareMembersByState(squareMid, "JOINED", {
 			memberRoles: ["CO_ADMIN"],
 			continuationToken: options.continuationToken,
@@ -938,30 +953,32 @@ export class SquareService implements BaseService {
 		});
 	}
 
-	async #resolveSquareMember(
-		member: string | LINETypes.SquareMember,
-	): Promise<LINETypes.SquareMember> {
-		if (typeof member !== "string") return member;
+	async #resolveSquareMember(member: SquareMemberInput): Promise<StructOf<"SquareMember">> {
+		if (typeof member !== "string") {
+			return createStruct("SquareMember", member as StructInit<StructOf<"SquareMember">>);
+		}
 		if (!member.startsWith("p")) {
 			throw new Error("Invalid value: squareMemberMid");
 		}
 		const response = await this.getSquareMember({ squareMemberMid: member });
+		if (!response.squareMember) {
+			throw new Error(`SquareMember not found: ${member}`);
+		}
 		return response.squareMember;
 	}
 
 	async #setSquareMembershipState(
-		member: string | LINETypes.SquareMember,
+		member: SquareMemberInput,
 		membershipState: LINETypes.SquareMembershipState,
-	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareMember_result">["success"]>> {
 		const squareMember = await this.#resolveSquareMember(member);
+		const updated = squareMember.$clone() as StructOf<"SquareMember">;
+		updated.membershipState = membershipState;
 		return await this.updateSquareMember({
 			request: {
 				updatedAttrs: ["MEMBERSHIP_STATE"],
 				updatedPreferenceAttrs: [],
-				squareMember: {
-					...squareMember,
-					membershipState,
-				},
+				squareMember: updated,
 			},
 		});
 	}
@@ -973,8 +990,8 @@ export class SquareService implements BaseService {
 	 * fetched `SquareMember` (its current `revision` is sent back).
 	 */
 	async banSquareMember(
-		member: string | LINETypes.SquareMember,
-	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+		member: SquareMemberInput,
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareMember_result">["success"]>> {
 		return await this.#setSquareMembershipState(member, "BANNED");
 	}
 
@@ -984,8 +1001,8 @@ export class SquareService implements BaseService {
 	 * banned-list unban action.
 	 */
 	async unbanSquareMember(
-		member: string | LINETypes.SquareMember,
-	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+		member: SquareMemberInput,
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareMember_result">["success"]>> {
 		return await this.#setSquareMembershipState(member, "KICK_OUT");
 	}
 
@@ -1000,8 +1017,8 @@ export class SquareService implements BaseService {
 	 * unconfirmed.
 	 */
 	async kickSquareMember(
-		member: string | LINETypes.SquareMember,
-	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+		member: SquareMemberInput,
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareMember_result">["success"]>> {
 		return await this.#setSquareMembershipState(member, "KICK_OUT");
 	}
 
@@ -1012,18 +1029,17 @@ export class SquareService implements BaseService {
 	 * member-popup role changes in both directions.
 	 */
 	async setSquareMemberRole(
-		member: string | LINETypes.SquareMember,
+		member: SquareMemberInput,
 		role: LINETypes.SquareMemberRole,
-	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareMember_result">["success"]>> {
 		const squareMember = await this.#resolveSquareMember(member);
+		const updated = squareMember.$clone() as StructOf<"SquareMember">;
+		updated.role = role;
 		return await this.updateSquareMember({
 			request: {
 				updatedAttrs: ["ROLE"],
 				updatedPreferenceAttrs: [],
-				squareMember: {
-					...squareMember,
-					role,
-				},
+				squareMember: updated,
 			},
 		});
 	}
@@ -1039,10 +1055,10 @@ export class SquareService implements BaseService {
 		members: {
 			squareMemberMid: string;
 			squareMid: string;
-			revision: LINETypes.SquareMember["revision"];
+			revision: number | bigint;
 			role: LINETypes.SquareMemberRole;
 		}[],
-	): Promise<LINETypes.SquareService_updateSquareMembers_result["success"]> {
+	): Promise<NonNullable<StructOf<"SquareService_updateSquareMembers_result">["success"]>> {
 		return await this.updateSquareMembers({
 			request: {
 				updatedAttrs: ["ROLE"],
@@ -1054,6 +1070,8 @@ export class SquareService implements BaseService {
 					membershipState: "JOINED" as const,
 					role: member.role,
 					revision: member.revision,
+					// Empty struct on the wire, as the app sends it as null.
+					preference: {},
 					joinMessage: "",
 				})),
 			},
@@ -1077,26 +1095,25 @@ export class SquareService implements BaseService {
 			profileImage?: Blob;
 		},
 	): Promise<{
-		squareMember?: LINETypes.SquareMember;
+		squareMember?: StructOf<"SquareMember">;
 		profileImageObsHash?: string;
 	}> {
 		if (typeof squareMemberMid !== "string" || !squareMemberMid.startsWith("p")) {
 			throw new Error("Invalid value: squareMemberMid");
 		}
 		const result: {
-			squareMember?: LINETypes.SquareMember;
+			squareMember?: StructOf<"SquareMember">;
 			profileImageObsHash?: string;
 		} = {};
 		if (update.displayName !== undefined) {
 			const current = await this.#resolveSquareMember(squareMemberMid);
+			const updated = current.$clone() as StructOf<"SquareMember">;
+			updated.displayName = update.displayName;
 			const response = await this.updateSquareMember({
 				request: {
 					updatedAttrs: ["DISPLAY_NAME"],
 					updatedPreferenceAttrs: [],
-					squareMember: {
-						...current,
-						displayName: update.displayName,
-					},
+					squareMember: updated,
 				},
 			});
 			result.squareMember = response.squareMember;
@@ -1113,10 +1130,10 @@ export class SquareService implements BaseService {
 	}
 
 	async destroyMessages(
-		...param: Parameters<typeof LINEStruct.SquareService_destroyMessages_args>
-	): Promise<LINETypes.SquareService_destroyMessages_result["success"]> {
+		param: StructInit<StructOf<"SquareService_destroyMessages_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_destroyMessages_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_destroyMessages_args(...param),
+			createStruct("SquareService_destroyMessages_args", param),
 			"destroyMessages",
 			this.protocolType,
 			true,
@@ -1125,10 +1142,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getCategories(
-		...param: Parameters<typeof LINEStruct.SquareService_getCategories_args>
-	): Promise<LINETypes.SquareService_getCategories_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getCategories_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getCategories_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getCategories_args(...param),
+			createStruct("SquareService_getCategories_args", param),
 			"getCategories",
 			this.protocolType,
 			true,
@@ -1137,10 +1154,10 @@ export class SquareService implements BaseService {
 	}
 
 	async reportSquareMember(
-		...param: Parameters<typeof LINEStruct.SquareService_reportSquareMember_args>
-	): Promise<LINETypes.SquareService_reportSquareMember_result["success"]> {
+		param: StructInit<StructOf<"SquareService_reportSquareMember_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_reportSquareMember_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reportSquareMember_args(...param),
+			createStruct("SquareService_reportSquareMember_args", param),
 			"reportSquareMember",
 			this.protocolType,
 			true,
@@ -1149,10 +1166,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getNoteStatus(
-		...param: Parameters<typeof LINEStruct.SquareService_getNoteStatus_args>
-	): Promise<LINETypes.SquareService_getNoteStatus_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getNoteStatus_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getNoteStatus_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getNoteStatus_args(...param),
+			createStruct("SquareService_getNoteStatus_args", param),
 			"getNoteStatus",
 			this.protocolType,
 			true,
@@ -1161,13 +1178,15 @@ export class SquareService implements BaseService {
 	}
 
 	async searchSquareChatMembers(options: {
-		searchOption?: LINETypes.SquareChatMemberSearchOption;
+		searchOption?:
+			| StructInit<StructOf<"SquareChatMemberSearchOption">>
+			| StructOf<"SquareChatMemberSearchOption">;
 		continuationToken?: string;
 		squareChatMid: string;
 		limit?: number;
-	}): Promise<LINETypes.SquareService_searchSquareChatMembers_result["success"]> {
+	}): Promise<NonNullable<StructOf<"SquareService_searchSquareChatMembers_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_searchSquareChatMembers_args({
+			createStruct("SquareService_searchSquareChatMembers_args", {
 				request: {
 					searchOption: options.searchOption,
 					continuationToken: options.continuationToken,
@@ -1183,10 +1202,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareChatFeatureSet(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareChatFeatureSet_args>
-	): Promise<LINETypes.SquareService_getSquareChatFeatureSet_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareChatFeatureSet_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareChatFeatureSet_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatFeatureSet_args(...param),
+			createStruct("SquareService_getSquareChatFeatureSet_args", param),
 			"getSquareChatFeatureSet",
 			this.protocolType,
 			true,
@@ -1195,10 +1214,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareEmid(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareEmid_args>
-	): Promise<LINETypes.SquareService_getSquareEmid_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareEmid_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareEmid_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareEmid_args(...param),
+			createStruct("SquareService_getSquareEmid_args", param),
 			"getSquareEmid",
 			this.protocolType,
 			true,
@@ -1207,10 +1226,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareMembersBySquare(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareMembersBySquare_args>
-	): Promise<LINETypes.SquareService_getSquareMembersBySquare_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareMembersBySquare_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareMembersBySquare_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareMembersBySquare_args(...param),
+			createStruct("SquareService_getSquareMembersBySquare_args", param),
 			"getSquareMembersBySquare",
 			this.protocolType,
 			true,
@@ -1219,10 +1238,10 @@ export class SquareService implements BaseService {
 	}
 
 	async manualRepair(
-		...param: Parameters<typeof LINEStruct.SquareService_manualRepair_args>
-	): Promise<LINETypes.SquareService_manualRepair_result["success"]> {
+		param: StructInit<StructOf<"SquareService_manualRepair_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_manualRepair_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_manualRepair_args(...param),
+			createStruct("SquareService_manualRepair_args", param),
 			"manualRepair",
 			this.protocolType,
 			true,
@@ -1231,10 +1250,10 @@ export class SquareService implements BaseService {
 	}
 
 	async syncSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_syncSquareMembers_args>
-	): Promise<LINETypes.SquareService_syncSquareMembers_result["success"]> {
+		param: StructInit<StructOf<"SquareService_syncSquareMembers_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_syncSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_syncSquareMembers_args(...param),
+			createStruct("SquareService_syncSquareMembers_args", param),
 			"syncSquareMembers",
 			this.protocolType,
 			true,
@@ -1243,10 +1262,10 @@ export class SquareService implements BaseService {
 	}
 
 	async hideSquareMemberContents(
-		...param: Parameters<typeof LINEStruct.SquareService_hideSquareMemberContents_args>
-	): Promise<LINETypes.SquareService_hideSquareMemberContents_result["success"]> {
+		param: StructInit<StructOf<"SquareService_hideSquareMemberContents_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_hideSquareMemberContents_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_hideSquareMemberContents_args(...param),
+			createStruct("SquareService_hideSquareMemberContents_args", param),
 			"hideSquareMemberContents",
 			this.protocolType,
 			true,
@@ -1255,10 +1274,10 @@ export class SquareService implements BaseService {
 	}
 
 	async markChatsAsRead(
-		...param: Parameters<typeof LINEStruct.SquareService_markChatsAsRead_args>
-	): Promise<LINETypes.SquareService_markChatsAsRead_result["success"]> {
+		param: StructInit<StructOf<"SquareService_markChatsAsRead_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_markChatsAsRead_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_markChatsAsRead_args(...param),
+			createStruct("SquareService_markChatsAsRead_args", param),
 			"markChatsAsRead",
 			this.protocolType,
 			true,
@@ -1267,10 +1286,10 @@ export class SquareService implements BaseService {
 	}
 
 	async reportMessageSummary(
-		...param: Parameters<typeof LINEStruct.SquareService_reportMessageSummary_args>
-	): Promise<LINETypes.SquareService_reportMessageSummary_result["success"]> {
+		param: StructInit<StructOf<"SquareService_reportMessageSummary_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_reportMessageSummary_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reportMessageSummary_args(...param),
+			createStruct("SquareService_reportMessageSummary_args", param),
 			"reportMessageSummary",
 			this.protocolType,
 			true,
@@ -1279,10 +1298,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getGoogleAdOptions(
-		...param: Parameters<typeof LINEStruct.SquareService_getGoogleAdOptions_args>
-	): Promise<LINETypes.SquareService_getGoogleAdOptions_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getGoogleAdOptions_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getGoogleAdOptions_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getGoogleAdOptions_args(...param),
+			createStruct("SquareService_getGoogleAdOptions_args", param),
 			"getGoogleAdOptions",
 			this.protocolType,
 			true,
@@ -1291,10 +1310,10 @@ export class SquareService implements BaseService {
 	}
 
 	async unhideSquareMemberContents(
-		...param: Parameters<typeof LINEStruct.SquareService_unhideSquareMemberContents_args>
-	): Promise<LINETypes.SquareService_unhideSquareMemberContents_result["success"]> {
+		param: StructInit<StructOf<"SquareService_unhideSquareMemberContents_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_unhideSquareMemberContents_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_unhideSquareMemberContents_args(...param),
+			createStruct("SquareService_unhideSquareMemberContents_args", param),
 			"unhideSquareMemberContents",
 			this.protocolType,
 			true,
@@ -1303,10 +1322,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareChatEmid(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareChatEmid_args>
-	): Promise<LINETypes.SquareService_getSquareChatEmid_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareChatEmid_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareChatEmid_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatEmid_args(...param),
+			createStruct("SquareService_getSquareChatEmid_args", param),
 			"getSquareChatEmid",
 			this.protocolType,
 			true,
@@ -1315,10 +1334,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareThread(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareThread_args>
-	): Promise<LINETypes.SquareService_getSquareThread_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareThread_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareThread_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareThread_args(...param),
+			createStruct("SquareService_getSquareThread_args", param),
 			"getSquareThread",
 			this.protocolType,
 			true,
@@ -1327,10 +1346,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareThreadMid(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareThreadMid_args>
-	): Promise<LINETypes.SquareService_getSquareThreadMid_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getSquareThreadMid_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getSquareThreadMid_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareThreadMid_args(...param),
+			createStruct("SquareService_getSquareThreadMid_args", param),
 			"getSquareThreadMid",
 			this.protocolType,
 			true,
@@ -1339,10 +1358,10 @@ export class SquareService implements BaseService {
 	}
 
 	async getUserSettings(
-		...param: Parameters<typeof LINEStruct.SquareService_getUserSettings_args>
-	): Promise<LINETypes.SquareService_getUserSettings_result["success"]> {
+		param: StructInit<StructOf<"SquareService_getUserSettings_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_getUserSettings_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getUserSettings_args(...param),
+			createStruct("SquareService_getUserSettings_args", param),
 			"getUserSettings",
 			this.protocolType,
 			true,
@@ -1351,10 +1370,10 @@ export class SquareService implements BaseService {
 	}
 
 	async markThreadsAsRead(
-		...param: Parameters<typeof LINEStruct.SquareService_markThreadsAsRead_args>
-	): Promise<LINETypes.SquareService_markThreadsAsRead_result["success"]> {
+		param: StructInit<StructOf<"SquareService_markThreadsAsRead_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_markThreadsAsRead_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_markThreadsAsRead_args(...param),
+			createStruct("SquareService_markThreadsAsRead_args", param),
 			"markThreadsAsRead",
 			this.protocolType,
 			true,
@@ -1363,10 +1382,10 @@ export class SquareService implements BaseService {
 	}
 
 	async sendSquareThreadMessage(
-		...param: Parameters<typeof LINEStruct.SquareService_sendSquareThreadMessage_args>
-	): Promise<LINETypes.SquareService_sendSquareThreadMessage_result["success"]> {
+		param: StructInit<StructOf<"SquareService_sendSquareThreadMessage_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_sendSquareThreadMessage_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_sendSquareThreadMessage_args(...param),
+			createStruct("SquareService_sendSquareThreadMessage_args", param),
 			"sendSquareThreadMessage",
 			this.protocolType,
 			true,
@@ -1375,10 +1394,12 @@ export class SquareService implements BaseService {
 	}
 
 	async findSquareByInvitationTicketV2(
-		...param: Parameters<typeof LINEStruct.SquareService_findSquareByInvitationTicketV2_args>
-	): Promise<LINETypes.SquareService_findSquareByInvitationTicketV2_result["success"]> {
+		param: StructInit<StructOf<"SquareService_findSquareByInvitationTicketV2_args">> = {},
+	): Promise<
+		NonNullable<StructOf<"SquareService_findSquareByInvitationTicketV2_result">["success"]>
+	> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_findSquareByInvitationTicketV2_args(...param),
+			createStruct("SquareService_findSquareByInvitationTicketV2_args", param),
 			"findSquareByInvitationTicketV2",
 			this.protocolType,
 			true,
@@ -1387,10 +1408,10 @@ export class SquareService implements BaseService {
 	}
 
 	async leaveSquareThread(
-		...param: Parameters<typeof LINEStruct.SquareService_leaveSquareThread_args>
-	): Promise<LINETypes.SquareService_leaveSquareThread_result["success"]> {
+		param: StructInit<StructOf<"SquareService_leaveSquareThread_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_leaveSquareThread_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_leaveSquareThread_args(...param),
+			createStruct("SquareService_leaveSquareThread_args", param),
 			"leaveSquareThread",
 			this.protocolType,
 			true,
@@ -1399,10 +1420,10 @@ export class SquareService implements BaseService {
 	}
 
 	async joinSquareThread(
-		...param: Parameters<typeof LINEStruct.SquareService_joinSquareThread_args>
-	): Promise<LINETypes.SquareService_joinSquareThread_result["success"]> {
+		param: StructInit<StructOf<"SquareService_joinSquareThread_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_joinSquareThread_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_joinSquareThread_args(...param),
+			createStruct("SquareService_joinSquareThread_args", param),
 			"joinSquareThread",
 			this.protocolType,
 			true,
@@ -1411,10 +1432,10 @@ export class SquareService implements BaseService {
 	}
 
 	async updateUserSettings(
-		...param: Parameters<typeof LINEStruct.SquareService_updateUserSettings_args>
-	): Promise<LINETypes.SquareService_updateUserSettings_result["success"]> {
+		param: StructInit<StructOf<"SquareService_updateUserSettings_args">> = {},
+	): Promise<NonNullable<StructOf<"SquareService_updateUserSettings_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateUserSettings_args(...param),
+			createStruct("SquareService_updateUserSettings_args", param),
 			"updateUserSettings",
 			this.protocolType,
 			true,

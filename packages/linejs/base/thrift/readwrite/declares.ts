@@ -1,5 +1,4 @@
 import { concatBytes, utf8Encode } from "../../core/bytes.ts";
-import type { LooseType } from "../../types.ts";
 import { TBinaryProtocol, TCompactProtocol, type TMessage } from "./protocol.ts";
 
 export const genHeader = {
@@ -62,7 +61,3 @@ export type NestedArray = Array<
 	| [14, number, [number, NestedArray[] | unknown[] | undefined]?]
 	| [15, number, [number, NestedArray[] | unknown[] | undefined]?]
 >;
-export interface ParsedThrift {
-	data: LooseType;
-	_info: TMessage;
-}
