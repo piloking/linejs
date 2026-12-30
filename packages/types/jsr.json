@@ -1,12 +1,16 @@
 {
 	"name": "@evex/linejs-types",
-	"version": "3.6.14",
+	"version": "4.0.0",
 	"exports": {
-		".": "./line_types.ts",
-		"./thrift": "./thrift.ts",
-		"./struct_types": "./struct_types.ts"
+		".": "./struct_types.ts",
+		"./plain": "./line_types.ts",
+		"./struct_types": "./struct_types.ts",
+		"./thrift": "./thrift.ts"
 	},
 	"publish": {
-		"exclude": ["vite.config.ts", "tsconfig.json"]
+		"exclude": [
+			"vite.config.ts",
+			"tsconfig.json"
+		]
 	}
 }

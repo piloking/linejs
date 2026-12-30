@@ -1,6 +1,6 @@
 // Call control-plane wrappers + CallSession glue.
 import type { Client } from "../../mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type * as LINETypes from "@evex-dev/linejs-types/plain";
 import type { CallRouteStruct, Pb1_C13154r6Struct } from "@evex-dev/linejs-types/struct_types";
 import type { DeviceDetails } from "../../../base/mod.ts";
 import type { CodecFactory } from "./audio.ts";

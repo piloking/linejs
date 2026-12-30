@@ -41,6 +41,7 @@ export default defineConfig({
 					{ text: "CLI & MCP", link: "/docs/cli" },
 					{ text: "Calls", link: "/docs/call" },
 					{ text: "Album (Moa)", link: "/docs/moa" },
+					{ text: "v4 Migration", link: "/v4-migration" },
 				],
 			},
 			{

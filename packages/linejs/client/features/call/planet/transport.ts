@@ -16,7 +16,7 @@
 
 import { Buffer } from "node:buffer";
 import type { Socket as DgramSocket } from "node:dgram";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type * as LINETypes from "@evex-dev/linejs-types/plain";
 import type { CallTransport } from "../session.ts";
 import type { IncomingAudioCall, IncomingCallRoute } from "../incoming.ts";
 import { makeChunkHdr, parseFrameHeader } from "./framing.ts";

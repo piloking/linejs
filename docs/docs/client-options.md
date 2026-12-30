@@ -99,3 +99,11 @@ const client = await loginWithPassword({
 
 This concludes the explanation of options!\
 The next sections will introduce the various methods.
+
+## Cache (v4)
+
+`client.enableCache()` opts into the cache/Manager layer: entities are
+kept in memory (and optionally persisted via storage as thrift
+envelopes), and methods such as `chat.fetchOlderMessages(limit)` page
+through history into the cache. Without it, client methods fetch on
+demand and nothing is retained between calls.

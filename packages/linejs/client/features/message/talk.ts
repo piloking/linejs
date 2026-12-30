@@ -1,4 +1,4 @@
-import type { Location, MessageReactionType } from "@evex-dev/linejs-types";
+import type { Location, MessageReactionType } from "@evex-dev/linejs-types/plain";
 import type {
 	ContentType,
 	MessageStruct,

@@ -6,8 +6,14 @@
  * packages/types/thrift.ts — do not edit by hand. Regenerate with
  *   node scripts/thrift/gen_struct_types.ts
  * then format with `pnpm exec vp fmt` (see packages/types/README.md).
+ *
+ * Field types are read types (i64 = bigint, enum = name | number for
+ * unknown wire values, containers = ThriftListLike/ThriftMapLike).
+ * Writing accepts wider StructInit forms via createStruct/$set.
+ * This module is types-only: it has no runtime exports.
  */
 
+/* Dangling type references (70, emitted as unknown): Cg_Fg_b, Dg_Fg_b, Eg_Fg_b, Eh_Fg_b, I80_V70_a, I80_X70_a, Pb1_EnumC13096n3, R70_p80_m, String, UserStatus, VR0_WR0_a, YN0_Ob1_A, YN0_Ob1_B, YN0_Ob1_E0, YN0_Ob1_F, YN0_Ob1_F0, YN0_Ob1_G, YN0_Ob1_G0, YN0_Ob1_K, YN0_Ob1_L, YN0_Ob1_M, YN0_Ob1_N, YN0_Ob1_N0, YN0_Ob1_O, YN0_Ob1_P, YN0_Ob1_Q, YN0_Ob1_Q0, YN0_Ob1_R0, YN0_Ob1_S0, YN0_Ob1_T, YN0_Ob1_U, YN0_Ob1_V, YN0_Ob1_W, YN0_Ob1_Y, YN0_Ob1_Z, YN0_Ob1_r, _any, any, aq, b0, b2, c, c2, d0, f5, h, h80_V70_a, h80_X70_a, h80_Z70_a, l6, l7, m6, n3, n80_W70_a, o1, o80_p80_j, s1, s80_t80_b, s80_t80_c, s80_t80_d, sf, th, u2, uh, v1, vh_Fg_b, w1, y1, z, z4 */
 /**
  * Structural mirror of the `ThriftStruct` public API
  * (packages/linejs/base/thrift/object/mod.ts). Defined structurally
@@ -31,6 +37,7 @@ export interface ThriftStructLike {
 	$serialize(): ThriftEnvelopeLike;
 	toJSON(): ThriftEnvelopeLike;
 	$markClean(): void;
+	$sortFieldsByFid(): this;
 	/** @internal Wire mutation notification to the owning struct. */
 	$attachDirty(notify: () => void): void;
 	[Symbol.iterator](): Iterator<ThriftFieldInfoLike>;
@@ -77,7 +84,7 @@ export interface ThriftValueSpecLike {
 	list?: number | string;
 	set?: number | string;
 	map?: number | string;
-	key?: number;
+	key?: number | string;
 	elem?: ThriftValueSpecLike;
 	value?: ThriftValueSpecLike;
 	binary?: boolean;
@@ -26863,3 +26870,5 @@ export interface ThriftStructRegistry {
 }
 export type StructName = keyof ThriftStructRegistry;
 export type StructOf<N extends StructName> = ThriftStructRegistry[N];
+export type OperationStruct = Pb1_C13154r6Struct;
+export type ContactRelation = Pb1_EnumC13151r3;

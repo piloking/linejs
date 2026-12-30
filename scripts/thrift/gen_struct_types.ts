@@ -11,7 +11,7 @@
  * `ThriftMapLike`, ...) are structural mirrors of that public API. Keep
  * them in sync when the runtime API changes.
  *
- * Like gen_typedef.ts / gen_struct.ts, the emitted source is formatted
+ * Like gen_typedef.ts, the emitted source is formatted
  * afterwards with `pnpm exec vp fmt`; regen.test.ts guards that
  * regenerating + formatting is a no-op against the committed file.
  */
@@ -90,6 +90,7 @@ export interface ThriftStructLike {
 	$serialize(): ThriftEnvelopeLike;
 	toJSON(): ThriftEnvelopeLike;
 	$markClean(): void;
+	$sortFieldsByFid(): this;
 	/** @internal Wire mutation notification to the owning struct. */
 	$attachDirty(notify: () => void): void;
 	[Symbol.iterator](): Iterator<ThriftFieldInfoLike>;
@@ -136,7 +137,7 @@ export interface ThriftValueSpecLike {
 	list?: number | string;
 	set?: number | string;
 	map?: number | string;
-	key?: number;
+	key?: number | string;
 	elem?: ThriftValueSpecLike;
 	value?: ThriftValueSpecLike;
 	binary?: boolean;
@@ -179,12 +180,34 @@ export function generateStructTypes(
 		if (Array.isArray(element)) structs.push([name, element as tfield[]]);
 		else enums.push([name, element as Record<string, string>]);
 	}
+	for (const [name] of [...structs, ...enums]) {
+		if (!IDENT.test(name)) {
+			throw new Error(
+				`gen_struct_types: schema name is not a valid identifier: ${JSON.stringify(name)}`,
+			);
+		}
+	}
 	const structNames = new Set(structs.map(([name]) => name));
 	const enumTypeName = new Map<string, string>();
+	const emittedNames = new Map<string, string>();
+	const claimName = (emitted: string, origin: string) => {
+		const previous = emittedNames.get(emitted);
+		if (previous !== undefined) {
+			throw new Error(
+				`gen_struct_types: generated name collision: ${emitted} from both ${previous} and ${origin}`,
+			);
+		}
+		emittedNames.set(emitted, origin);
+	};
+	for (const name of BASE_NAMES) claimName(name, "base block");
+	for (const [name] of structs) claimName(`${name}Struct`, `struct ${name}`);
 	for (const [name] of enums) {
 		const collides = BASE_NAMES.has(name) || structNames.has(name.replace(/Struct$/, ""));
-		enumTypeName.set(name, collides ? `${name}Enum` : name);
+		const emitted = collides ? `${name}Enum` : name;
+		claimName(emitted, `enum ${name}`);
+		enumTypeName.set(name, emitted);
 	}
+	const dangling = new Set<string>();
 
 	/** Scalar wire ttype -> TS type. i64 is `bigint` (the runtime
 	 *  stores it as bigint, unlike line_types' `number | bigint`);
@@ -217,6 +240,7 @@ export function generateStructTypes(
 		if (structNames.has(name)) return `${name}Struct`;
 		const enumName = enumTypeName.get(name);
 		if (enumName !== undefined) return enumName;
+		dangling.add(name);
 		return "unknown";
 	}
 
@@ -258,6 +282,11 @@ export function generateStructTypes(
  * packages/types/thrift.ts — do not edit by hand. Regenerate with
  *   node scripts/thrift/gen_struct_types.ts
  * then format with \`pnpm exec vp fmt\` (see packages/types/README.md).
+ *
+ * Field types are read types (i64 = bigint, enum = name | number for
+ * unknown wire values, containers = ThriftListLike/ThriftMapLike).
+ * Writing accepts wider StructInit forms via createStruct/$set.
+ * This module is types-only: it has no runtime exports.
  */
 `);
 	out.push(BASE_BLOCK);
@@ -280,8 +309,11 @@ export function generateStructTypes(
 	// One interface per struct, args/result structs included. Every
 	// field is optional (thrift fields may be absent on the wire) and
 	// declared under both its fname and its fid, mirroring the runtime
-	// accessors. Duplicate fids/names (the schema has one) collapse to
-	// a single key with the union of the field types.
+	// accessors. Duplicate fids collapse to a union; duplicate names
+	// keep the last field's type, matching the runtime accessor
+	// overwrite. Field types are READ types: writes may also use the
+	// StructInit forms (plain arrays/objects, number for i64) via
+	// createStruct/$set, which direct assignment typing rejects.
 	for (const [name, fields] of structs) {
 		const byKey = new Map<string, string[]>();
 		const addKey = (key: string, type: string) => {
@@ -292,7 +324,8 @@ export function generateStructTypes(
 		for (const field of fields) {
 			const type = specType(field);
 			if (!field.name.startsWith("$") && !RESERVED_FIELD_NAMES.has(field.name)) {
-				addKey(IDENT.test(field.name) ? field.name : JSON.stringify(field.name), type);
+				const key = IDENT.test(field.name) ? field.name : JSON.stringify(field.name);
+				byKey.set(key, [type]);
 			}
 			addKey(String(field.fid), type);
 		}
@@ -312,7 +345,24 @@ export function generateStructTypes(
 	out.push(`export interface ThriftStructRegistry {\n${registry.join("\n")}\n}`);
 	out.push(`export type StructName = keyof ThriftStructRegistry;`);
 	out.push(`export type StructOf<N extends StructName> = ThriftStructRegistry[N];`);
+	// Aliases matching line_types' Operation/ContactRelation renames.
+	if (structNames.has("Pb1_C13154r6")) {
+		out.push(`export type OperationStruct = Pb1_C13154r6Struct;`);
+	}
+	const contactRelation = enumTypeName.get("Pb1_EnumC13151r3");
+	if (contactRelation !== undefined) {
+		out.push(`export type ContactRelation = ${contactRelation};`);
+	}
 	out.push("");
+	if (dangling.size) {
+		// Surface schema degradation instead of silently emitting
+		// `unknown`: count + names land in the generated header.
+		out.splice(
+			1,
+			0,
+			`/* Dangling type references (${dangling.size}, emitted as unknown): ${[...dangling].sort().join(", ")} */`,
+		);
+	}
 
 	return out.join("\n");
 }

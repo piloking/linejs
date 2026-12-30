@@ -24,7 +24,7 @@ python3 scripts/apk/jvm/sync_jvm.py --apk <base.apk> --dry-run [--show-unresolve
 python3 scripts/apk/jvm/sync_jvm.py --apk <base.apk> --include-all  # census merge
 # re-apply an existing extraction without re-running the VM:
 JVM_WORKDIR=$PWD/apks/jvm/26.18.2 python3 scripts/apk/jvm/apply_thrift.py --include-all
-node scripts/thrift/gen_typedef.ts && node scripts/thrift/gen_struct.ts
+node scripts/thrift/gen_typedef.ts && node scripts/thrift/gen_struct_types.ts
 ```
 
 1. **fetch** (optional) — reuses `scripts/fetch_line_apk.py`.
@@ -58,7 +58,7 @@ node scripts/thrift/gen_typedef.ts && node scripts/thrift/gen_struct.ts
      definition and are listed in `apply_report.json`.
    - Nested containers are recorded with an `elem`/`value` sub-spec
      (`list: 15, elem: { list: 11 }`) and expanded recursively by
-     `gen_typedef.ts` / `gen_struct.ts` / the rename parser. Enum
+     `gen_typedef.ts` / `gen_struct_types.ts` / the rename parser. Enum
      map keys record `key: 8` (existing convention).
 6. **regenerate** `line_types.ts` + `struct.ts` with the same generators
    `scripts/apk/` uses. Format/type-check/test afterwards with the usual

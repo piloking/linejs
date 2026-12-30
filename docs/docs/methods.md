@@ -111,3 +111,10 @@ if (data.code !== undefined && data.code !== 0) {
 
 Use `client.base.moa` for [album operations](./moa.md); it handles these headers
 and checks HTTP and application errors for you.
+
+## Fetching older messages (v4)
+
+`chat.fetchOlderMessages(limit)` fetches one page of older messages.
+With the cache enabled (`client.enableCache()`), repeated calls keep
+paging from the oldest cached message. This replaces the removed
+`chat.messageFetcher()`.

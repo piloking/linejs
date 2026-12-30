@@ -62,6 +62,12 @@ pnpm run build
 
 ##### Documentation is [https://linejs.evex.land](https://linejs.evex.land/)
 
+## Migrating to v4
+
+v4 replaces plain-object thrift values with `ThriftStruct` instances.
+See [docs/v4-migration.md](../../docs/v4-migration.md) for the breaking
+changes and migration steps.
+
 ## Migrating from v1
 
 The v1 → v2 surface change is large enough that a step-by-step manual
@@ -79,8 +85,9 @@ Example is [here](./example/browser).
 ## LINEJS Types
 
 Please see [@evex-dev/linejs-types](https://www.npmjs.com/package/@evex-dev/linejs-types) (JSR: [@evex/linejs-types](https://jsr.io/@evex/linejs-types)).\
-In short, TypeScript types and enums (such as ReactionType (0, 1, 2, 3),
-MessageType, etc.) are provided.
+In short, the v4 `XStruct` ThriftStruct types (main entry), the legacy
+plain types (`/plain`), enum types, and the thrift schema metadata
+(`/thrift`) are provided.
 
 ## Provided Packages
 

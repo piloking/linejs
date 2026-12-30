@@ -238,6 +238,12 @@ if (import.meta.main) {
 		[pathResolve(linejsRoot, "scripts/thrift/gen_typedef.ts")],
 		{ cwd: linejsRoot },
 	);
+	await runStep(
+		"regenerate struct_types.ts",
+		node,
+		[pathResolve(linejsRoot, "scripts/thrift/gen_struct_types.ts")],
+		{ cwd: linejsRoot },
+	);
 	// Format only what the previous steps wrote. `vp fmt packages/linejs`
 	// reformats every file that predates the current formatter settings, which
 	// buries a two-file schema diff under an unrelated repo-wide reformat.
@@ -250,6 +256,7 @@ if (import.meta.main) {
 			"fmt",
 			pathResolve(linejsRoot, "packages/types/thrift.ts"),
 			pathResolve(linejsRoot, "packages/types/line_types.ts"),
+			pathResolve(linejsRoot, "packages/types/struct_types.ts"),
 			"--write",
 		],
 		{ cwd: packageRoot },
@@ -257,9 +264,18 @@ if (import.meta.main) {
 	await runStep("type check (entry point)", pnpm, ["exec", "tsc", "--noEmit"], {
 		cwd: packageRoot,
 	});
+	await runStep("type check (types)", pnpm, ["exec", "tsc", "--noEmit"], {
+		cwd: pathResolve(linejsRoot, "packages/types"),
+	});
 	await runStep("package tests", pnpm, ["exec", "vp", "test"], {
 		cwd: packageRoot,
 	});
+	await runStep(
+		"scripts tests (regen guard)",
+		pnpm,
+		["exec", "vp", "test", "scripts/thrift/regen.test.ts"],
+		{ cwd: linejsRoot },
+	);
 
 	console.log(`\n=== sync complete ===`);
 	console.log(`Report: ${decompileOut}/extract_report.json`);

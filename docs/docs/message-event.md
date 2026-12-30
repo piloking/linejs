@@ -92,6 +92,9 @@ to `message:edit` instead.
 ```ts
 client.on("message:edit", (message) => {
 	console.log(message.raw.id, "was edited to:", message.text);
+// message.raw is a ThriftStruct in v4: field access works, but
+// spread/Object.entries/structuredClone do not — use raw.$toPlain()
+// or raw.$serialize() (envelope) to convert.
 });
 ```
 

@@ -37,7 +37,7 @@ are recorded with an elem/value sub-spec, e.g.
   { fid: 5, name: "endPageMainImages", list: 15, elem: { list: 11 } }
   { fid: 2, name: "productTiers", map: 13, key: 11,
     value: { map: "bh7_h0", key: 11 } }
-which gen_typedef.ts / gen_struct.ts / the rename parser expand
+which gen_typedef.ts / gen_struct_types.ts / the rename parser expand
 recursively. Map keys that are enums record key: 8 (the existing
 thrift.ts convention); the enum identity of a map key is not kept.
 """
