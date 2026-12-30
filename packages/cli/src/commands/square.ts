@@ -426,6 +426,7 @@ const eventsCommand: CommandSpec = {
 		return await withClient(context, async ({ base, client }) => {
 			const response = await base.square.fetchSquareChatEvents({ squareChatMid, limit });
 			const messages: SquareMessage[] = [];
+			let skipped = 0;
 			for (const event of response.events) {
 				const raw =
 					event.type === "SEND_MESSAGE"
@@ -436,9 +437,12 @@ const eventsCommand: CommandSpec = {
 				if (!raw) continue;
 				try {
 					messages.push(SquareMessage.fromRawTalk(raw as never, client));
-				} catch {}
+				} catch {
+					skipped++;
+				}
 			}
 			return {
+				...(skipped && context.settings.verbose ? { skippedMessages: skipped } : {}),
 				syncToken: response.syncToken,
 				events: response.events,
 				messages: messages.map((message) => squareMessageSummary(message, context.json)),
