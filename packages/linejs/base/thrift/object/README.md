@@ -1,19 +1,21 @@
-# thrift-object (v4 prototype)
+# thrift-object (v4)
 
-Opt-in prototype of the getter-generation design
-(`line-apk-census/THRIFT-CLASS-DESIGN.md` §7) on branch
-`v4-thrift-object`. The default request path still returns plain
-objects; nothing here changes existing behavior unless opted in.
+Getter-generation design (`line-apk-census/THRIFT-CLASS-DESIGN.md` §7)
+on branch `v4-thrift-object`. ThriftStruct is the only thrift value
+form: the request path, service layer, sync/push events, and the
+client cache all carry ThriftStruct instances. The plain-object path
+(and the generated `struct.ts` writers) are removed. Types are
+generated into `@evex-dev/linejs-types/struct_types`
+(`scripts/thrift/gen_struct_types.ts`); v3 migration notes are in
+`docs/v4-migration.md`.
 
 ## Use
 
 ```ts
 import { createStruct, decodeStruct, encodeStruct } from "@evex-dev/linejs/thrift";
 
-// Opt-in per request: result success is a ThriftStruct instance.
-const profile = await client.request.request([], "getProfile", 4, "Profile", "/S4", {}, undefined, {
-	struct: true,
-});
+// Result success is a ThriftStruct instance by default.
+const profile = await client.base.talk.getProfile();
 profile.displayName; // fname accessor (generated at runtime from schema)
 profile[20]; // fid accessor, same field
 profile.$ttype("displayName"); // 11
