@@ -1,10 +1,13 @@
 import { type BaseClient, InternalError } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+	thriftEnumValue,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
-import { LINEStruct } from "../../thrift/mod.ts";
-import { ContentType } from "../../thrift/readwrite/struct.ts";
-import type { LooseType } from "../../types.ts";
 import {
 	COMPACT_E2EE_MESSAGE_ENDPOINT,
 	COMPACT_PLAIN_MESSAGE_ENDPOINT,
@@ -46,7 +49,7 @@ export class TalkService implements BaseService {
 			individualRev?: number | bigint;
 			timeout?: number;
 		} = {},
-	): Promise<LINETypes.sync_result["success"]> {
+	): Promise<NonNullable<StructOf<"sync_result">["success"]>> {
 		const { limit, revision, individualRev, globalRev, timeout } = {
 			limit: 100,
 			revision: 0,
@@ -56,7 +59,7 @@ export class TalkService implements BaseService {
 			...options,
 		};
 		return await this.client.request.request(
-			LINEStruct.sync_args({
+			createStruct("sync_args", {
 				request: {
 					lastRevision: revision,
 					lastGlobalRevision: globalRev,
@@ -94,10 +97,10 @@ export class TalkService implements BaseService {
 		contentType?: LINETypes.ContentType;
 		contentMetadata?: Record<string, string>;
 		relatedMessageId?: string;
-		location?: LINETypes.Location;
+		location?: StructInit<StructOf<"Location">> | StructOf<"Location">;
 		chunks?: string[] | Uint8Array[];
 		e2ee?: boolean;
-	}): Promise<LINETypes.Message> {
+	}): Promise<StructOf<"Message">> {
 		const { to, text, relatedMessageId, location, e2ee, chunks } = options;
 		// Callers routinely forward an unset option as `undefined` (the CLI does
 		// this for `--content-type`), and spreading `...options` over a default
@@ -114,13 +117,12 @@ export class TalkService implements BaseService {
 				text || location || "invalid",
 				contentType,
 			);
-			const specVersion = (
-				await this.client.e2ee.getE2EEUsableInfo?.(to).catch(() => undefined)
-			)?.specVersion;
+			const specVersion = (await this.client.e2ee.getE2EEUsableInfo?.(to).catch(() => undefined))
+				?.specVersion;
 			const _contentMetadata = {
 				...contentMetadata,
 				e2eeVersion: String(specVersion ?? 2),
-				contentType: (ContentType(contentType) || 0).toString(),
+				contentType: (thriftEnumValue("ContentType", contentType) || 0).toString(),
 				e2eeMark: "2",
 			};
 			const options = {
@@ -134,7 +136,7 @@ export class TalkService implements BaseService {
 			return this.sendMessage(options);
 		}
 
-		const message = LINEStruct.sendMessage_args({
+		const message = createStruct("sendMessage_args", {
 			seq: await this.client.getReqseq(),
 			message: {
 				reactions: undefined,
@@ -290,22 +292,22 @@ export class TalkService implements BaseService {
 	}
 
 	async getProfile(
-		...param: Parameters<typeof LINEStruct.getProfile_args>
-	): Promise<LINETypes.getProfile_result["success"]> {
+		param: StructInit<StructOf<"getProfile_args">> = {},
+	): Promise<NonNullable<StructOf<"getProfile_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getProfile_args(...param),
+			createStruct("getProfile_args", param),
 			"getProfile",
 			this.protocolType,
-			"Profile",
+			true,
 			this.requestPath,
 		);
 	}
 
 	async getSettings(
-		...param: Parameters<typeof LINEStruct.getSettings_args>
-	): Promise<LINETypes.getSettings_result["success"]> {
+		param: StructInit<StructOf<"getSettings_args">> = {},
+	): Promise<NonNullable<StructOf<"getSettings_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getSettings_args(...param),
+			createStruct("getSettings_args", param),
 			"getSettings",
 			this.protocolType,
 			true,
@@ -313,11 +315,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async sendChatChecked(
-		...param: Parameters<typeof LINEStruct.sendChatChecked_args>
-	): Promise<void> {
+	async sendChatChecked(param: StructInit<StructOf<"sendChatChecked_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.sendChatChecked_args(...param),
+			createStruct("sendChatChecked_args", param),
 			"sendChatChecked",
 			this.protocolType,
 			true,
@@ -325,9 +325,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async unsendMessage(...param: Parameters<typeof LINEStruct.unsendMessage_args>): Promise<void> {
+	async unsendMessage(param: StructInit<StructOf<"unsendMessage_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.unsendMessage_args(...param),
+			createStruct("unsendMessage_args", param),
 			"unsendMessage",
 			this.protocolType,
 			true,
@@ -336,10 +336,10 @@ export class TalkService implements BaseService {
 	}
 
 	async deleteOtherFromChat(
-		...param: Parameters<typeof LINEStruct.deleteOtherFromChat_args>
-	): Promise<LINETypes.deleteOtherFromChat_result["success"]> {
+		param: StructInit<StructOf<"deleteOtherFromChat_args">> = {},
+	): Promise<NonNullable<StructOf<"deleteOtherFromChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.deleteOtherFromChat_args(...param),
+			createStruct("deleteOtherFromChat_args", param),
 			"deleteOtherFromChat",
 			this.protocolType,
 			true,
@@ -350,9 +350,9 @@ export class TalkService implements BaseService {
 	async inviteIntoChat(options: {
 		chatMid: string;
 		targetUserMids: string[];
-	}): Promise<LINETypes.inviteIntoChat_result["success"]> {
+	}): Promise<NonNullable<StructOf<"inviteIntoChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.inviteIntoChat_args({
+			createStruct("inviteIntoChat_args", {
 				request: {
 					targetUserMids: options.targetUserMids,
 					chatMid: options.chatMid,
@@ -366,10 +366,10 @@ export class TalkService implements BaseService {
 	}
 
 	async cancelChatInvitation(
-		...param: Parameters<typeof LINEStruct.cancelChatInvitation_args>
-	): Promise<LINETypes.cancelChatInvitation_result["success"]> {
+		param: StructInit<StructOf<"cancelChatInvitation_args">> = {},
+	): Promise<NonNullable<StructOf<"cancelChatInvitation_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.cancelChatInvitation_args(...param),
+			createStruct("cancelChatInvitation_args", param),
 			"cancelChatInvitation",
 			this.protocolType,
 			true,
@@ -378,10 +378,10 @@ export class TalkService implements BaseService {
 	}
 
 	async deleteSelfFromChat(
-		...param: Parameters<typeof LINEStruct.deleteSelfFromChat_args>
-	): Promise<LINETypes.deleteSelfFromChat_result["success"]> {
+		param: StructInit<StructOf<"deleteSelfFromChat_args">> = {},
+	): Promise<NonNullable<StructOf<"deleteSelfFromChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.deleteSelfFromChat_args(...param),
+			createStruct("deleteSelfFromChat_args", param),
 			"deleteSelfFromChat",
 			this.protocolType,
 			true,
@@ -390,10 +390,10 @@ export class TalkService implements BaseService {
 	}
 
 	async acceptChatInvitation(
-		...param: Parameters<typeof LINEStruct.acceptChatInvitation_args>
-	): Promise<LINETypes.acceptChatInvitation_result["success"]> {
+		param: StructInit<StructOf<"acceptChatInvitation_args">> = {},
+	): Promise<NonNullable<StructOf<"acceptChatInvitation_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.acceptChatInvitation_args(...param),
+			createStruct("acceptChatInvitation_args", param),
 			"acceptChatInvitation",
 			this.protocolType,
 			true,
@@ -402,10 +402,10 @@ export class TalkService implements BaseService {
 	}
 
 	async reissueChatTicket(
-		...param: Parameters<typeof LINEStruct.reissueChatTicket_args>
-	): Promise<LINETypes.reissueChatTicket_result["success"]> {
+		param: StructInit<StructOf<"reissueChatTicket_args">> = {},
+	): Promise<NonNullable<StructOf<"reissueChatTicket_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.reissueChatTicket_args(...param),
+			createStruct("reissueChatTicket_args", param),
 			"reissueChatTicket",
 			this.protocolType,
 			true,
@@ -414,10 +414,10 @@ export class TalkService implements BaseService {
 	}
 
 	async findChatByTicket(
-		...param: Parameters<typeof LINEStruct.findChatByTicket_args>
-	): Promise<LINETypes.findChatByTicket_result["success"]> {
+		param: StructInit<StructOf<"findChatByTicket_args">> = {},
+	): Promise<NonNullable<StructOf<"findChatByTicket_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.findChatByTicket_args(...param),
+			createStruct("findChatByTicket_args", param),
 			"findChatByTicket",
 			this.protocolType,
 			true,
@@ -426,10 +426,10 @@ export class TalkService implements BaseService {
 	}
 
 	async acceptChatInvitationByTicket(
-		...param: Parameters<typeof LINEStruct.acceptChatInvitationByTicket_args>
-	): Promise<LINETypes.acceptChatInvitationByTicket_result["success"]> {
+		param: StructInit<StructOf<"acceptChatInvitationByTicket_args">> = {},
+	): Promise<NonNullable<StructOf<"acceptChatInvitationByTicket_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.acceptChatInvitationByTicket_args(...param),
+			createStruct("acceptChatInvitationByTicket_args", param),
 			"acceptChatInvitationByTicket",
 			this.protocolType,
 			true,
@@ -438,10 +438,10 @@ export class TalkService implements BaseService {
 	}
 
 	async updateChat(
-		...param: Parameters<typeof LINEStruct.updateChat_args>
-	): Promise<LINETypes.updateChat_result["success"]> {
+		param: StructInit<StructOf<"updateChat_args">> = {},
+	): Promise<NonNullable<StructOf<"updateChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.updateChat_args(...param),
+			createStruct("updateChat_args", param),
 			"updateChat",
 			this.protocolType,
 			true,
@@ -450,10 +450,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getAllContactIds(
-		...param: Parameters<typeof LINEStruct.getAllContactIds_args>
-	): Promise<LINETypes.getAllContactIds_result["success"]> {
+		param: StructInit<StructOf<"getAllContactIds_args">> = {},
+	): Promise<NonNullable<StructOf<"getAllContactIds_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getAllContactIds_args(...param),
+			createStruct("getAllContactIds_args", param),
 			"getAllContactIds",
 			this.protocolType,
 			true,
@@ -462,10 +462,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getBlockedContactIds(
-		...param: Parameters<typeof LINEStruct.getBlockedContactIds_args>
-	): Promise<LINETypes.getBlockedContactIds_result["success"]> {
+		param: StructInit<StructOf<"getBlockedContactIds_args">> = {},
+	): Promise<NonNullable<StructOf<"getBlockedContactIds_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getBlockedContactIds_args(...param),
+			createStruct("getBlockedContactIds_args", param),
 			"getBlockedContactIds",
 			this.protocolType,
 			true,
@@ -474,10 +474,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getBlockedRecommendationIds(
-		...param: Parameters<typeof LINEStruct.getBlockedRecommendationIds_args>
-	): Promise<LINETypes.getBlockedRecommendationIds_result["success"]> {
+		param: StructInit<StructOf<"getBlockedRecommendationIds_args">> = {},
+	): Promise<NonNullable<StructOf<"getBlockedRecommendationIds_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getBlockedRecommendationIds_args(...param),
+			createStruct("getBlockedRecommendationIds_args", param),
 			"getBlockedRecommendationIds",
 			this.protocolType,
 			true,
@@ -485,9 +485,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async sendPostback(...param: Parameters<typeof LINEStruct.sendPostback_args>): Promise<void> {
+	async sendPostback(param: StructInit<StructOf<"sendPostback_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.sendPostback_args(...param),
+			createStruct("sendPostback_args", param),
 			"sendPostback",
 			this.protocolType,
 			true,
@@ -496,10 +496,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getMessageBoxes(
-		...param: Parameters<typeof LINEStruct.getMessageBoxes_args>
-	): Promise<LINETypes.getMessageBoxes_result["success"]> {
+		param: StructInit<StructOf<"getMessageBoxes_args">> = {},
+	): Promise<NonNullable<StructOf<"getMessageBoxes_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getMessageBoxes_args(...param),
+			createStruct("getMessageBoxes_args", param),
 			"getMessageBoxes",
 			this.protocolType,
 			true,
@@ -508,10 +508,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getChatRoomAnnouncementsBulk(
-		...param: Parameters<typeof LINEStruct.getChatRoomAnnouncementsBulk_args>
+		param: StructInit<StructOf<"getChatRoomAnnouncementsBulk_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.getChatRoomAnnouncementsBulk_args(...param),
+			createStruct("getChatRoomAnnouncementsBulk_args", param),
 			"getChatRoomAnnouncementsBulk",
 			this.protocolType,
 			true,
@@ -520,10 +520,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getChatRoomAnnouncements(
-		...param: Parameters<typeof LINEStruct.getChatRoomAnnouncements_args>
-	): Promise<LINETypes.getChatRoomAnnouncements_result["success"]> {
+		param: StructInit<StructOf<"getChatRoomAnnouncements_args">> = {},
+	): Promise<NonNullable<StructOf<"getChatRoomAnnouncements_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getChatRoomAnnouncements_args(...param),
+			createStruct("getChatRoomAnnouncements_args", param),
 			"getChatRoomAnnouncements",
 			this.protocolType,
 			true,
@@ -532,10 +532,10 @@ export class TalkService implements BaseService {
 	}
 
 	async removeChatRoomAnnouncement(
-		...param: Parameters<typeof LINEStruct.removeChatRoomAnnouncement_args>
+		param: StructInit<StructOf<"removeChatRoomAnnouncement_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.removeChatRoomAnnouncement_args(...param),
+			createStruct("removeChatRoomAnnouncement_args", param),
 			"removeChatRoomAnnouncement",
 			this.protocolType,
 			true,
@@ -544,10 +544,10 @@ export class TalkService implements BaseService {
 	}
 
 	async createChatRoomAnnouncement(
-		...param: Parameters<typeof LINEStruct.createChatRoomAnnouncement_args>
-	): Promise<LINETypes.createChatRoomAnnouncement_result["success"]> {
+		param: StructInit<StructOf<"createChatRoomAnnouncement_args">> = {},
+	): Promise<NonNullable<StructOf<"createChatRoomAnnouncement_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.createChatRoomAnnouncement_args(...param),
+			createStruct("createChatRoomAnnouncement_args", param),
 			"createChatRoomAnnouncement",
 			this.protocolType,
 			true,
@@ -555,9 +555,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async leaveRoom(...param: Parameters<typeof LINEStruct.leaveRoom_args>): Promise<void> {
+	async leaveRoom(param: StructInit<StructOf<"leaveRoom_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.leaveRoom_args(...param),
+			createStruct("leaveRoom_args", param),
 			"leaveRoom",
 			this.protocolType,
 			true,
@@ -566,10 +566,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getRoomsV2(
-		...param: Parameters<typeof LINEStruct.getRoomsV2_args>
-	): Promise<LINETypes.getRoomsV2_result["success"]> {
+		param: StructInit<StructOf<"getRoomsV2_args">> = {},
+	): Promise<NonNullable<StructOf<"getRoomsV2_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getRoomsV2_args(...param),
+			createStruct("getRoomsV2_args", param),
 			"getRoomsV2",
 			this.protocolType,
 			true,
@@ -578,10 +578,10 @@ export class TalkService implements BaseService {
 	}
 
 	async createRoomV2(
-		...param: Parameters<typeof LINEStruct.createRoomV2_args>
-	): Promise<LINETypes.createRoomV2_result["success"]> {
+		param: StructInit<StructOf<"createRoomV2_args">> = {},
+	): Promise<NonNullable<StructOf<"createRoomV2_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.createRoomV2_args(...param),
+			createStruct("createRoomV2_args", param),
 			"createRoomV2",
 			this.protocolType,
 			true,
@@ -590,10 +590,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getCountries(
-		...param: Parameters<typeof LINEStruct.getCountries_args>
-	): Promise<LINETypes.getCountries_result["success"]> {
+		param: StructInit<StructOf<"getCountries_args">> = {},
+	): Promise<NonNullable<StructOf<"getCountries_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCountries_args(...param),
+			createStruct("getCountries_args", param),
 			"getCountries",
 			this.protocolType,
 			true,
@@ -602,10 +602,10 @@ export class TalkService implements BaseService {
 	}
 
 	async acquireEncryptedAccessToken(
-		...param: Parameters<typeof LINEStruct.acquireEncryptedAccessToken_args>
-	): Promise<LINETypes.acquireEncryptedAccessToken_result["success"]> {
+		param: StructInit<StructOf<"acquireEncryptedAccessToken_args">> = {},
+	): Promise<NonNullable<StructOf<"acquireEncryptedAccessToken_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.acquireEncryptedAccessToken_args(...param),
+			createStruct("acquireEncryptedAccessToken_args", param),
 			"acquireEncryptedAccessToken",
 			this.protocolType,
 			true,
@@ -613,9 +613,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async blockContact(...param: Parameters<typeof LINEStruct.blockContact_args>): Promise<void> {
+	async blockContact(param: StructInit<StructOf<"blockContact_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.blockContact_args(...param),
+			createStruct("blockContact_args", param),
 			"blockContact",
 			this.protocolType,
 			true,
@@ -623,9 +623,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async unblockContact(...param: Parameters<typeof LINEStruct.unblockContact_args>): Promise<void> {
+	async unblockContact(param: StructInit<StructOf<"unblockContact_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.unblockContact_args(...param),
+			createStruct("unblockContact_args", param),
 			"unblockContact",
 			this.protocolType,
 			true,
@@ -634,10 +634,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getConfigurations(
-		...param: Parameters<typeof LINEStruct.getConfigurations_args>
-	): Promise<LINETypes.getConfigurations_result["success"]> {
+		param: StructInit<StructOf<"getConfigurations_args">> = {},
+	): Promise<NonNullable<StructOf<"getConfigurations_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getConfigurations_args(...param),
+			createStruct("getConfigurations_args", param),
 			"getConfigurations",
 			this.protocolType,
 			true,
@@ -672,10 +672,10 @@ export class TalkService implements BaseService {
 	}
 
 	async fetchOperations(
-		...param: Parameters<typeof LINEStruct.fetchOperations_args>
-	): Promise<LINETypes.fetchOperations_result["success"]> {
+		param: StructInit<StructOf<"fetchOperations_args">> = {},
+	): Promise<NonNullable<StructOf<"fetchOperations_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.fetchOperations_args(...param),
+			createStruct("fetchOperations_args", param),
 			"fetchOperations",
 			this.protocolType,
 			true,
@@ -684,10 +684,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getRepairElements(
-		...param: Parameters<typeof LINEStruct.getRepairElements_args>
-	): Promise<LINETypes.getRepairElements_result["success"]> {
+		param: StructInit<StructOf<"getRepairElements_args">> = {},
+	): Promise<NonNullable<StructOf<"getRepairElements_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getRepairElements_args(...param),
+			createStruct("getRepairElements_args", param),
 			"getRepairElements",
 			this.protocolType,
 			true,
@@ -696,10 +696,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getSettingsAttributes2(
-		...param: Parameters<typeof LINEStruct.getSettingsAttributes2_args>
-	): Promise<LINETypes.getSettingsAttributes2_result["success"]> {
+		param: StructInit<StructOf<"getSettingsAttributes2_args">> = {},
+	): Promise<NonNullable<StructOf<"getSettingsAttributes2_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getSettingsAttributes2_args(...param),
+			createStruct("getSettingsAttributes2_args", param),
 			"getSettingsAttributes2",
 			this.protocolType,
 			true,
@@ -708,10 +708,10 @@ export class TalkService implements BaseService {
 	}
 
 	async updateSettingsAttributes2(
-		...param: Parameters<typeof LINEStruct.updateSettingsAttributes2_args>
-	): Promise<LINETypes.updateSettingsAttributes2_result["success"]> {
+		param: StructInit<StructOf<"updateSettingsAttributes2_args">> = {},
+	): Promise<NonNullable<StructOf<"updateSettingsAttributes2_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.updateSettingsAttributes2_args(...param),
+			createStruct("updateSettingsAttributes2_args", param),
 			"updateSettingsAttributes2",
 			this.protocolType,
 			true,
@@ -720,10 +720,10 @@ export class TalkService implements BaseService {
 	}
 
 	async rejectChatInvitation(
-		...param: Parameters<typeof LINEStruct.rejectChatInvitation_args>
-	): Promise<LINETypes.rejectChatInvitation_result["success"]> {
+		param: StructInit<StructOf<"rejectChatInvitation_args">> = {},
+	): Promise<NonNullable<StructOf<"rejectChatInvitation_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.rejectChatInvitation_args(...param),
+			createStruct("rejectChatInvitation_args", param),
 			"rejectChatInvitation",
 			this.protocolType,
 			true,
@@ -732,31 +732,33 @@ export class TalkService implements BaseService {
 	}
 
 	async getE2EEPublicKey(
-		...param: Parameters<typeof LINEStruct.getE2EEPublicKey_args>
-	): Promise<LINETypes.getE2EEPublicKey_result["success"]> {
+		param: StructInit<StructOf<"getE2EEPublicKey_args">> = {},
+	): Promise<NonNullable<StructOf<"getE2EEPublicKey_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getE2EEPublicKey_args(...param),
+			createStruct("getE2EEPublicKey_args", param),
 			"getE2EEPublicKey",
 			this.protocolType,
 			true,
 			this.requestPath,
 		);
 	}
-	public async getE2EEPublicKeys(): Promise<LINETypes.getE2EEPublicKeys_result["success"]> {
+	public async getE2EEPublicKeys(): Promise<
+		NonNullable<StructOf<"getE2EEPublicKeys_result">["success"]>
+	> {
 		return await this.client.request.request(
 			[],
 			"getE2EEPublicKeys",
 			this.protocolType,
-			false,
+			true,
 			this.requestPath,
 		);
 	}
 
 	async registerE2EEPublicKey(
-		...param: Parameters<typeof LINEStruct.registerE2EEPublicKey_args>
-	): Promise<LINETypes.registerE2EEPublicKey_result["success"]> {
+		param: StructInit<StructOf<"registerE2EEPublicKey_args">> = {},
+	): Promise<NonNullable<StructOf<"registerE2EEPublicKey_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.registerE2EEPublicKey_args(...param),
+			createStruct("registerE2EEPublicKey_args", param),
 			"registerE2EEPublicKey",
 			this.protocolType,
 			true,
@@ -765,10 +767,10 @@ export class TalkService implements BaseService {
 	}
 
 	async registerE2EEGroupKey(
-		...param: Parameters<typeof LINEStruct.registerE2EEGroupKey_args>
-	): Promise<LINETypes.registerE2EEGroupKey_result["success"]> {
+		param: StructInit<StructOf<"registerE2EEGroupKey_args">> = {},
+	): Promise<NonNullable<StructOf<"registerE2EEGroupKey_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.registerE2EEGroupKey_args(...param),
+			createStruct("registerE2EEGroupKey_args", param),
 			"registerE2EEGroupKey",
 			this.protocolType,
 			true,
@@ -777,10 +779,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getE2EEGroupSharedKey(
-		...param: Parameters<typeof LINEStruct.getE2EEGroupSharedKey_args>
-	): Promise<LINETypes.getE2EEGroupSharedKey_result["success"]> {
+		param: StructInit<StructOf<"getE2EEGroupSharedKey_args">> = {},
+	): Promise<NonNullable<StructOf<"getE2EEGroupSharedKey_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getE2EEGroupSharedKey_args(...param),
+			createStruct("getE2EEGroupSharedKey_args", param),
 			"getE2EEGroupSharedKey",
 			this.protocolType,
 			true,
@@ -789,10 +791,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getLastE2EEGroupSharedKey(
-		...param: Parameters<typeof LINEStruct.getLastE2EEGroupSharedKey_args>
-	): Promise<LINETypes.getLastE2EEGroupSharedKey_result["success"]> {
+		param: StructInit<StructOf<"getLastE2EEGroupSharedKey_args">> = {},
+	): Promise<NonNullable<StructOf<"getLastE2EEGroupSharedKey_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getLastE2EEGroupSharedKey_args(...param),
+			createStruct("getLastE2EEGroupSharedKey_args", param),
 			"getLastE2EEGroupSharedKey",
 			this.protocolType,
 			true,
@@ -801,10 +803,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getLastE2EEPublicKeys(
-		...param: Parameters<typeof LINEStruct.getLastE2EEPublicKeys_args>
-	): Promise<LINETypes.getLastE2EEPublicKeys_result["success"]> {
+		param: StructInit<StructOf<"getLastE2EEPublicKeys_args">> = {},
+	): Promise<NonNullable<StructOf<"getLastE2EEPublicKeys_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getLastE2EEPublicKeys_args(...param),
+			createStruct("getLastE2EEPublicKeys_args", param),
 			"getLastE2EEPublicKeys",
 			this.protocolType,
 			true,
@@ -813,10 +815,10 @@ export class TalkService implements BaseService {
 	}
 
 	async negotiateE2EEPublicKey(
-		...param: Parameters<typeof LINEStruct.negotiateE2EEPublicKey_args>
-	): Promise<LINETypes.negotiateE2EEPublicKey_result["success"]> {
+		param: StructInit<StructOf<"negotiateE2EEPublicKey_args">> = {},
+	): Promise<NonNullable<StructOf<"negotiateE2EEPublicKey_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.negotiateE2EEPublicKey_args(...param),
+			createStruct("negotiateE2EEPublicKey_args", param),
 			"negotiateE2EEPublicKey",
 			this.protocolType,
 			true,
@@ -838,7 +840,7 @@ export class TalkService implements BaseService {
 		/** Predefined reaction; mutually exclusive with paidReaction. */
 		reaction?: LINETypes.MessageReactionType;
 		/** Paid (LINE emoji / sticon) reaction, Talk only. */
-		paidReaction?: LINETypes.PaidReactionType;
+		paidReaction?: StructInit<StructOf<"PaidReactionType">> | StructOf<"PaidReactionType">;
 		reqSeq?: number;
 	}): Promise<void> {
 		// Every other talk request carries the client's monotonic sequence
@@ -846,7 +848,7 @@ export class TalkService implements BaseService {
 		// server like the same request being retried.
 		const reqSeq = options.reqSeq ?? (await this.client.getReqseq());
 		return await this.client.request.request(
-			LINEStruct.react_args({
+			createStruct("react_args", {
 				reactRequest: {
 					reqSeq,
 					messageId: options.id,
@@ -863,10 +865,10 @@ export class TalkService implements BaseService {
 	}
 
 	async createChat(
-		...param: Parameters<typeof LINEStruct.createChat_args>
-	): Promise<LINETypes.createChat_result["success"]> {
+		param: StructInit<StructOf<"createChat_args">> = {},
+	): Promise<NonNullable<StructOf<"createChat_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.createChat_args(...param),
+			createStruct("createChat_args", param),
 			"createChat",
 			this.protocolType,
 			true,
@@ -875,10 +877,10 @@ export class TalkService implements BaseService {
 	}
 
 	async setChatHiddenStatus(
-		...param: Parameters<typeof LINEStruct.setChatHiddenStatus_args>
+		param: StructInit<StructOf<"setChatHiddenStatus_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.setChatHiddenStatus_args(...param),
+			createStruct("setChatHiddenStatus_args", param),
 			"setChatHiddenStatus",
 			this.protocolType,
 			true,
@@ -887,10 +889,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getFollowers(
-		...param: Parameters<typeof LINEStruct.getFollowers_args>
-	): Promise<LINETypes.getFollowers_result["success"]> {
+		param: StructInit<StructOf<"getFollowers_args">> = {},
+	): Promise<NonNullable<StructOf<"getFollowers_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getFollowers_args(...param),
+			createStruct("getFollowers_args", param),
 			"getFollowers",
 			this.protocolType,
 			true,
@@ -899,10 +901,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getFollowings(
-		...param: Parameters<typeof LINEStruct.getFollowings_args>
-	): Promise<LINETypes.getFollowings_result["success"]> {
+		param: StructInit<StructOf<"getFollowings_args">> = {},
+	): Promise<NonNullable<StructOf<"getFollowings_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getFollowings_args(...param),
+			createStruct("getFollowings_args", param),
 			"getFollowings",
 			this.protocolType,
 			true,
@@ -910,9 +912,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async removeFollower(...param: Parameters<typeof LINEStruct.removeFollower_args>): Promise<void> {
+	async removeFollower(param: StructInit<StructOf<"removeFollower_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.removeFollower_args(...param),
+			createStruct("removeFollower_args", param),
 			"removeFollower",
 			this.protocolType,
 			true,
@@ -920,9 +922,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async follow(...param: Parameters<typeof LINEStruct.follow_args>): Promise<void> {
+	async follow(param: StructInit<StructOf<"follow_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.follow_args(...param),
+			createStruct("follow_args", param),
 			"follow",
 			this.protocolType,
 			true,
@@ -930,9 +932,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async unfollow(...param: Parameters<typeof LINEStruct.unfollow_args>): Promise<void> {
+	async unfollow(param: StructInit<StructOf<"unfollow_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.unfollow_args(...param),
+			createStruct("unfollow_args", param),
 			"unfollow",
 			this.protocolType,
 			true,
@@ -941,10 +943,10 @@ export class TalkService implements BaseService {
 	}
 
 	async bulkFollow(
-		...param: Parameters<typeof LINEStruct.bulkFollow_args>
-	): Promise<LINETypes.bulkFollow_result["success"]> {
+		param: StructInit<StructOf<"bulkFollow_args">> = {},
+	): Promise<NonNullable<StructOf<"bulkFollow_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.bulkFollow_args(...param),
+			createStruct("bulkFollow_args", param),
 			"bulkFollow",
 			this.protocolType,
 			true,
@@ -953,10 +955,10 @@ export class TalkService implements BaseService {
 	}
 
 	async decryptFollowEMid(
-		...param: Parameters<typeof LINEStruct.decryptFollowEMid_args>
-	): Promise<LINETypes.decryptFollowEMid_result["success"]> {
+		param: StructInit<StructOf<"decryptFollowEMid_args">> = {},
+	): Promise<NonNullable<StructOf<"decryptFollowEMid_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.decryptFollowEMid_args(...param),
+			createStruct("decryptFollowEMid_args", param),
 			"decryptFollowEMid",
 			this.protocolType,
 			true,
@@ -965,10 +967,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getMessageReadRange(
-		...param: Parameters<typeof LINEStruct.getMessageReadRange_args>
-	): Promise<LINETypes.getMessageReadRange_result["success"]> {
+		param: StructInit<StructOf<"getMessageReadRange_args">> = {},
+	): Promise<NonNullable<StructOf<"getMessageReadRange_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getMessageReadRange_args(...param),
+			createStruct("getMessageReadRange_args", param),
 			"getMessageReadRange",
 			this.protocolType,
 			true,
@@ -977,10 +979,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getChatRoomBGMs(
-		...param: Parameters<typeof LINEStruct.getChatRoomBGMs_args>
-	): Promise<LINETypes.getChatRoomBGMs_result["success"]> {
+		param: StructInit<StructOf<"getChatRoomBGMs_args">> = {},
+	): Promise<NonNullable<StructOf<"getChatRoomBGMs_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getChatRoomBGMs_args(...param),
+			createStruct("getChatRoomBGMs_args", param),
 			"getChatRoomBGMs",
 			this.protocolType,
 			true,
@@ -989,10 +991,10 @@ export class TalkService implements BaseService {
 	}
 
 	async updateChatRoomBGM(
-		...param: Parameters<typeof LINEStruct.updateChatRoomBGM_args>
-	): Promise<LINETypes.updateChatRoomBGM_result["success"]> {
+		param: StructInit<StructOf<"updateChatRoomBGM_args">> = {},
+	): Promise<NonNullable<StructOf<"updateChatRoomBGM_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.updateChatRoomBGM_args(...param),
+			createStruct("updateChatRoomBGM_args", param),
 			"updateChatRoomBGM",
 			this.protocolType,
 			true,
@@ -1001,10 +1003,10 @@ export class TalkService implements BaseService {
 	}
 
 	async blockRecommendation(
-		...param: Parameters<typeof LINEStruct.blockRecommendation_args>
+		param: StructInit<StructOf<"blockRecommendation_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.blockRecommendation_args(...param),
+			createStruct("blockRecommendation_args", param),
 			"blockRecommendation",
 			this.protocolType,
 			true,
@@ -1013,10 +1015,10 @@ export class TalkService implements BaseService {
 	}
 
 	async unblockRecommendation(
-		...param: Parameters<typeof LINEStruct.unblockRecommendation_args>
+		param: StructInit<StructOf<"unblockRecommendation_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.unblockRecommendation_args(...param),
+			createStruct("unblockRecommendation_args", param),
 			"unblockRecommendation",
 			this.protocolType,
 			true,
@@ -1025,10 +1027,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getRecommendationIds(
-		...param: Parameters<typeof LINEStruct.getRecommendationIds_args>
-	): Promise<LINETypes.getRecommendationIds_result["success"]> {
+		param: StructInit<StructOf<"getRecommendationIds_args">> = {},
+	): Promise<NonNullable<StructOf<"getRecommendationIds_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getRecommendationIds_args(...param),
+			createStruct("getRecommendationIds_args", param),
 			"getRecommendationIds",
 			this.protocolType,
 			true,
@@ -1037,10 +1039,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getExtendedProfile(
-		...param: Parameters<typeof LINEStruct.getExtendedProfile_args>
-	): Promise<LINETypes.getExtendedProfile_result["success"]> {
+		param: StructInit<StructOf<"getExtendedProfile_args">> = {},
+	): Promise<NonNullable<StructOf<"getExtendedProfile_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getExtendedProfile_args(...param),
+			createStruct("getExtendedProfile_args", param),
 			"getExtendedProfile",
 			this.protocolType,
 			true,
@@ -1049,10 +1051,10 @@ export class TalkService implements BaseService {
 	}
 
 	async updateExtendedProfileAttribute(
-		...param: Parameters<typeof LINEStruct.updateExtendedProfileAttribute_args>
+		param: StructInit<StructOf<"updateExtendedProfileAttribute_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.updateExtendedProfileAttribute_args(...param),
+			createStruct("updateExtendedProfileAttribute_args", param),
 			"updateExtendedProfileAttribute",
 			this.protocolType,
 			true,
@@ -1061,10 +1063,10 @@ export class TalkService implements BaseService {
 	}
 
 	async setNotificationsEnabled(
-		...param: Parameters<typeof LINEStruct.setNotificationsEnabled_args>
+		param: StructInit<StructOf<"setNotificationsEnabled_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.setNotificationsEnabled_args(...param),
+			createStruct("setNotificationsEnabled_args", param),
 			"setNotificationsEnabled",
 			this.protocolType,
 			true,
@@ -1073,10 +1075,10 @@ export class TalkService implements BaseService {
 	}
 
 	async syncContacts(
-		...param: Parameters<typeof LINEStruct.syncContacts_args>
-	): Promise<LINETypes.syncContacts_result["success"]> {
+		param: StructInit<StructOf<"syncContacts_args">> = {},
+	): Promise<NonNullable<StructOf<"syncContacts_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.syncContacts_args(...param),
+			createStruct("syncContacts_args", param),
 			"syncContacts",
 			this.protocolType,
 			true,
@@ -1085,10 +1087,10 @@ export class TalkService implements BaseService {
 	}
 
 	async findContactsByPhone(
-		...param: Parameters<typeof LINEStruct.findContactsByPhone_args>
-	): Promise<LINETypes.findContactsByPhone_result["success"]> {
+		param: StructInit<StructOf<"findContactsByPhone_args">> = {},
+	): Promise<NonNullable<StructOf<"findContactsByPhone_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.findContactsByPhone_args(...param),
+			createStruct("findContactsByPhone_args", param),
 			"findContactsByPhone",
 			this.protocolType,
 			true,
@@ -1097,10 +1099,10 @@ export class TalkService implements BaseService {
 	}
 
 	async findContactByUserid(
-		...param: Parameters<typeof LINEStruct.findContactByUserid_args>
-	): Promise<LINETypes.findContactByUserid_result["success"]> {
+		param: StructInit<StructOf<"findContactByUserid_args">> = {},
+	): Promise<NonNullable<StructOf<"findContactByUserid_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.findContactByUserid_args(...param),
+			createStruct("findContactByUserid_args", param),
 			"findContactByUserid",
 			this.protocolType,
 			true,
@@ -1109,10 +1111,10 @@ export class TalkService implements BaseService {
 	}
 
 	async updateContactSetting(
-		...param: Parameters<typeof LINEStruct.updateContactSetting_args>
+		param: StructInit<StructOf<"updateContactSetting_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.updateContactSetting_args(...param),
+			createStruct("updateContactSetting_args", param),
 			"updateContactSetting",
 			this.protocolType,
 			true,
@@ -1121,10 +1123,10 @@ export class TalkService implements BaseService {
 	}
 
 	async findContactByUserTicket(
-		...param: Parameters<typeof LINEStruct.findContactByUserTicket_args>
-	): Promise<LINETypes.findContactByUserTicket_result["success"]> {
+		param: StructInit<StructOf<"findContactByUserTicket_args">> = {},
+	): Promise<NonNullable<StructOf<"findContactByUserTicket_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.findContactByUserTicket_args(...param),
+			createStruct("findContactByUserTicket_args", param),
 			"findContactByUserTicket",
 			this.protocolType,
 			true,
@@ -1133,10 +1135,10 @@ export class TalkService implements BaseService {
 	}
 
 	async verifyQrcode(
-		...param: Parameters<typeof LINEStruct.verifyQrcode_args>
-	): Promise<LINETypes.verifyQrcode_result["success"]> {
+		param: StructInit<StructOf<"verifyQrcode_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyQrcode_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyQrcode_args(...param),
+			createStruct("verifyQrcode_args", param),
 			"verifyQrcode",
 			this.protocolType,
 			true,
@@ -1145,10 +1147,10 @@ export class TalkService implements BaseService {
 	}
 
 	async reportAbuseEx(
-		...param: Parameters<typeof LINEStruct.reportAbuseEx_args>
-	): Promise<LINETypes.reportAbuseEx_result["success"]> {
+		param: StructInit<StructOf<"reportAbuseEx_args">> = {},
+	): Promise<NonNullable<StructOf<"reportAbuseEx_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.reportAbuseEx_args(...param),
+			createStruct("reportAbuseEx_args", param),
 			"reportAbuseEx",
 			this.protocolType,
 			true,
@@ -1157,10 +1159,10 @@ export class TalkService implements BaseService {
 	}
 
 	async updateProfileAttributes(
-		...param: Parameters<typeof LINEStruct.updateProfileAttributes_args>
+		param: StructInit<StructOf<"updateProfileAttributes_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.updateProfileAttributes_args(...param),
+			createStruct("updateProfileAttributes_args", param),
 			"updateProfileAttributes",
 			this.protocolType,
 			true,
@@ -1169,10 +1171,10 @@ export class TalkService implements BaseService {
 	}
 
 	async updateNotificationToken(
-		...param: Parameters<typeof LINEStruct.updateNotificationToken_args>
+		param: StructInit<StructOf<"updateNotificationToken_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.updateNotificationToken_args(...param),
+			createStruct("updateNotificationToken_args", param),
 			"updateNotificationToken",
 			this.protocolType,
 			true,
@@ -1180,11 +1182,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async tryFriendRequest(
-		...param: Parameters<typeof LINEStruct.tryFriendRequest_args>
-	): Promise<void> {
+	async tryFriendRequest(param: StructInit<StructOf<"tryFriendRequest_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.tryFriendRequest_args(...param),
+			createStruct("tryFriendRequest_args", param),
 			"tryFriendRequest",
 			this.protocolType,
 			true,
@@ -1193,10 +1193,10 @@ export class TalkService implements BaseService {
 	}
 
 	async generateUserTicket(
-		...param: Parameters<typeof LINEStruct.generateUserTicket_args>
-	): Promise<LINETypes.generateUserTicket_result["success"]> {
+		param: StructInit<StructOf<"generateUserTicket_args">> = {},
+	): Promise<NonNullable<StructOf<"generateUserTicket_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.generateUserTicket_args(...param),
+			createStruct("generateUserTicket_args", param),
 			"generateUserTicket",
 			this.protocolType,
 			true,
@@ -1205,10 +1205,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getRecentFriendRequests(
-		...param: Parameters<typeof LINEStruct.getRecentFriendRequests_args>
-	): Promise<LINETypes.getRecentFriendRequests_result["success"]> {
+		param: StructInit<StructOf<"getRecentFriendRequests_args">> = {},
+	): Promise<NonNullable<StructOf<"getRecentFriendRequests_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getRecentFriendRequests_args(...param),
+			createStruct("getRecentFriendRequests_args", param),
 			"getRecentFriendRequests",
 			this.protocolType,
 			true,
@@ -1216,9 +1216,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async resendPinCode(...param: Parameters<typeof LINEStruct.resendPinCode_args>): Promise<void> {
+	async resendPinCode(param: StructInit<StructOf<"resendPinCode_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.resendPinCode_args(...param),
+			createStruct("resendPinCode_args", param),
 			"resendPinCode",
 			this.protocolType,
 			true,
@@ -1227,10 +1227,10 @@ export class TalkService implements BaseService {
 	}
 
 	async notifyRegistrationComplete(
-		...param: Parameters<typeof LINEStruct.notifyRegistrationComplete_args>
+		param: StructInit<StructOf<"notifyRegistrationComplete_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.notifyRegistrationComplete_args(...param),
+			createStruct("notifyRegistrationComplete_args", param),
 			"notifyRegistrationComplete",
 			this.protocolType,
 			true,
@@ -1239,10 +1239,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getInstantNews(
-		...param: Parameters<typeof LINEStruct.getInstantNews_args>
-	): Promise<LINETypes.getInstantNews_result["success"]> {
+		param: StructInit<StructOf<"getInstantNews_args">> = {},
+	): Promise<NonNullable<StructOf<"getInstantNews_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getInstantNews_args(...param),
+			createStruct("getInstantNews_args", param),
 			"getInstantNews",
 			this.protocolType,
 			true,
@@ -1251,10 +1251,10 @@ export class TalkService implements BaseService {
 	}
 
 	async changeVerificationMethod(
-		...param: Parameters<typeof LINEStruct.changeVerificationMethod_args>
-	): Promise<LINETypes.changeVerificationMethod_result["success"]> {
+		param: StructInit<StructOf<"changeVerificationMethod_args">> = {},
+	): Promise<NonNullable<StructOf<"changeVerificationMethod_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.changeVerificationMethod_args(...param),
+			createStruct("changeVerificationMethod_args", param),
 			"changeVerificationMethod",
 			this.protocolType,
 			true,
@@ -1263,10 +1263,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getChatEffectMetaList(
-		...param: Parameters<typeof LINEStruct.getChatEffectMetaList_args>
-	): Promise<LINETypes.getChatEffectMetaList_result["success"]> {
+		param: StructInit<StructOf<"getChatEffectMetaList_args">> = {},
+	): Promise<NonNullable<StructOf<"getChatEffectMetaList_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getChatEffectMetaList_args(...param),
+			createStruct("getChatEffectMetaList_args", param),
 			"getChatEffectMetaList",
 			this.protocolType,
 			true,
@@ -1274,11 +1274,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async notifyInstalled(
-		...param: Parameters<typeof LINEStruct.notifyInstalled_args>
-	): Promise<void> {
+	async notifyInstalled(param: StructInit<StructOf<"notifyInstalled_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.notifyInstalled_args(...param),
+			createStruct("notifyInstalled_args", param),
 			"notifyInstalled",
 			this.protocolType,
 			true,
@@ -1287,10 +1285,10 @@ export class TalkService implements BaseService {
 	}
 
 	async reportDeviceState(
-		...param: Parameters<typeof LINEStruct.reportDeviceState_args>
+		param: StructInit<StructOf<"reportDeviceState_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.reportDeviceState_args(...param),
+			createStruct("reportDeviceState_args", param),
 			"reportDeviceState",
 			this.protocolType,
 			true,
@@ -1298,11 +1296,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async sendChatRemoved(
-		...param: Parameters<typeof LINEStruct.sendChatRemoved_args>
-	): Promise<void> {
+	async sendChatRemoved(param: StructInit<StructOf<"sendChatRemoved_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.sendChatRemoved_args(...param),
+			createStruct("sendChatRemoved_args", param),
 			"sendChatRemoved",
 			this.protocolType,
 			true,
@@ -1311,10 +1307,10 @@ export class TalkService implements BaseService {
 	}
 
 	async startUpdateVerification(
-		...param: Parameters<typeof LINEStruct.startUpdateVerification_args>
-	): Promise<LINETypes.startUpdateVerification_result["success"]> {
+		param: StructInit<StructOf<"startUpdateVerification_args">> = {},
+	): Promise<NonNullable<StructOf<"startUpdateVerification_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.startUpdateVerification_args(...param),
+			createStruct("startUpdateVerification_args", param),
 			"startUpdateVerification",
 			this.protocolType,
 			true,
@@ -1322,9 +1318,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async inviteIntoRoom(...param: Parameters<typeof LINEStruct.inviteIntoRoom_args>): Promise<void> {
+	async inviteIntoRoom(param: StructInit<StructOf<"inviteIntoRoom_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.inviteIntoRoom_args(...param),
+			createStruct("inviteIntoRoom_args", param),
 			"inviteIntoRoom",
 			this.protocolType,
 			true,
@@ -1333,10 +1329,10 @@ export class TalkService implements BaseService {
 	}
 
 	async removeFriendRequest(
-		...param: Parameters<typeof LINEStruct.removeFriendRequest_args>
+		param: StructInit<StructOf<"removeFriendRequest_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.removeFriendRequest_args(...param),
+			createStruct("removeFriendRequest_args", param),
 			"removeFriendRequest",
 			this.protocolType,
 			true,
@@ -1344,9 +1340,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async reportProfile(...param: Parameters<typeof LINEStruct.reportProfile_args>): Promise<void> {
+	async reportProfile(param: StructInit<StructOf<"reportProfile_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.reportProfile_args(...param),
+			createStruct("reportProfile_args", param),
 			"reportProfile",
 			this.protocolType,
 			true,
@@ -1355,10 +1351,10 @@ export class TalkService implements BaseService {
 	}
 
 	async wakeUpLongPolling(
-		...param: Parameters<typeof LINEStruct.wakeUpLongPolling_args>
-	): Promise<LINETypes.wakeUpLongPolling_result["success"]> {
+		param: StructInit<StructOf<"wakeUpLongPolling_args">> = {},
+	): Promise<NonNullable<StructOf<"wakeUpLongPolling_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.wakeUpLongPolling_args(...param),
+			createStruct("wakeUpLongPolling_args", param),
 			"wakeUpLongPolling",
 			this.protocolType,
 			true,
@@ -1367,10 +1363,10 @@ export class TalkService implements BaseService {
 	}
 
 	async updateAndGetNearby(
-		...param: Parameters<typeof LINEStruct.updateAndGetNearby_args>
-	): Promise<LINETypes.updateAndGetNearby_result["success"]> {
+		param: StructInit<StructOf<"updateAndGetNearby_args">> = {},
+	): Promise<NonNullable<StructOf<"updateAndGetNearby_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.updateAndGetNearby_args(...param),
+			createStruct("updateAndGetNearby_args", param),
 			"updateAndGetNearby",
 			this.protocolType,
 			true,
@@ -1378,9 +1374,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async reportSettings(...param: Parameters<typeof LINEStruct.reportSettings_args>): Promise<void> {
+	async reportSettings(param: StructInit<StructOf<"reportSettings_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.reportSettings_args(...param),
+			createStruct("reportSettings_args", param),
 			"reportSettings",
 			this.protocolType,
 			true,
@@ -1389,10 +1385,10 @@ export class TalkService implements BaseService {
 	}
 
 	async verifyPhoneNumber(
-		...param: Parameters<typeof LINEStruct.verifyPhoneNumber_args>
-	): Promise<LINETypes.verifyPhoneNumber_result["success"]> {
+		param: StructInit<StructOf<"verifyPhoneNumber_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyPhoneNumber_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyPhoneNumber_args(...param),
+			createStruct("verifyPhoneNumber_args", param),
 			"verifyPhoneNumber",
 			this.protocolType,
 			true,
@@ -1401,10 +1397,10 @@ export class TalkService implements BaseService {
 	}
 
 	async isUseridAvailable(
-		...param: Parameters<typeof LINEStruct.isUseridAvailable_args>
-	): Promise<LINETypes.isUseridAvailable_result["success"]> {
+		param: StructInit<StructOf<"isUseridAvailable_args">> = {},
+	): Promise<NonNullable<StructOf<"isUseridAvailable_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.isUseridAvailable_args(...param),
+			createStruct("isUseridAvailable_args", param),
 			"isUseridAvailable",
 			this.protocolType,
 			true,
@@ -1413,10 +1409,10 @@ export class TalkService implements BaseService {
 	}
 
 	async registerUserid(
-		...param: Parameters<typeof LINEStruct.registerUserid_args>
-	): Promise<LINETypes.registerUserid_result["success"]> {
+		param: StructInit<StructOf<"registerUserid_args">> = {},
+	): Promise<NonNullable<StructOf<"registerUserid_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.registerUserid_args(...param),
+			createStruct("registerUserid_args", param),
 			"registerUserid",
 			this.protocolType,
 			true,
@@ -1425,10 +1421,10 @@ export class TalkService implements BaseService {
 	}
 
 	async finishUpdateVerification(
-		...param: Parameters<typeof LINEStruct.finishUpdateVerification_args>
+		param: StructInit<StructOf<"finishUpdateVerification_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.finishUpdateVerification_args(...param),
+			createStruct("finishUpdateVerification_args", param),
 			"finishUpdateVerification",
 			this.protocolType,
 			true,
@@ -1436,9 +1432,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async clearRingtone(...param: Parameters<typeof LINEStruct.clearRingtone_args>): Promise<void> {
+	async clearRingtone(param: StructInit<StructOf<"clearRingtone_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.clearRingtone_args(...param),
+			createStruct("clearRingtone_args", param),
 			"clearRingtone",
 			this.protocolType,
 			true,
@@ -1446,9 +1442,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async notifyUpdated(...param: Parameters<typeof LINEStruct.notifyUpdated_args>): Promise<void> {
+	async notifyUpdated(param: StructInit<StructOf<"notifyUpdated_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.notifyUpdated_args(...param),
+			createStruct("notifyUpdated_args", param),
 			"notifyUpdated",
 			this.protocolType,
 			true,
@@ -1457,10 +1453,10 @@ export class TalkService implements BaseService {
 	}
 
 	async reportPushRecvReports(
-		...param: Parameters<typeof LINEStruct.reportPushRecvReports_args>
+		param: StructInit<StructOf<"reportPushRecvReports_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.reportPushRecvReports_args(...param),
+			createStruct("reportPushRecvReports_args", param),
 			"reportPushRecvReports",
 			this.protocolType,
 			true,
@@ -1469,10 +1465,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getFriendRequests(
-		...param: Parameters<typeof LINEStruct.getFriendRequests_args>
-	): Promise<LINETypes.getFriendRequests_result["success"]> {
+		param: StructInit<StructOf<"getFriendRequests_args">> = {},
+	): Promise<NonNullable<StructOf<"getFriendRequests_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getFriendRequests_args(...param),
+			createStruct("getFriendRequests_args", param),
 			"getFriendRequests",
 			this.protocolType,
 			true,
@@ -1481,10 +1477,10 @@ export class TalkService implements BaseService {
 	}
 
 	async addToFollowBlacklist(
-		...param: Parameters<typeof LINEStruct.addToFollowBlacklist_args>
+		param: StructInit<StructOf<"addToFollowBlacklist_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.addToFollowBlacklist_args(...param),
+			createStruct("addToFollowBlacklist_args", param),
 			"addToFollowBlacklist",
 			this.protocolType,
 			true,
@@ -1493,10 +1489,10 @@ export class TalkService implements BaseService {
 	}
 
 	async removeFromFollowBlacklist(
-		...param: Parameters<typeof LINEStruct.removeFromFollowBlacklist_args>
+		param: StructInit<StructOf<"removeFromFollowBlacklist_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.removeFromFollowBlacklist_args(...param),
+			createStruct("removeFromFollowBlacklist_args", param),
 			"removeFromFollowBlacklist",
 			this.protocolType,
 			true,
@@ -1505,10 +1501,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getFollowBlacklist(
-		...param: Parameters<typeof LINEStruct.getFollowBlacklist_args>
-	): Promise<LINETypes.getFollowBlacklist_result["success"]> {
+		param: StructInit<StructOf<"getFollowBlacklist_args">> = {},
+	): Promise<NonNullable<StructOf<"getFollowBlacklist_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getFollowBlacklist_args(...param),
+			createStruct("getFollowBlacklist_args", param),
 			"getFollowBlacklist",
 			this.protocolType,
 			true,
@@ -1517,10 +1513,10 @@ export class TalkService implements BaseService {
 	}
 
 	async determineMediaMessageFlow(
-		...param: Parameters<typeof LINEStruct.determineMediaMessageFlow_args>
-	): Promise<LINETypes.determineMediaMessageFlow_result["success"]> {
+		param: StructInit<StructOf<"determineMediaMessageFlow_args">> = {},
+	): Promise<NonNullable<StructOf<"determineMediaMessageFlow_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.determineMediaMessageFlow_args(...param),
+			createStruct("determineMediaMessageFlow_args", param),
 			"determineMediaMessageFlow",
 			this.protocolType,
 			true,
@@ -1529,10 +1525,10 @@ export class TalkService implements BaseService {
 	}
 
 	async createSession(
-		...param: Parameters<typeof LINEStruct.createSession_args>
-	): Promise<LINETypes.createSession_result["success"]> {
+		param: StructInit<StructOf<"createSession_args">> = {},
+	): Promise<NonNullable<StructOf<"createSession_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.createSession_args(...param),
+			createStruct("createSession_args", param),
 			"createSession",
 			this.protocolType,
 			true,
@@ -1540,9 +1536,9 @@ export class TalkService implements BaseService {
 		);
 	}
 
-	async cancelReaction(...param: Parameters<typeof LINEStruct.cancelReaction_args>): Promise<void> {
+	async cancelReaction(param: StructInit<StructOf<"cancelReaction_args">> = {}): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.cancelReaction_args(...param),
+			createStruct("cancelReaction_args", param),
 			"cancelReaction",
 			this.protocolType,
 			true,
@@ -1551,10 +1547,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getNotificationSettings(
-		...param: Parameters<typeof LINEStruct.getNotificationSettings_args>
-	): Promise<LINETypes.getNotificationSettings_result["success"]> {
+		param: StructInit<StructOf<"getNotificationSettings_args">> = {},
+	): Promise<NonNullable<StructOf<"getNotificationSettings_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getNotificationSettings_args(...param),
+			createStruct("getNotificationSettings_args", param),
 			"getNotificationSettings",
 			this.protocolType,
 			true,
@@ -1566,9 +1562,9 @@ export class TalkService implements BaseService {
 		chatMids: string[];
 		withInvitees?: boolean;
 		withMembers?: boolean;
-	}): Promise<LINETypes.getChats_result["success"]> {
+	}): Promise<NonNullable<StructOf<"getChats_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getChats_args({
+			createStruct("getChats_args", {
 				request: {
 					withInvitees: true,
 					withMembers: true,
@@ -1587,20 +1583,20 @@ export class TalkService implements BaseService {
 		chatMid: string;
 		withInvitees?: boolean;
 		withMembers?: boolean;
-	}): Promise<LINETypes.Chat> {
+	}): Promise<StructOf<"Chat">> {
 		const res = await this.getChats({
 			chatMids: [options.chatMid],
 			withInvitees: options.withInvitees,
 			withMembers: options.withMembers,
 		});
-		return res.chats[0];
+		return res.chats?.[0] as StructOf<"Chat">;
 	}
 
 	async getAllChatMids(
-		...param: Parameters<typeof LINEStruct.getAllChatMids_args>
-	): Promise<LINETypes.getAllChatMids_result["success"]> {
+		param: StructInit<StructOf<"getAllChatMids_args">> = {},
+	): Promise<NonNullable<StructOf<"getAllChatMids_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getAllChatMids_args(...param),
+			createStruct("getAllChatMids_args", param),
 			"getAllChatMids",
 			this.protocolType,
 			true,
@@ -1609,10 +1605,10 @@ export class TalkService implements BaseService {
 	}
 
 	async getPreviousMessagesV2WithRequest(
-		...param: Parameters<typeof LINEStruct.getPreviousMessagesV2WithRequest_args>
-	): Promise<LINETypes.getPreviousMessagesV2WithRequest_result["success"]> {
+		param: StructInit<StructOf<"getPreviousMessagesV2WithRequest_args">> = {},
+	): Promise<NonNullable<StructOf<"getPreviousMessagesV2WithRequest_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPreviousMessagesV2WithRequest_args(...param),
+			createStruct("getPreviousMessagesV2WithRequest_args", param),
 			"getPreviousMessagesV2WithRequest",
 			this.protocolType,
 			true,
@@ -1629,10 +1625,10 @@ export class TalkService implements BaseService {
 	 * initial-fetch tools.
 	 */
 	async getRecentMessagesV2(
-		...param: Parameters<typeof LINEStruct.getRecentMessagesV2_args>
-	): Promise<LINETypes.getRecentMessagesV2_result["success"]> {
+		param: StructInit<StructOf<"getRecentMessagesV2_args">> = {},
+	): Promise<NonNullable<StructOf<"getRecentMessagesV2_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getRecentMessagesV2_args(...param),
+			createStruct("getRecentMessagesV2_args", param),
 			"getRecentMessagesV2",
 			this.protocolType,
 			true,
@@ -1644,46 +1640,48 @@ export class TalkService implements BaseService {
 	 * @description Gets the server time
 	 */
 	public async getServerTime(): Promise<number> {
-		return await this.client.request.request(
+		// success is i64 (bigint in ThriftStruct form); server time
+		// in milliseconds fits a number, as the plain path returned.
+		const serverTime = await this.client.request.request<bigint>(
 			[],
 			"getServerTime",
 			this.protocolType,
 			true,
 			this.requestPath,
 		);
+		return Number(serverTime);
 	}
 	/**
 	 * @description Get user information from mid.
 	 */
-	async getContact(options: { mid: string }): Promise<LINETypes.Contact> {
+	async getContact(options: { mid: string }): Promise<StructOf<"Contact">> {
 		const { mid } = { ...options };
 		return await this.client.request.request(
 			[[11, 2, mid]],
 			"getContact",
 			this.protocolType,
-			"Contact",
+			true,
 			this.requestPath,
 		);
 	}
 	/**
 	 * @description Get users information from mids.
 	 */
-	public async getContacts(options: { mids: string[] }): Promise<LINETypes.Contact[]> {
+	public async getContacts(options: { mids: string[] }): Promise<StructOf<"Contact">[]> {
 		const { mids } = { ...options };
-		const response = (
-			await this.client.request.request<LooseType[]>(
-				[[15, 2, [11, mids]]],
-				"getContacts",
-				this.protocolType,
-				false,
-				this.requestPath,
-			)
-		).map((e) => this.client.thrift.rename_thrift("Contact", e)) as LINETypes.Contact[];
-		return response;
+		// getContacts_result success is list<Contact>: decoded as a
+		// ThriftList of Contact structs.
+		return await this.client.request.request(
+			[[15, 2, [11, mids]]],
+			"getContacts",
+			this.protocolType,
+			true,
+			this.requestPath,
+		);
 	}
 	public async getContactsV2(options: {
 		mids: string[];
-	}): Promise<LINETypes.GetContactsV2Response> {
+	}): Promise<StructOf<"GetContactsV2Response">> {
 		const { mids } = { ...options };
 
 		return await this.client.request.request(

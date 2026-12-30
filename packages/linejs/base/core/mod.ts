@@ -51,7 +51,7 @@ import {
 } from "../service/mod.ts";
 
 import { Login } from "../login/mod.ts";
-import { Thrift } from "../thrift/mod.ts";
+import { type StructOf, Thrift } from "../thrift/mod.ts";
 import { RequestClient } from "../request/mod.ts";
 import type { AuthTokenInput } from "../request/auth_token.ts";
 import { E2EE } from "../e2ee/mod.ts";
@@ -107,9 +107,6 @@ export {
 import { Polling } from "../polling/mod.ts";
 import { ConnManager } from "../push/mod.ts";
 
-import { Thrift as def } from "@evex-dev/linejs-types/thrift";
-
-import type * as LINETypes from "@evex-dev/linejs-types";
 import type { Fetch, FetchLike } from "../types.ts";
 import type { LooseType } from "../types.ts";
 
@@ -211,7 +208,7 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 	#nodeFetch = createNodeFetch(false);
 	#nodePushFetch = createNodeFetch(true);
 	disabled?: boolean;
-	profile?: LINETypes.Profile;
+	profile?: StructOf<"Profile">;
 	config: Config;
 	readonly deviceDetails: DeviceDetails;
 	readonly endpoint: string;
@@ -267,7 +264,6 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 		this.request = new RequestClient(this);
 		this.loginProcess = new Login(this);
 		this.thrift = new Thrift();
-		this.thrift.def = def;
 		this.e2ee = new E2EE(this);
 		this.obs = new LineObs(this);
 		this.timeline = new Timeline(this);

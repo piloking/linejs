@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class SettingsService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class SettingsService implements BaseService {
 	}
 
 	async bulkGetSetting(
-		...param: Parameters<typeof LINEStruct.bulkGetSetting_args>
-	): Promise<LINETypes.bulkGetSetting_result["success"]> {
+		param: StructInit<StructOf<"bulkGetSetting_args">> = {},
+	): Promise<NonNullable<StructOf<"bulkGetSetting_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.bulkGetSetting_args(...param),
+			createStruct("bulkGetSetting_args", param),
 			"bulkGetSetting",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class SettingsService implements BaseService {
 	}
 
 	async bulkSetSetting(
-		...param: Parameters<typeof LINEStruct.bulkSetSetting_args>
-	): Promise<LINETypes.bulkSetSetting_result["success"]> {
+		param: StructInit<StructOf<"bulkSetSetting_args">> = {},
+	): Promise<NonNullable<StructOf<"bulkSetSetting_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.bulkSetSetting_args(...param),
+			createStruct("bulkSetSetting_args", param),
 			"bulkSetSetting",
 			this.protocolType,
 			true,

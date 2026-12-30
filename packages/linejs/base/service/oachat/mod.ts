@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class OaChatService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class OaChatService implements BaseService {
 	}
 
 	async getCallStatus(
-		...param: Parameters<typeof LINEStruct.getCallStatus_args>
-	): Promise<LINETypes.getCallStatus_result["success"]> {
+		param: StructInit<StructOf<"getCallStatus_args">> = {},
+	): Promise<NonNullable<StructOf<"getCallStatus_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCallStatus_args(...param),
+			createStruct("getCallStatus_args", param),
 			"getCallStatus",
 			this.protocolType,
 			true,

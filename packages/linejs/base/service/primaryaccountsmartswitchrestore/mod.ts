@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async checkEmailAssigned(
-		...param: Parameters<typeof LINEStruct.checkEmailAssigned_args>
-	): Promise<LINETypes.checkEmailAssigned_result["success"]> {
+		param: StructInit<StructOf<"checkEmailAssigned_args">> = {},
+	): Promise<NonNullable<StructOf<"checkEmailAssigned_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.checkEmailAssigned_args(...param),
+			createStruct("checkEmailAssigned_args", param),
 			"checkEmailAssigned",
 			this.protocolType,
 			true,
@@ -31,10 +34,12 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async checkIfPasswordSetVerificationEmailVerified(
-		...param: Parameters<typeof LINEStruct.checkIfPasswordSetVerificationEmailVerified_args>
-	): Promise<LINETypes.checkIfPasswordSetVerificationEmailVerified_result["success"]> {
+		param: StructInit<StructOf<"checkIfPasswordSetVerificationEmailVerified_args">> = {},
+	): Promise<
+		NonNullable<StructOf<"checkIfPasswordSetVerificationEmailVerified_result">["success"]>
+	> {
 		return await this.client.request.request(
-			LINEStruct.checkIfPasswordSetVerificationEmailVerified_args(...param),
+			createStruct("checkIfPasswordSetVerificationEmailVerified_args", param),
 			"checkIfPasswordSetVerificationEmailVerified",
 			this.protocolType,
 			true,
@@ -43,10 +48,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async getAcctVerifMethod(
-		...param: Parameters<typeof LINEStruct.getAcctVerifMethod_args>
-	): Promise<LINETypes.getAcctVerifMethod_result["success"]> {
+		param: StructInit<StructOf<"getAcctVerifMethod_args">> = {},
+	): Promise<NonNullable<StructOf<"getAcctVerifMethod_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getAcctVerifMethod_args(...param),
+			createStruct("getAcctVerifMethod_args", param),
 			"getAcctVerifMethod",
 			this.protocolType,
 			true,
@@ -55,10 +60,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async getCountryInfo(
-		...param: Parameters<typeof LINEStruct.getCountryInfo_args>
-	): Promise<LINETypes.getCountryInfo_result["success"]> {
+		param: StructInit<StructOf<"getCountryInfo_args">> = {},
+	): Promise<NonNullable<StructOf<"getCountryInfo_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCountryInfo_args(...param),
+			createStruct("getCountryInfo_args", param),
 			"getCountryInfo",
 			this.protocolType,
 			true,
@@ -67,10 +72,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async getMaskedEmail(
-		...param: Parameters<typeof LINEStruct.getMaskedEmail_args>
-	): Promise<LINETypes.getMaskedEmail_result["success"]> {
+		param: StructInit<StructOf<"getMaskedEmail_args">> = {},
+	): Promise<NonNullable<StructOf<"getMaskedEmail_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getMaskedEmail_args(...param),
+			createStruct("getMaskedEmail_args", param),
 			"getMaskedEmail",
 			this.protocolType,
 			true,
@@ -79,10 +84,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async getPasswordHashingParametersForPwdReg(
-		...param: Parameters<typeof LINEStruct.getPasswordHashingParametersForPwdReg_args>
-	): Promise<LINETypes.getPasswordHashingParametersForPwdReg_result["success"]> {
+		param: StructInit<StructOf<"getPasswordHashingParametersForPwdReg_args">> = {},
+	): Promise<NonNullable<StructOf<"getPasswordHashingParametersForPwdReg_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPasswordHashingParametersForPwdReg_args(...param),
+			createStruct("getPasswordHashingParametersForPwdReg_args", param),
 			"getPasswordHashingParametersForPwdReg",
 			this.protocolType,
 			true,
@@ -91,10 +96,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async getPasswordHashingParametersForPwdVerif(
-		...param: Parameters<typeof LINEStruct.getPasswordHashingParametersForPwdVerif_args>
-	): Promise<LINETypes.getPasswordHashingParametersForPwdVerif_result["success"]> {
+		param: StructInit<StructOf<"getPasswordHashingParametersForPwdVerif_args">> = {},
+	): Promise<NonNullable<StructOf<"getPasswordHashingParametersForPwdVerif_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPasswordHashingParametersForPwdVerif_args(...param),
+			createStruct("getPasswordHashingParametersForPwdVerif_args", param),
 			"getPasswordHashingParametersForPwdVerif",
 			this.protocolType,
 			true,
@@ -103,10 +108,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async getPhoneVerifMethodV2(
-		...param: Parameters<typeof LINEStruct.getPhoneVerifMethodV2_args>
-	): Promise<LINETypes.getPhoneVerifMethodV2_result["success"]> {
+		param: StructInit<StructOf<"getPhoneVerifMethodV2_args">> = {},
+	): Promise<NonNullable<StructOf<"getPhoneVerifMethodV2_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPhoneVerifMethodV2_args(...param),
+			createStruct("getPhoneVerifMethodV2_args", param),
 			"getPhoneVerifMethodV2",
 			this.protocolType,
 			true,
@@ -115,10 +120,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async requestToSendPasswordSetVerificationEmail(
-		...param: Parameters<typeof LINEStruct.requestToSendPasswordSetVerificationEmail_args>
-	): Promise<LINETypes.requestToSendPasswordSetVerificationEmail_result["success"]> {
+		param: StructInit<StructOf<"requestToSendPasswordSetVerificationEmail_args">> = {},
+	): Promise<NonNullable<StructOf<"requestToSendPasswordSetVerificationEmail_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.requestToSendPasswordSetVerificationEmail_args(...param),
+			createStruct("requestToSendPasswordSetVerificationEmail_args", param),
 			"requestToSendPasswordSetVerificationEmail",
 			this.protocolType,
 			true,
@@ -127,10 +132,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async requestToSendPhonePinCode(
-		...param: Parameters<typeof LINEStruct.requestToSendPhonePinCode_args>
-	): Promise<LINETypes.requestToSendPhonePinCode_result["success"]> {
+		param: StructInit<StructOf<"requestToSendPhonePinCode_args">> = {},
+	): Promise<NonNullable<StructOf<"requestToSendPhonePinCode_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.requestToSendPhonePinCode_args(...param),
+			createStruct("requestToSendPhonePinCode_args", param),
 			"requestToSendPhonePinCode",
 			this.protocolType,
 			true,
@@ -139,10 +144,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async setHashedPassword(
-		...param: Parameters<typeof LINEStruct.setHashedPassword_args>
-	): Promise<LINETypes.setHashedPassword_result["success"]> {
+		param: StructInit<StructOf<"setHashedPassword_args">> = {},
+	): Promise<NonNullable<StructOf<"setHashedPassword_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.setHashedPassword_args(...param),
+			createStruct("setHashedPassword_args", param),
 			"setHashedPassword",
 			this.protocolType,
 			true,
@@ -151,10 +156,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async verifyAccountUsingHashedPwd(
-		...param: Parameters<typeof LINEStruct.verifyAccountUsingHashedPwd_args>
-	): Promise<LINETypes.verifyAccountUsingHashedPwd_result["success"]> {
+		param: StructInit<StructOf<"verifyAccountUsingHashedPwd_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyAccountUsingHashedPwd_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyAccountUsingHashedPwd_args(...param),
+			createStruct("verifyAccountUsingHashedPwd_args", param),
 			"verifyAccountUsingHashedPwd",
 			this.protocolType,
 			true,
@@ -163,10 +168,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async verifyEapLogin(
-		...param: Parameters<typeof LINEStruct.verifyEapLogin_args>
-	): Promise<LINETypes.verifyEapLogin_result["success"]> {
+		param: StructInit<StructOf<"verifyEapLogin_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyEapLogin_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyEapLogin_args(...param),
+			createStruct("verifyEapLogin_args", param),
 			"verifyEapLogin",
 			this.protocolType,
 			true,
@@ -175,10 +180,10 @@ export class PrimaryAccountSmartSwitchRestoreService implements BaseService {
 	}
 
 	async verifyPhonePinCode(
-		...param: Parameters<typeof LINEStruct.verifyPhonePinCode_args>
-	): Promise<LINETypes.verifyPhonePinCode_result["success"]> {
+		param: StructInit<StructOf<"verifyPhonePinCode_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyPhonePinCode_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyPhonePinCode_args(...param),
+			createStruct("verifyPhonePinCode_args", param),
 			"verifyPhonePinCode",
 			this.protocolType,
 			true,

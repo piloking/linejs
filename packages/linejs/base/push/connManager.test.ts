@@ -1,4 +1,6 @@
 import { assert, test } from "vite-plus/test";
+import { Protocols } from "../thrift/readwrite/declares.ts";
+import { writeStruct } from "../thrift/readwrite/write.ts";
 import { ConnManager } from "./connManager.ts";
 
 interface LogEntry {
@@ -31,9 +33,6 @@ function stubClient(options: {
 		square: {
 			fetchMyEvents:
 				options.fetchMyEvents ?? (() => Promise.reject(new Error("unexpected fetchMyEvents"))),
-		},
-		thrift: {
-			readThriftStruct: () => ({ 1: 1 }),
 		},
 		poll: {
 			sync: { square: "before" } as Record<string, unknown>,
@@ -68,7 +67,8 @@ function nextTask(): Promise<void> {
 
 const squarePush = {
 	serviceType: 3,
-	pushPayload: new Uint8Array([0]),
+	// Compact struct {1: i64 1} — the subscription id.
+	pushPayload: writeStruct([[10, 1, 1]], Protocols[4]),
 } as never;
 
 // `_OnPingCallback` fires `talk.noop()` every third ping and nothing awaits

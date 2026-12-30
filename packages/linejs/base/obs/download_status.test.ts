@@ -2,6 +2,7 @@ import { assert, test } from "vite-plus/test";
 import { assertRejects } from "../../test/assert.ts";
 import { Buffer } from "node:buffer";
 import { InternalError } from "../core/mod.ts";
+import { createStruct } from "../thrift/mod.ts";
 import { LineObs } from "./mod.ts";
 
 /** Serves `responses` in order and records what was asked for, so a test can
@@ -69,12 +70,14 @@ test("downloadMediaByE2EE — an expired object fails before the decryptor", asy
 
 	const error = await assertRejects(
 		() =>
-			obs.downloadMediaByE2EE({
-				id: "1",
-				to: "u-recipient",
-				chunks: [new Uint8Array()],
-				contentMetadata: { OID: "OBJ-1", SID: "emi" },
-			} as never),
+			obs.downloadMediaByE2EE(
+				createStruct("Message", {
+					id: "1",
+					to: "u-recipient",
+					chunks: [new Uint8Array()],
+					contentMetadata: { OID: "OBJ-1", SID: "emi" },
+				}),
+			),
 		InternalError,
 	);
 

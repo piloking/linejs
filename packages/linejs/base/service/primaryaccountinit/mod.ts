@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class PrimaryAccountInitService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async openSession(
-		...param: Parameters<typeof LINEStruct.openSession_args>
-	): Promise<LINETypes.openSession_result["success"]> {
+		param: StructInit<StructOf<"openSession_args">> = {},
+	): Promise<NonNullable<StructOf<"openSession_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.openSession_args(...param),
+			createStruct("openSession_args", param),
 			"openSession",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async getCountryInfo(
-		...param: Parameters<typeof LINEStruct.getCountryInfo_args>
-	): Promise<LINETypes.getCountryInfo_result["success"]> {
+		param: StructInit<StructOf<"getCountryInfo_args">> = {},
+	): Promise<NonNullable<StructOf<"getCountryInfo_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCountryInfo_args(...param),
+			createStruct("getCountryInfo_args", param),
 			"getCountryInfo",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async validateProfile(
-		...param: Parameters<typeof LINEStruct.validateProfile_args>
-	): Promise<LINETypes.validateProfile_result["success"]> {
+		param: StructInit<StructOf<"validateProfile_args">> = {},
+	): Promise<NonNullable<StructOf<"validateProfile_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.validateProfile_args(...param),
+			createStruct("validateProfile_args", param),
 			"validateProfile",
 			this.protocolType,
 			true,
@@ -55,10 +58,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async setPassword(
-		...param: Parameters<typeof LINEStruct.setPassword_args>
-	): Promise<LINETypes.setPassword_result["success"]> {
+		param: StructInit<StructOf<"setPassword_args">> = {},
+	): Promise<NonNullable<StructOf<"setPassword_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.setPassword_args(...param),
+			createStruct("setPassword_args", param),
 			"setPassword",
 			this.protocolType,
 			true,
@@ -67,10 +70,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async getPhoneVerifMethodV2(
-		...param: Parameters<typeof LINEStruct.getPhoneVerifMethodV2_args>
-	): Promise<LINETypes.getPhoneVerifMethodV2_result["success"]> {
+		param: StructInit<StructOf<"getPhoneVerifMethodV2_args">> = {},
+	): Promise<NonNullable<StructOf<"getPhoneVerifMethodV2_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPhoneVerifMethodV2_args(...param),
+			createStruct("getPhoneVerifMethodV2_args", param),
 			"getPhoneVerifMethodV2",
 			this.protocolType,
 			true,
@@ -79,10 +82,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async requestToSendPhonePinCode(
-		...param: Parameters<typeof LINEStruct.requestToSendPhonePinCode_args>
-	): Promise<LINETypes.requestToSendPhonePinCode_result["success"]> {
+		param: StructInit<StructOf<"requestToSendPhonePinCode_args">> = {},
+	): Promise<NonNullable<StructOf<"requestToSendPhonePinCode_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.requestToSendPhonePinCode_args(...param),
+			createStruct("requestToSendPhonePinCode_args", param),
 			"requestToSendPhonePinCode",
 			this.protocolType,
 			true,
@@ -91,10 +94,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async verifyPhonePinCode(
-		...param: Parameters<typeof LINEStruct.verifyPhonePinCode_args>
-	): Promise<LINETypes.verifyPhonePinCode_result["success"]> {
+		param: StructInit<StructOf<"verifyPhonePinCode_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyPhonePinCode_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyPhonePinCode_args(...param),
+			createStruct("verifyPhonePinCode_args", param),
 			"verifyPhonePinCode",
 			this.protocolType,
 			true,
@@ -103,10 +106,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async registerPrimaryUsingPhoneWithTokenV3(
-		...param: Parameters<typeof LINEStruct.registerPrimaryUsingPhoneWithTokenV3_args>
-	): Promise<LINETypes.registerPrimaryUsingPhoneWithTokenV3_result["success"]> {
+		param: StructInit<StructOf<"registerPrimaryUsingPhoneWithTokenV3_args">> = {},
+	): Promise<NonNullable<StructOf<"registerPrimaryUsingPhoneWithTokenV3_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.registerPrimaryUsingPhoneWithTokenV3_args(...param),
+			createStruct("registerPrimaryUsingPhoneWithTokenV3_args", param),
 			"registerPrimaryUsingPhoneWithTokenV3",
 			this.protocolType,
 			true,
@@ -115,10 +118,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async lookupAvailableEap(
-		...param: Parameters<typeof LINEStruct.lookupAvailableEap_args>
-	): Promise<LINETypes.lookupAvailableEap_result["success"]> {
+		param: StructInit<StructOf<"lookupAvailableEap_args">> = {},
+	): Promise<NonNullable<StructOf<"lookupAvailableEap_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.lookupAvailableEap_args(...param),
+			createStruct("lookupAvailableEap_args", param),
 			"lookupAvailableEap",
 			this.protocolType,
 			true,
@@ -127,10 +130,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async getAllowedRegistrationMethod(
-		...param: Parameters<typeof LINEStruct.getAllowedRegistrationMethod_args>
-	): Promise<LINETypes.getAllowedRegistrationMethod_result["success"]> {
+		param: StructInit<StructOf<"getAllowedRegistrationMethod_args">> = {},
+	): Promise<NonNullable<StructOf<"getAllowedRegistrationMethod_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getAllowedRegistrationMethod_args(...param),
+			createStruct("getAllowedRegistrationMethod_args", param),
 			"getAllowedRegistrationMethod",
 			this.protocolType,
 			true,
@@ -139,10 +142,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async verifyEapAccountForRegistration(
-		...param: Parameters<typeof LINEStruct.verifyEapAccountForRegistration_args>
-	): Promise<LINETypes.verifyEapAccountForRegistration_result["success"]> {
+		param: StructInit<StructOf<"verifyEapAccountForRegistration_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyEapAccountForRegistration_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyEapAccountForRegistration_args(...param),
+			createStruct("verifyEapAccountForRegistration_args", param),
 			"verifyEapAccountForRegistration",
 			this.protocolType,
 			true,
@@ -151,10 +154,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async registerPrimaryUsingEapAccount(
-		...param: Parameters<typeof LINEStruct.registerPrimaryUsingEapAccount_args>
-	): Promise<LINETypes.registerPrimaryUsingEapAccount_result["success"]> {
+		param: StructInit<StructOf<"registerPrimaryUsingEapAccount_args">> = {},
+	): Promise<NonNullable<StructOf<"registerPrimaryUsingEapAccount_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.registerPrimaryUsingEapAccount_args(...param),
+			createStruct("registerPrimaryUsingEapAccount_args", param),
 			"registerPrimaryUsingEapAccount",
 			this.protocolType,
 			true,
@@ -163,10 +166,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async getPhoneVerifMethodForRegistration(
-		...param: Parameters<typeof LINEStruct.getPhoneVerifMethodForRegistration_args>
-	): Promise<LINETypes.getPhoneVerifMethodForRegistration_result["success"]> {
+		param: StructInit<StructOf<"getPhoneVerifMethodForRegistration_args">> = {},
+	): Promise<NonNullable<StructOf<"getPhoneVerifMethodForRegistration_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPhoneVerifMethodForRegistration_args(...param),
+			createStruct("getPhoneVerifMethodForRegistration_args", param),
 			"getPhoneVerifMethodForRegistration",
 			this.protocolType,
 			true,
@@ -175,10 +178,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async getAcctVerifMethod(
-		...param: Parameters<typeof LINEStruct.getAcctVerifMethod_args>
-	): Promise<LINETypes.getAcctVerifMethod_result["success"]> {
+		param: StructInit<StructOf<"getAcctVerifMethod_args">> = {},
+	): Promise<NonNullable<StructOf<"getAcctVerifMethod_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getAcctVerifMethod_args(...param),
+			createStruct("getAcctVerifMethod_args", param),
 			"getAcctVerifMethod",
 			this.protocolType,
 			true,
@@ -187,10 +190,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async getPasswordHashingParametersForPwdReg(
-		...param: Parameters<typeof LINEStruct.getPasswordHashingParametersForPwdReg_args>
-	): Promise<LINETypes.getPasswordHashingParametersForPwdReg_result["success"]> {
+		param: StructInit<StructOf<"getPasswordHashingParametersForPwdReg_args">> = {},
+	): Promise<NonNullable<StructOf<"getPasswordHashingParametersForPwdReg_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPasswordHashingParametersForPwdReg_args(...param),
+			createStruct("getPasswordHashingParametersForPwdReg_args", param),
 			"getPasswordHashingParametersForPwdReg",
 			this.protocolType,
 			true,
@@ -199,10 +202,10 @@ export class PrimaryAccountInitService implements BaseService {
 	}
 
 	async setHashedPassword(
-		...param: Parameters<typeof LINEStruct.setHashedPassword_args>
-	): Promise<LINETypes.setHashedPassword_result["success"]> {
+		param: StructInit<StructOf<"setHashedPassword_args">> = {},
+	): Promise<NonNullable<StructOf<"setHashedPassword_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.setHashedPassword_args(...param),
+			createStruct("setHashedPassword_args", param),
 			"setHashedPassword",
 			this.protocolType,
 			true,

@@ -1,6 +1,6 @@
 import { assert, test } from "vite-plus/test";
 import { writeStruct, writeThrift } from "./write.ts";
-import { readThrift, readThriftStruct } from "./read.ts";
+import { decodeMessage, decodeStruct } from "../object/mod.ts";
 import { type NestedArray, Protocols } from "./declares.ts";
 
 // Thrift type id for I64.
@@ -21,8 +21,8 @@ test("writeThrift round-trips a large bigint I64 without corruption", () => {
 	const messageId = 618946633287860670n;
 	for (const protocol of [Protocols[3], Protocols[4]]) {
 		const bytes = writeThrift(i64Field(1, messageId), "react", protocol);
-		const parsed = readThrift(bytes, protocol);
-		assert.deepEqual(parsed.data[1], messageId);
+		const parsed = decodeMessage(bytes, undefined, protocol);
+		assert.deepEqual(parsed.data.$get(1), messageId);
 	}
 });
 
@@ -42,10 +42,10 @@ test("writeStruct encodes negative I64 as two's complement", () => {
 });
 
 test("writeThrift round-trips a small bigint I64", () => {
-	// Values within Number.MAX_SAFE_INTEGER come back as a number on read.
+	// i64 fields always decode as bigint in ThriftStruct.
 	const bytes = writeThrift(i64Field(1, 5n), "x", Protocols[4]);
-	const parsed = readThrift(bytes, Protocols[4]);
-	assert.deepEqual(parsed.data[1], 5);
+	const parsed = decodeMessage(bytes, undefined, Protocols[4]);
+	assert.deepEqual(parsed.data.$get(1), 5n);
 });
 
 // Regression: the reader interpreted raw two's-complement octets as an
@@ -53,8 +53,8 @@ test("writeThrift round-trips a small bigint I64", () => {
 test("writeThrift round-trips a negative I64", () => {
 	for (const protocol of [Protocols[3], Protocols[4]]) {
 		const bytes = writeThrift(i64Field(1, -5n), "x", protocol);
-		const parsed = readThrift(bytes, protocol);
-		assert.deepEqual(parsed.data[1], -5);
+		const parsed = decodeMessage(bytes, undefined, protocol);
+		assert.deepEqual(parsed.data.$get(1), -5n);
 	}
 });
 
@@ -62,8 +62,8 @@ test("writeThrift round-trips a negative I64", () => {
 // elements went through writeValue_, which rejected them with a TypeError.
 test("writeStruct encodes bigint I64 inside collections", () => {
 	const bytes = writeStruct([[15, 1, [10, [618946633287860670n]]]] as NestedArray, Protocols[3]);
-	const parsed = readThriftStruct(bytes, Protocols[3]);
-	assert.deepEqual(parsed[1], [618946633287860670n]);
+	const parsed = decodeStruct(bytes, undefined, Protocols[3]);
+	assert.deepEqual([...(parsed.$get(1) as bigint[])], [618946633287860670n]);
 });
 
 test("writeStruct encodes BYTE and I16 fields", () => {
@@ -87,9 +87,9 @@ test("writeStruct round-trips BYTE and I16 collection elements", () => {
 		] as NestedArray,
 		Protocols[3],
 	);
-	const parsed = readThriftStruct(bytes, Protocols[3]);
-	assert.deepEqual(parsed[1], [1, 2, 3]);
-	assert.deepEqual(parsed[2], [300, -1]);
+	const parsed = decodeStruct(bytes, undefined, Protocols[3]);
+	assert.deepEqual([...(parsed.$get(1) as number[])], [1, 2, 3]);
+	assert.deepEqual([...(parsed.$get(2) as number[])], [300, -1]);
 });
 
 test("writeStruct accepts numeric BOOL fields and elements", () => {
@@ -100,27 +100,21 @@ test("writeStruct accepts numeric BOOL fields and elements", () => {
 		] as NestedArray,
 		Protocols[3],
 	);
-	const parsed = readThriftStruct(bytes, Protocols[3]);
-	assert.deepEqual(parsed[1], true);
-	assert.deepEqual(parsed[2], [true, false]);
+	const parsed = decodeStruct(bytes, undefined, Protocols[3]);
+	assert.deepEqual(parsed.$get(1), true);
+	assert.deepEqual([...(parsed.$get(2) as boolean[])], [true, false]);
 });
 
 // LiffContext union fid 1 (LiffNoneContext, empty struct) must reach
 // the wire: omitting it leaves an empty union the server rejects
 // with TApplicationException PROTOCOL_ERROR "Unrecognized type 0".
 test("writeStruct emits empty-struct union slot with [null] sentinel", () => {
-	const bytes = writeStruct(
-		[[12, 2, [[12, 1, [null]]]]] as NestedArray,
-		Protocols[4],
-	);
+	const bytes = writeStruct([[12, 2, [[12, 1, [null]]]]] as NestedArray, Protocols[4]);
 	// fid2 struct header, fid1 struct header (0x1c), inner STOP,
 	// union STOP, outer STOP.
 	assert.include(hex(bytes), "1c00");
-	const parsed = readThriftStruct(bytes, Protocols[4]);
-	assert.deepEqual(parsed[2], { 1: {} });
-	const empty = writeStruct(
-		[[12, 2, [[12, 1, []]]]] as NestedArray,
-		Protocols[4],
-	);
+	const parsed = decodeStruct(bytes, undefined, Protocols[4]);
+	assert.deepEqual((parsed.$get(2) as { $toPlain(): unknown }).$toPlain(), { 1: {} });
+	const empty = writeStruct([[12, 2, [[12, 1, []]]]] as NestedArray, Protocols[4]);
 	assert.notInclude(hex(empty), "1c");
 });

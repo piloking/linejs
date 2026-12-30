@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class PremiumStatusService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class PremiumStatusService implements BaseService {
 	}
 
 	async getPremiumStatus(
-		...param: Parameters<typeof LINEStruct.getPremiumStatus_args>
-	): Promise<LINETypes.getPremiumStatus_result["success"]> {
+		param: StructInit<StructOf<"getPremiumStatus_args">> = {},
+	): Promise<NonNullable<StructOf<"getPremiumStatus_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPremiumStatus_args(...param),
+			createStruct("getPremiumStatus_args", param),
 			"getPremiumStatus",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class PremiumStatusService implements BaseService {
 	}
 
 	async getPremiumStatusForUpgrade(
-		...param: Parameters<typeof LINEStruct.getPremiumStatusForUpgrade_args>
-	): Promise<LINETypes.getPremiumStatusForUpgrade_result["success"]> {
+		param: StructInit<StructOf<"getPremiumStatusForUpgrade_args">> = {},
+	): Promise<NonNullable<StructOf<"getPremiumStatusForUpgrade_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPremiumStatusForUpgrade_args(...param),
+			createStruct("getPremiumStatusForUpgrade_args", param),
 			"getPremiumStatusForUpgrade",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class PremiumStatusService implements BaseService {
 	}
 
 	async getDataRetention(
-		...param: Parameters<typeof LINEStruct.getDataRetention_args>
-	): Promise<LINETypes.getDataRetention_result["success"]> {
+		param: StructInit<StructOf<"getDataRetention_args">> = {},
+	): Promise<NonNullable<StructOf<"getDataRetention_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getDataRetention_args(...param),
+			createStruct("getDataRetention_args", param),
 			"getDataRetention",
 			this.protocolType,
 			true,
@@ -55,10 +58,10 @@ export class PremiumStatusService implements BaseService {
 	}
 
 	async getIncentiveStatus(
-		...param: Parameters<typeof LINEStruct.getIncentiveStatus_args>
-	): Promise<LINETypes.getIncentiveStatus_result["success"]> {
+		param: StructInit<StructOf<"getIncentiveStatus_args">> = {},
+	): Promise<NonNullable<StructOf<"getIncentiveStatus_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getIncentiveStatus_args(...param),
+			createStruct("getIncentiveStatus_args", param),
 			"getIncentiveStatus",
 			this.protocolType,
 			true,

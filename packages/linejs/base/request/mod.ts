@@ -1,9 +1,10 @@
 import {
 	decodeMessage,
+	isStructSchema,
 	type NestedArray,
-	type ParsedThrift,
 	type ProtocolKey,
 	Protocols,
+	reinterpretStruct,
 	ThriftStruct,
 } from "../thrift/mod.ts";
 import { type BaseClient, InternalError } from "../core/mod.ts";
@@ -26,7 +27,46 @@ import {
 	withRetry,
 } from "./retry.ts";
 
+/**
+ * Paths whose result structs carry the `SquareService_` prefix in
+ * the thrift schema. Every other service's `_result` structs are
+ * unprefixed (`getProfile_result`, `getTargetProfiles_result`, ...);
+ * Square is the only prefixed family in the schema (113 structs).
+ */
 const square = ["/SQ1", "/SQLV1"];
+
+/** Schema name of the `_result` struct for a method on a path. */
+export function resultStructName(path: string, methodName: string): string {
+	return (square.includes(path) ? "SquareService_" : "") + methodName + "_result";
+}
+
+/**
+ * How a response is decoded (v4: always as `ThriftStruct`; the
+ * plain-object path and its rename step are deleted):
+ *
+ * - `true` (default): decode as the `_result` struct derived from
+ *   path + method name (see {@link resultStructName}). When that
+ *   struct is not in the schema, fields stay unnamed (fid access
+ *   via `$get(fid)`) and a fid-1 exception is reinterpreted using
+ *   {@link RequestClient.EXCEPTION_TYPES}.
+ * - a string: the schema has no `_result` struct for the method,
+ *   but the success value is a struct of this name (e.g.
+ *   `"GetContactsV2Response"`); the exception at fid 1 is
+ *   reinterpreted using `EXCEPTION_TYPES` as above.
+ *
+ * The old `false` form (unrenamed plain success) is abolished;
+ * `true` gives strictly more (named struct, fname + fid access).
+ */
+export type RequestParse = true | string;
+
+/** Decoded request outcome: success value, `e` exception, result. */
+interface RequestResult {
+	success: unknown;
+	/** The declared `e` exception field (or fid 1 when unnamed). */
+	e: unknown;
+	/** The whole `_result` struct, for error reporting. */
+	result: ThriftStruct;
+}
 
 export interface RequestOptions {
 	/**
@@ -47,13 +87,6 @@ export interface RequestOptions {
 	 * as an endpoint failure.
 	 */
 	signal?: AbortSignal;
-	/**
-	 * v4 thrift-object prototype opt-in: decode the result as a
-	 * `ThriftStruct` (fname/fid access, ttype and unknown fields
-	 * retained) instead of a plain object. Default off; the plain
-	 * path is unchanged.
-	 */
-	struct?: boolean;
 }
 
 /**
@@ -175,7 +208,7 @@ export class RequestClient {
 	 * @param value - The thrift value(argument) to request.
 	 * @param methodName - The method name of the request.
 	 * @param protocolType - The protocol type of the request.
-	 * @param parse - Whether to parse the response.
+	 * @param parse - Result decoding form; see {@link RequestParse}.
 	 * @param path - The path of the request.
 	 * @param headers - The headers of the request.
 	 * @param timeout - The timeout milliseconds of the request.
@@ -185,7 +218,7 @@ export class RequestClient {
 		value: NestedArray | ThriftStruct,
 		methodName: string,
 		protocolType: ProtocolKey = 3,
-		parse: boolean | string = true,
+		parse: RequestParse = true,
 		path: string = "/S3",
 		headers: Record<string, string | undefined> = {},
 		timeout = this.client.config.timeout,
@@ -211,7 +244,6 @@ export class RequestClient {
 				undefined,
 				timeout,
 				options.signal,
-				options.struct ?? false,
 			);
 		// Retry only idempotent operations by default: repeating a send
 		// could deliver it twice, which is worse than failing once. A
@@ -228,7 +260,7 @@ export class RequestClient {
 					},
 				})
 			: await run();
-		return res.data.success;
+		return res.success as T;
 	}
 
 	/**
@@ -240,10 +272,10 @@ export class RequestClient {
 	 * @param {ProtocolKey} [protocolType] - The protocol type of the request.
 	 * @param {object} [appendHeaders={}] - The headers to append to the request.
 	 * @param {string} [overrideMethod="POST"] - The method of the request.
-	 * @param {boolean | string} [parse=true] - Whether to parse the response.
+	 * @param {RequestParse} [parse=true] - Result decoding form.
 	 * @param {boolean} [isReRequest=false] - Is Re-Request.
 	 * @param {number} [timeout=this.timeOutMs] - The timeout milliseconds of the request.
-	 * @returns {Promise<ParsedThrift>} The response.
+	 * @returns {Promise<RequestResult>} The decoded result.
 	 * @throws {InternalError} If the request fails or timeout.
 	 */
 	private async requestCore(
@@ -253,12 +285,11 @@ export class RequestClient {
 		protocolType: ProtocolKey,
 		appendHeaders: object = {},
 		overrideMethod: string = "POST",
-		parse: boolean | string = true,
+		parse: RequestParse = true,
 		isReRequest: boolean = false,
 		timeout: number = this.client.config.timeout,
 		signal?: AbortSignal,
-		structMode: boolean = false,
-	): Promise<ParsedThrift> {
+	): Promise<RequestResult> {
 		throwIfAborted(signal);
 		const protocol = Protocols[protocolType];
 		this.#syncEndpointFromField();
@@ -357,18 +388,18 @@ export class RequestClient {
 			parsedBody,
 			methodName,
 		});
-		let res: ParsedThrift;
-		let hasError = false;
-		let structResult: ThriftStruct | undefined;
+		const resultName = parse === true ? resultStructName(path, methodName) : undefined;
+		const knownResult = resultName !== undefined && isStructSchema(resultName);
+		let result: ThriftStruct;
+		let mtype: number | undefined;
 		try {
-			if (structMode) {
-				const resultName = (square.includes(path) ? "SquareService_" : "") + methodName + "_result";
-				const decoded = decodeMessage(parsedBody, resultName, protocol);
-				structResult = decoded.data;
-				res = { _info: decoded._info, data: {} };
-			} else {
-				res = this.client.thrift.readThrift(parsedBody, protocol);
-			}
+			// Peek at the message type first: a TApplicationException
+			// body (mtype 3) must not be decoded with the _result
+			// schema, whose field specs would mislabel its
+			// message/type fields (e.g. issueLiffView none-context
+			// PROTOCOL_ERROR showed as liffException/talkException).
+			mtype = new protocol(parsedBody).readMessageBegin().mtype;
+			result = decodeMessage(parsedBody, mtype === 3 ? undefined : resultName, protocol).data;
 		} catch {
 			// Callers log and print this message, so it names no response
 			// headers (x-line-next-access carries the next access token), no
@@ -382,17 +413,15 @@ export class RequestClient {
 				retryAfterMs,
 			);
 		}
-		// Thrift EXCEPTION mtype (3): body is TApplicationException
-		// {1: message, 2: type}, not the declared _result struct.
-		// Renaming it as _result mislabels message/type as the
-		// declared exception fields (e.g. issueLiffView none-context
-		// PROTOCOL_ERROR showed as liffException/talkException).
-		if (res._info?.mtype === 3) {
-			const rawField = (fid: number) => (structResult ? structResult.$get(fid) : res.data[fid]);
+		if (mtype === 3) {
+			// TApplicationException {1: message, 2: type}. Unnamed
+			// decode keeps the message string as bytes.
+			const message = result.$field(1)?.asString();
+			const type = result.$get(2);
 			const appError = {
 				name: "TApplicationException",
-				message: typeof rawField(1) === "string" ? rawField(1) : undefined,
-				type: typeof rawField(2) === "number" ? rawField(2) : undefined,
+				message: typeof message === "string" ? message : undefined,
+				type: typeof type === "number" ? type : undefined,
 			};
 			throw attachHttpInfo(
 				new InternalError(
@@ -405,78 +434,72 @@ export class RequestClient {
 				retryAfterMs,
 			);
 		}
-		// Field 0 is the result. A result of false, 0 or "" is still a result,
-		// so only a missing field 0 next to other fields (an exception) is an
-		// error; a void method replies with no fields at all.
-		if (structResult) {
-			const success = structResult.$get(0);
-			const exception = structResult.$fields().find((f) => f.fid !== 0)?.value;
-			hasError = success === undefined && structResult.$fields().length > 0;
-			res.data = { success, e: exception };
-		} else if (res.data[0] === undefined && Object.keys(res.data).length) {
-			hasError = true;
+		// Field 0 is the result. A result of false, 0 or "" is still a
+		// result, so only a missing field 0 next to other fields (an
+		// exception) is an error; a void method replies with no fields
+		// at all. Success and exception circulate as ThriftStruct
+		// (or scalar/list/map values for non-struct success types).
+		const fields = result.$fields();
+		let success = result.$get(0);
+		if (
+			typeof parse === "string" &&
+			success instanceof ThriftStruct &&
+			success.$structName === undefined
+		) {
+			success = reinterpretStruct(success, parse);
 		}
-		if (structResult) {
-			// Already decoded as ThriftStruct; no rename step.
-		} else if (parse === true) {
-			this.client.thrift.rename_data(res, square.includes(path));
-		} else if (typeof parse === "string") {
-			res.data.success = this.client.thrift.rename_thrift(parse, res.data[0]);
-			delete res.data[0];
-			if (res.data[1]) {
-				const structName = RequestClient.EXCEPTION_TYPES[path] || "TalkException";
-				if (structName) {
-					res.data.e = this.client.thrift.rename_thrift(structName, res.data[1]);
-				} else {
-					res.data.e = res.data[1];
-				}
-				delete res.data[1];
-			}
-		} else {
-			res.data.success = res.data[0];
-			delete res.data[0];
-			if (res.data[1]) {
-				const structName = RequestClient.EXCEPTION_TYPES[path] || "TalkException";
-				if (structName) {
-					res.data.e = this.client.thrift.rename_thrift(structName, res.data[1]);
-				} else {
-					res.data.e = res.data[1];
-				}
-				delete res.data[1];
+		// The declared exception field is named `e` in schema-known
+		// results; other exception fields (liffException,
+		// talkException, ...) are reported through the whole result
+		// struct below, as before. Without a schema-known result the
+		// exception is fid 1 and is named via EXCEPTION_TYPES.
+		const eField = knownResult
+			? fields.find((f) => f.name === "e")
+			: fields.find((f) => f.fid === 1);
+		let e = eField?.value;
+		if (e instanceof ThriftStruct && e.$structName === undefined) {
+			const exceptionName = RequestClient.EXCEPTION_TYPES[path] ?? "TalkException";
+			if (isStructSchema(exceptionName)) {
+				e = reinterpretStruct(e, exceptionName);
 			}
 		}
+		const hasError = success === undefined && fields.length > 0;
+		const res: RequestResult = { success, e, result };
 
 		this.client.log("readThrift", {
-			res,
+			res: result,
 		});
 
+		// fname access on the exception struct (`code` is an enum
+		// field; decoded values are the enum name strings).
+		const exceptionCode = (e as { code?: unknown } | undefined)?.code;
 		const isRefresh = Boolean(
-			res.data.e &&
-			res.data.e.code === "MUST_REFRESH_V3_TOKEN" &&
+			e &&
+			exceptionCode === "MUST_REFRESH_V3_TOKEN" &&
 			(await this.client.storage.get("refreshToken")),
 		);
 
-		if (res.data.e && !isRefresh) {
+		if (e && !isRefresh) {
 			throw attachHttpInfo(
 				new InternalError(
 					"RequestError",
-					`Request internal failed, ${methodName}(${path}) -> ` + JSON.stringify(res.data.e),
-					res.data.e,
+					`Request internal failed, ${methodName}(${path}) -> ` + stringifyThrift(e),
+					e,
 				),
 				response.status,
 				retryAfterMs,
 			);
 		}
 		if (hasError && !isRefresh) {
-			if (res.data.e?.code === "NOT_AUTHORIZED_DEVICE") {
+			if (exceptionCode === "NOT_AUTHORIZED_DEVICE") {
 				delete this.client.authToken;
 				this.client.emit("end", this.client.profile!);
 			}
 			throw attachHttpInfo(
 				new InternalError(
 					"RequestError",
-					`Request internal failed, ${methodName}(${path}) -> ` + JSON.stringify(res.data),
-					res.data,
+					`Request internal failed, ${methodName}(${path}) -> ` + stringifyThrift(result),
+					result,
 				),
 				response.status,
 				retryAfterMs,
@@ -497,7 +520,6 @@ export class RequestClient {
 				true,
 				timeout,
 				signal,
-				structMode,
 			);
 		}
 		return res;
@@ -540,6 +562,12 @@ export class RequestClient {
 		if (mode === true) return true;
 		return isLegyTalkPath(path) && shouldUseLegyEncryptedAccess(headers["x-line-access"]);
 	}
+}
+
+/** Plain-view JSON for error messages (struct data stays struct). */
+function stringifyThrift(value: unknown): string {
+	const plain = value instanceof ThriftStruct ? value.$toPlain() : value;
+	return JSON.stringify(plain, (_key, v) => (typeof v === "bigint" ? `${v}n` : v));
 }
 
 /**

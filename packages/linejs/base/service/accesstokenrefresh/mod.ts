@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class AccessTokenRefreshService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class AccessTokenRefreshService implements BaseService {
 	}
 
 	async refresh(
-		...param: Parameters<typeof LINEStruct.refresh_args>
-	): Promise<LINETypes.refresh_result["success"]> {
+		param: StructInit<StructOf<"refresh_args">> = {},
+	): Promise<NonNullable<StructOf<"refresh_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.refresh_args(...param),
+			createStruct("refresh_args", param),
 			"refresh",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class AccessTokenRefreshService implements BaseService {
 	}
 
 	async reportRefreshedAccessToken(
-		...param: Parameters<typeof LINEStruct.reportRefreshedAccessToken_args>
-	): Promise<LINETypes.reportRefreshedAccessToken_result["success"]> {
+		param: StructInit<StructOf<"reportRefreshedAccessToken_args">> = {},
+	): Promise<NonNullable<StructOf<"reportRefreshedAccessToken_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.reportRefreshedAccessToken_args(...param),
+			createStruct("reportRefreshedAccessToken_args", param),
 			"reportRefreshedAccessToken",
 			this.protocolType,
 			true,

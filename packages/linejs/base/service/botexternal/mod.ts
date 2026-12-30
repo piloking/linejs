@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class BotExternalService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class BotExternalService implements BaseService {
 	}
 
 	async notifyOATalkroomEvents(
-		...param: Parameters<typeof LINEStruct.notifyOATalkroomEvents_args>
-	): Promise<LINETypes.notifyOATalkroomEvents_result["success"]> {
+		param: StructInit<StructOf<"notifyOATalkroomEvents_args">> = {},
+	): Promise<NonNullable<StructOf<"notifyOATalkroomEvents_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.notifyOATalkroomEvents_args(...param),
+			createStruct("notifyOATalkroomEvents_args", param),
 			"notifyOATalkroomEvents",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class BotExternalService implements BaseService {
 	}
 
 	async notifyChatAdEntry(
-		...param: Parameters<typeof LINEStruct.notifyChatAdEntry_args>
-	): Promise<LINETypes.notifyChatAdEntry_result["success"]> {
+		param: StructInit<StructOf<"notifyChatAdEntry_args">> = {},
+	): Promise<NonNullable<StructOf<"notifyChatAdEntry_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.notifyChatAdEntry_args(...param),
+			createStruct("notifyChatAdEntry_args", param),
 			"notifyChatAdEntry",
 			this.protocolType,
 			true,

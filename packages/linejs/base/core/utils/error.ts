@@ -3,9 +3,15 @@ import type { LooseType } from "../../types.ts";
 export class InternalError extends Error {
 	readonly type: string;
 	override readonly message: string;
-	readonly data: Record<string, LooseType>;
+	/**
+	 * Error detail. For thrift request failures this is the exception
+	 * `ThriftStruct` (fname access, e.g. `error.data.code`), or the
+	 * whole `_result` struct when the exception field is not named
+	 * `e` (e.g. `error.data.liffException`).
+	 */
+	readonly data: LooseType;
 
-	constructor(type: string, message: string, data: Record<string, LooseType> = {}) {
+	constructor(type: string, message: string, data: LooseType = {}) {
 		super(message);
 		this.name = type;
 		this.type = type;

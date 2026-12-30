@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class ShopService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getProductsByAuthor(
-		...param: Parameters<typeof LINEStruct.getProductsByAuthor_args>
-	): Promise<LINETypes.getProductsByAuthor_result["success"]> {
+		param: StructInit<StructOf<"getProductsByAuthor_args">> = {},
+	): Promise<NonNullable<StructOf<"getProductsByAuthor_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getProductsByAuthor_args(...param),
+			createStruct("getProductsByAuthor_args", param),
 			"getProductsByAuthor",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getStudentInformation(
-		...param: Parameters<typeof LINEStruct.getStudentInformation_args>
-	): Promise<LINETypes.getStudentInformation_result["success"]> {
+		param: StructInit<StructOf<"getStudentInformation_args">> = {},
+	): Promise<NonNullable<StructOf<"getStudentInformation_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getStudentInformation_args(...param),
+			createStruct("getStudentInformation_args", param),
 			"getStudentInformation",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class ShopService implements BaseService {
 	}
 
 	async canReceivePresent(
-		...param: Parameters<typeof LINEStruct.canReceivePresent_args>
+		param: StructInit<StructOf<"canReceivePresent_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.canReceivePresent_args(...param),
+			createStruct("canReceivePresent_args", param),
 			"canReceivePresent",
 			this.protocolType,
 			true,
@@ -55,10 +58,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getOwnedProductSummaries(
-		...param: Parameters<typeof LINEStruct.getOwnedProductSummaries_args>
-	): Promise<LINETypes.getOwnedProductSummaries_result["success"]> {
+		param: StructInit<StructOf<"getOwnedProductSummaries_args">> = {},
+	): Promise<NonNullable<StructOf<"getOwnedProductSummaries_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getOwnedProductSummaries_args(...param),
+			createStruct("getOwnedProductSummaries_args", param),
 			"getOwnedProductSummaries",
 			this.protocolType,
 			true,
@@ -67,10 +70,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getProductV2(
-		...param: Parameters<typeof LINEStruct.getProductV2_args>
-	): Promise<LINETypes.getProductV2_result["success"]> {
+		param: StructInit<StructOf<"getProductV2_args">> = {},
+	): Promise<NonNullable<StructOf<"getProductV2_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getProductV2_args(...param),
+			createStruct("getProductV2_args", param),
 			"getProductV2",
 			this.protocolType,
 			true,
@@ -79,10 +82,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getProductByVersion(
-		...param: Parameters<typeof LINEStruct.getProductByVersion_args>
-	): Promise<LINETypes.getProductByVersion_result["success"]> {
+		param: StructInit<StructOf<"getProductByVersion_args">> = {},
+	): Promise<NonNullable<StructOf<"getProductByVersion_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getProductByVersion_args(...param),
+			createStruct("getProductByVersion_args", param),
 			"getProductByVersion",
 			this.protocolType,
 			true,
@@ -91,10 +94,10 @@ export class ShopService implements BaseService {
 	}
 
 	async placePurchaseOrderForFreeProduct(
-		...param: Parameters<typeof LINEStruct.placePurchaseOrderForFreeProduct_args>
-	): Promise<LINETypes.placePurchaseOrderForFreeProduct_result["success"]> {
+		param: StructInit<StructOf<"placePurchaseOrderForFreeProduct_args">> = {},
+	): Promise<NonNullable<StructOf<"placePurchaseOrderForFreeProduct_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.placePurchaseOrderForFreeProduct_args(...param),
+			createStruct("placePurchaseOrderForFreeProduct_args", param),
 			"placePurchaseOrderForFreeProduct",
 			this.protocolType,
 			true,
@@ -103,10 +106,10 @@ export class ShopService implements BaseService {
 	}
 
 	async placePurchaseOrderWithLineCoin(
-		...param: Parameters<typeof LINEStruct.placePurchaseOrderWithLineCoin_args>
-	): Promise<LINETypes.placePurchaseOrderWithLineCoin_result["success"]> {
+		param: StructInit<StructOf<"placePurchaseOrderWithLineCoin_args">> = {},
+	): Promise<NonNullable<StructOf<"placePurchaseOrderWithLineCoin_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.placePurchaseOrderWithLineCoin_args(...param),
+			createStruct("placePurchaseOrderWithLineCoin_args", param),
 			"placePurchaseOrderWithLineCoin",
 			this.protocolType,
 			true,
@@ -115,10 +118,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getPurchasedProducts(
-		...param: Parameters<typeof LINEStruct.getPurchasedProducts_args>
-	): Promise<LINETypes.getPurchasedProducts_result["success"]> {
+		param: StructInit<StructOf<"getPurchasedProducts_args">> = {},
+	): Promise<NonNullable<StructOf<"getPurchasedProducts_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getPurchasedProducts_args(...param),
+			createStruct("getPurchasedProducts_args", param),
 			"getPurchasedProducts",
 			this.protocolType,
 			true,
@@ -127,10 +130,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getReceivedPresents(
-		...param: Parameters<typeof LINEStruct.getReceivedPresents_args>
-	): Promise<LINETypes.getReceivedPresents_result["success"]> {
+		param: StructInit<StructOf<"getReceivedPresents_args">> = {},
+	): Promise<NonNullable<StructOf<"getReceivedPresents_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getReceivedPresents_args(...param),
+			createStruct("getReceivedPresents_args", param),
 			"getReceivedPresents",
 			this.protocolType,
 			true,
@@ -139,10 +142,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getSentPresents(
-		...param: Parameters<typeof LINEStruct.getSentPresents_args>
-	): Promise<LINETypes.getSentPresents_result["success"]> {
+		param: StructInit<StructOf<"getSentPresents_args">> = {},
+	): Promise<NonNullable<StructOf<"getSentPresents_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getSentPresents_args(...param),
+			createStruct("getSentPresents_args", param),
 			"getSentPresents",
 			this.protocolType,
 			true,
@@ -151,10 +154,10 @@ export class ShopService implements BaseService {
 	}
 
 	async notifyProductEvent(
-		...param: Parameters<typeof LINEStruct.notifyProductEvent_args>
+		param: StructInit<StructOf<"notifyProductEvent_args">> = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.notifyProductEvent_args(...param),
+			createStruct("notifyProductEvent_args", param),
 			"notifyProductEvent",
 			this.protocolType,
 			true,
@@ -163,10 +166,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getProductValidationScheme(
-		...param: Parameters<typeof LINEStruct.getProductValidationScheme_args>
-	): Promise<LINETypes.getProductValidationScheme_result["success"]> {
+		param: StructInit<StructOf<"getProductValidationScheme_args">> = {},
+	): Promise<NonNullable<StructOf<"getProductValidationScheme_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getProductValidationScheme_args(...param),
+			createStruct("getProductValidationScheme_args", param),
 			"getProductValidationScheme",
 			this.protocolType,
 			true,
@@ -175,10 +178,10 @@ export class ShopService implements BaseService {
 	}
 
 	async validateProduct(
-		...param: Parameters<typeof LINEStruct.validateProduct_args>
-	): Promise<LINETypes.validateProduct_result["success"]> {
+		param: StructInit<StructOf<"validateProduct_args">> = {},
+	): Promise<NonNullable<StructOf<"validateProduct_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.validateProduct_args(...param),
+			createStruct("validateProduct_args", param),
 			"validateProduct",
 			this.protocolType,
 			true,
@@ -187,10 +190,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getRecommendationList(
-		...param: Parameters<typeof LINEStruct.getRecommendationList_args>
-	): Promise<LINETypes.getRecommendationList_result["success"]> {
+		param: StructInit<StructOf<"getRecommendationList_args">> = {},
+	): Promise<NonNullable<StructOf<"getRecommendationList_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getRecommendationList_args(...param),
+			createStruct("getRecommendationList_args", param),
 			"getRecommendationList",
 			this.protocolType,
 			true,
@@ -199,10 +202,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getResourceFile(
-		...param: Parameters<typeof LINEStruct.getResourceFile_args>
-	): Promise<LINETypes.getResourceFile_result["success"]> {
+		param: StructInit<StructOf<"getResourceFile_args">> = {},
+	): Promise<NonNullable<StructOf<"getResourceFile_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getResourceFile_args(...param),
+			createStruct("getResourceFile_args", param),
 			"getResourceFile",
 			this.protocolType,
 			true,
@@ -211,10 +214,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getAutoSuggestionShowcase(
-		...param: Parameters<typeof LINEStruct.getAutoSuggestionShowcase_args>
-	): Promise<LINETypes.getAutoSuggestionShowcase_result["success"]> {
+		param: StructInit<StructOf<"getAutoSuggestionShowcase_args">> = {},
+	): Promise<NonNullable<StructOf<"getAutoSuggestionShowcase_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getAutoSuggestionShowcase_args(...param),
+			createStruct("getAutoSuggestionShowcase_args", param),
 			"getAutoSuggestionShowcase",
 			this.protocolType,
 			true,
@@ -223,10 +226,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getSubscriptionStatus(
-		...param: Parameters<typeof LINEStruct.getSubscriptionStatus_args>
-	): Promise<LINETypes.getSubscriptionStatus_result["success"]> {
+		param: StructInit<StructOf<"getSubscriptionStatus_args">> = {},
+	): Promise<NonNullable<StructOf<"getSubscriptionStatus_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getSubscriptionStatus_args(...param),
+			createStruct("getSubscriptionStatus_args", param),
 			"getSubscriptionStatus",
 			this.protocolType,
 			true,
@@ -235,10 +238,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getSuggestResourcesV2(
-		...param: Parameters<typeof LINEStruct.getSuggestResourcesV2_args>
-	): Promise<LINETypes.getSuggestResourcesV2_result["success"]> {
+		param: StructInit<StructOf<"getSuggestResourcesV2_args">> = {},
+	): Promise<NonNullable<StructOf<"getSuggestResourcesV2_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getSuggestResourcesV2_args(...param),
+			createStruct("getSuggestResourcesV2_args", param),
 			"getSuggestResourcesV2",
 			this.protocolType,
 			true,
@@ -247,10 +250,10 @@ export class ShopService implements BaseService {
 	}
 
 	async reserveCoinPurchase(
-		...param: Parameters<typeof LINEStruct.reserveCoinPurchase_args>
-	): Promise<LINETypes.reserveCoinPurchase_result["success"]> {
+		param: StructInit<StructOf<"reserveCoinPurchase_args">> = {},
+	): Promise<NonNullable<StructOf<"reserveCoinPurchase_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.reserveCoinPurchase_args(...param),
+			createStruct("reserveCoinPurchase_args", param),
 			"reserveCoinPurchase",
 			this.protocolType,
 			true,
@@ -259,10 +262,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getCoinUseAndRefundHistory(
-		...param: Parameters<typeof LINEStruct.getCoinUseAndRefundHistory_args>
-	): Promise<LINETypes.getCoinUseAndRefundHistory_result["success"]> {
+		param: StructInit<StructOf<"getCoinUseAndRefundHistory_args">> = {},
+	): Promise<NonNullable<StructOf<"getCoinUseAndRefundHistory_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCoinUseAndRefundHistory_args(...param),
+			createStruct("getCoinUseAndRefundHistory_args", param),
 			"getCoinUseAndRefundHistory",
 			this.protocolType,
 			true,
@@ -271,10 +274,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getCoinProducts(
-		...param: Parameters<typeof LINEStruct.getCoinProducts_args>
-	): Promise<LINETypes.getCoinProducts_result["success"]> {
+		param: StructInit<StructOf<"getCoinProducts_args">> = {},
+	): Promise<NonNullable<StructOf<"getCoinProducts_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCoinProducts_args(...param),
+			createStruct("getCoinProducts_args", param),
 			"getCoinProducts",
 			this.protocolType,
 			true,
@@ -283,10 +286,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getCoinPurchaseHistory(
-		...param: Parameters<typeof LINEStruct.getCoinPurchaseHistory_args>
-	): Promise<LINETypes.getCoinPurchaseHistory_result["success"]> {
+		param: StructInit<StructOf<"getCoinPurchaseHistory_args">> = {},
+	): Promise<NonNullable<StructOf<"getCoinPurchaseHistory_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getCoinPurchaseHistory_args(...param),
+			createStruct("getCoinPurchaseHistory_args", param),
 			"getCoinPurchaseHistory",
 			this.protocolType,
 			true,
@@ -295,10 +298,10 @@ export class ShopService implements BaseService {
 	}
 
 	async canCreateCombinationSticker(
-		...param: Parameters<typeof LINEStruct.canCreateCombinationSticker_args>
-	): Promise<LINETypes.canCreateCombinationSticker_result["success"]> {
+		param: StructInit<StructOf<"canCreateCombinationSticker_args">> = {},
+	): Promise<NonNullable<StructOf<"canCreateCombinationSticker_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.canCreateCombinationSticker_args(...param),
+			createStruct("canCreateCombinationSticker_args", param),
 			"canCreateCombinationSticker",
 			this.protocolType,
 			true,
@@ -307,10 +310,10 @@ export class ShopService implements BaseService {
 	}
 
 	async isStickerAvailableForCombinationSticker(
-		...param: Parameters<typeof LINEStruct.isStickerAvailableForCombinationSticker_args>
-	): Promise<LINETypes.isStickerAvailableForCombinationSticker_result["success"]> {
+		param: StructInit<StructOf<"isStickerAvailableForCombinationSticker_args">> = {},
+	): Promise<NonNullable<StructOf<"isStickerAvailableForCombinationSticker_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.isStickerAvailableForCombinationSticker_args(...param),
+			createStruct("isStickerAvailableForCombinationSticker_args", param),
 			"isStickerAvailableForCombinationSticker",
 			this.protocolType,
 			true,
@@ -319,10 +322,10 @@ export class ShopService implements BaseService {
 	}
 
 	async createCombinationSticker(
-		...param: Parameters<typeof LINEStruct.createCombinationSticker_args>
-	): Promise<LINETypes.createCombinationSticker_result["success"]> {
+		param: StructInit<StructOf<"createCombinationSticker_args">> = {},
+	): Promise<NonNullable<StructOf<"createCombinationSticker_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.createCombinationSticker_args(...param),
+			createStruct("createCombinationSticker_args", param),
 			"createCombinationSticker",
 			this.protocolType,
 			true,
@@ -331,10 +334,10 @@ export class ShopService implements BaseService {
 	}
 
 	async shouldShowWelcomeStickerBanner(
-		...param: Parameters<typeof LINEStruct.shouldShowWelcomeStickerBanner_args>
-	): Promise<LINETypes.shouldShowWelcomeStickerBanner_result["success"]> {
+		param: StructInit<StructOf<"shouldShowWelcomeStickerBanner_args">> = {},
+	): Promise<NonNullable<StructOf<"shouldShowWelcomeStickerBanner_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.shouldShowWelcomeStickerBanner_args(...param),
+			createStruct("shouldShowWelcomeStickerBanner_args", param),
 			"shouldShowWelcomeStickerBanner",
 			this.protocolType,
 			true,
@@ -343,10 +346,10 @@ export class ShopService implements BaseService {
 	}
 
 	async stopBundleSubscription(
-		...param: Parameters<typeof LINEStruct.stopBundleSubscription_args>
-	): Promise<LINETypes.stopBundleSubscription_result["success"]> {
+		param: StructInit<StructOf<"stopBundleSubscription_args">> = {},
+	): Promise<NonNullable<StructOf<"stopBundleSubscription_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.stopBundleSubscription_args(...param),
+			createStruct("stopBundleSubscription_args", param),
 			"stopBundleSubscription",
 			this.protocolType,
 			true,
@@ -355,10 +358,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getProductLatestVersionForUser(
-		...param: Parameters<typeof LINEStruct.getProductLatestVersionForUser_args>
-	): Promise<LINETypes.getProductLatestVersionForUser_result["success"]> {
+		param: StructInit<StructOf<"getProductLatestVersionForUser_args">> = {},
+	): Promise<NonNullable<StructOf<"getProductLatestVersionForUser_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getProductLatestVersionForUser_args(...param),
+			createStruct("getProductLatestVersionForUser_args", param),
 			"getProductLatestVersionForUser",
 			this.protocolType,
 			true,
@@ -367,10 +370,10 @@ export class ShopService implements BaseService {
 	}
 
 	async getMusicSubscriptionStatus(
-		...param: Parameters<typeof LINEStruct.getMusicSubscriptionStatus_args>
-	): Promise<LINETypes.getMusicSubscriptionStatus_result["success"]> {
+		param: StructInit<StructOf<"getMusicSubscriptionStatus_args">> = {},
+	): Promise<NonNullable<StructOf<"getMusicSubscriptionStatus_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getMusicSubscriptionStatus_args(...param),
+			createStruct("getMusicSubscriptionStatus_args", param),
 			"getMusicSubscriptionStatus",
 			this.protocolType,
 			true,
@@ -379,10 +382,10 @@ export class ShopService implements BaseService {
 	}
 
 	async addThemeToSubscriptionSlot(
-		...param: Parameters<typeof LINEStruct.addThemeToSubscriptionSlot_args>
-	): Promise<LINETypes.addThemeToSubscriptionSlot_result["success"]> {
+		param: StructInit<StructOf<"addThemeToSubscriptionSlot_args">> = {},
+	): Promise<NonNullable<StructOf<"addThemeToSubscriptionSlot_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.addThemeToSubscriptionSlot_args(...param),
+			createStruct("addThemeToSubscriptionSlot_args", param),
 			"addThemeToSubscriptionSlot",
 			this.protocolType,
 			true,

@@ -1,7 +1,6 @@
 import { assert, test } from "vite-plus/test";
-import { type NestedArray, Protocols } from "../../thrift/readwrite/declares.ts";
-import { readThrift } from "../../thrift/readwrite/read.ts";
-import { writeThrift } from "../../thrift/readwrite/write.ts";
+import { Protocols } from "../../thrift/readwrite/declares.ts";
+import { decodeMessage, encodeMessage, type ThriftStruct } from "../../thrift/mod.ts";
 import { RelationService } from "./mod.ts";
 
 interface RequestCall {
@@ -37,16 +36,18 @@ function makeStubClient() {
 	};
 }
 
+/** Wire round-trip of an args struct, as a plain fname view. */
+function decodeRequest(value: unknown, methodName: string) {
+	const bytes = encodeMessage(value as ThriftStruct, methodName, Protocols[4]);
+	return decodeMessage(bytes, `${methodName}_args`, Protocols[4]).data.$toPlain();
+}
+
 function decodeAddFriendRequest(value: unknown) {
-	return readThrift(writeThrift(value as NestedArray, "addFriendByMid", Protocols[4]), Protocols[4])
-		.data;
+	return decodeRequest(value, "addFriendByMid");
 }
 
 function decodeFindRequest(value: unknown) {
-	return readThrift(
-		writeThrift(value as NestedArray, "findContactBySearchIdOrTicketV3", Protocols[4]),
-		Protocols[4],
-	).data;
+	return decodeRequest(value, "findContactBySearchIdOrTicketV3");
 }
 
 test("addFriendByMid serializes the RE4 request envelope and tracking metadata", async () => {
@@ -77,14 +78,12 @@ test("addFriendByMid serializes the RE4 request envelope and tracking metadata",
 		],
 	);
 	assert.deepEqual(decodeAddFriendRequest(stub.calls[0]!.value), {
-		1: {
-			1: 42,
-			2: "u-target",
-			3: {
-				1: '{"screen":"groupMemberList","spec":"native"}',
-				2: {
-					5: { 1: "c-group" },
-				},
+		request: {
+			reqSeq: 42,
+			userMid: "u-target",
+			tracking: {
+				reference: '{"screen":"groupMemberList","spec":"native"}',
+				trackingMeta: { groupMemberList: { chatMid: "c-group" } },
 			},
 		},
 	});
@@ -119,14 +118,12 @@ test("addFriendByUserId uses bySearchId provenance", async () => {
 		],
 	);
 	assert.deepEqual(decodeAddFriendRequest(stub.calls[1]!.value), {
-		1: {
-			1: 42,
-			2: "u-resolved",
-			3: {
-				1: '{"screen":"friendAdd:idSearch","spec":"native"}',
-				2: {
-					3: { 1: "alice" },
-				},
+		request: {
+			reqSeq: 42,
+			userMid: "u-resolved",
+			tracking: {
+				reference: '{"screen":"friendAdd:idSearch","spec":"native"}',
+				trackingMeta: { bySearchId: { searchId: "alice" } },
 			},
 		},
 	});
@@ -156,7 +153,7 @@ test("findContactBySearchIdOrTicketV3 serializes the searchId union branch (fid 
 		],
 	);
 	assert.deepEqual(decodeFindRequest(stub.calls[0]!.value), {
-		1: { 1: { 1: "alice" } },
+		request: { identifier: { searchId: "alice" } },
 	});
 });
 
@@ -170,7 +167,7 @@ test("findContactBySearchIdOrTicketV3 serializes the ticket union branch (fid 2)
 
 	assert.equal(contact.targetUserMid, "u-resolved");
 	assert.deepEqual(decodeFindRequest(stub.calls[0]!.value), {
-		1: { 1: { 2: "user-ticket-1" } },
+		request: { identifier: { ticket: "user-ticket-1" } },
 	});
 });
 
@@ -185,13 +182,11 @@ test("addFriendByMid serializes byUserTicket tracking (type 4, ticket hint)", as
 	});
 
 	assert.deepEqual(decodeAddFriendRequest(stub.calls[0]!.value), {
-		1: {
-			1: 42,
-			2: "u-target",
-			3: {
-				2: {
-					4: { 1: "user-ticket-1" },
-				},
+		request: {
+			reqSeq: 42,
+			userMid: "u-target",
+			tracking: {
+				trackingMeta: { byUserTicket: { ticket: "user-ticket-1" } },
 			},
 		},
 	});

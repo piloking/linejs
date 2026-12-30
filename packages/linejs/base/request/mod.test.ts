@@ -66,13 +66,13 @@ function replyWith(fields: NestedArray, methodName: string): BaseClient {
 test("request — a false, 0 or empty result is returned, not thrown", async () => {
 	const cases: [string, NestedArray, unknown][] = [
 		["isUseridAvailable", [[2, 0, false]], false],
-		["getServerTime", [[10, 0, 0]], 0],
+		["getServerTime", [[10, 0, 0]], 0n],
 		["issueNonce", [[11, 0, ""]], ""],
 	];
 	for (const [methodName, fields, expected] of cases) {
 		const base = replyWith(fields, methodName);
 		assert.strictEqual(
-			await base.request.request([], methodName, 4, false, "/S4"),
+			await base.request.request([], methodName, 4, true, "/S4"),
 			expected,
 			methodName,
 		);
@@ -91,14 +91,14 @@ test("request — an enum result of 0 is renamed and returned", async () => {
 test("request — a void reply returns undefined", async () => {
 	const base = replyWith([], "noop");
 
-	assert.strictEqual(await base.request.request([], "noop", 4, false, "/S4"), undefined);
+	assert.strictEqual(await base.request.request([], "noop", 4, true, "/S4"), undefined);
 });
 
 test("request — an exception reply still throws", async () => {
 	const base = replyWith([[12, 1, [[8, 1, 5]]]], "isUseridAvailable");
 
 	const error = await assertRejects(() =>
-		base.request.request([], "isUseridAvailable", 4, false, "/S4"),
+		base.request.request([], "isUseridAvailable", 4, true, "/S4"),
 	);
 	assert.match(error.message, /isUseridAvailable\(\/S4\)/);
 });
@@ -126,7 +126,7 @@ test("request — idempotent methods retry on connection failure and rotate endp
 			return Promise.resolve(new Response(new Uint8Array(body)));
 		},
 	});
-	const result = await base.request.request([], "getProfile", 4, false, "/S4", {}, 30_000, {
+	const result = await base.request.request([], "getProfile", 4, true, "/S4", {}, 30_000, {
 		retry: { baseDelayMs: 1, jitter: "none" },
 	});
 	assert.deepEqual(result, "ok");
@@ -144,7 +144,7 @@ test("request — non-idempotent methods are not retried by default", async () =
 		},
 	});
 	await assertRejects(() =>
-		base.request.request([], "sendMessage", 4, false, "/S4", {}, 30_000, {
+		base.request.request([], "sendMessage", 4, true, "/S4", {}, 30_000, {
 			retry: { baseDelayMs: 1, jitter: "none" },
 		}),
 	);
@@ -165,7 +165,7 @@ test("request — non-idempotent methods are not retried by default", async () =
 		},
 	});
 	assert.deepEqual(
-		await base2.request.request([], "sendMessage", 4, false, "/S4", {}, 30_000, {
+		await base2.request.request([], "sendMessage", 4, true, "/S4", {}, 30_000, {
 			retry: { baseDelayMs: 1, jitter: "none" },
 			idempotent: true,
 		}),
@@ -184,7 +184,7 @@ test("request — retry: false disables retries for idempotent methods", async (
 		},
 	});
 	await assertRejects(() =>
-		base.request.request([], "getProfile", 4, false, "/S4", {}, 30_000, { retry: false }),
+		base.request.request([], "getProfile", 4, true, "/S4", {}, 30_000, { retry: false }),
 	);
 	assert.deepEqual(calls, 1);
 });
@@ -205,7 +205,7 @@ test("request — 503 with Retry-After is retried after the server delay", async
 		},
 	});
 	assert.deepEqual(
-		await base.request.request([], "getProfile", 4, false, "/S4", {}, 30_000, {
+		await base.request.request([], "getProfile", 4, true, "/S4", {}, 30_000, {
 			retry: { baseDelayMs: 1, jitter: "none" },
 		}),
 		"ok",
@@ -247,10 +247,10 @@ test("request — encrypted 404 falls back to direct and stops encrypting", asyn
 		},
 	});
 	base.authToken = "opaque-token";
-	assert.strictEqual(await base.request.request([], "getServerTime", 4, false, "/S4"), 42);
+	assert.strictEqual(await base.request.request([], "getServerTime", 4, true, "/S4"), 42n);
 	assert.deepEqual(urls, ["https://legy.line-apps.com/enc", "https://legy.line-apps.com/S4"]);
 	urls.length = 0;
-	assert.strictEqual(await base.request.request([], "getServerTime", 4, false, "/S4"), 42);
+	assert.strictEqual(await base.request.request([], "getServerTime", 4, true, "/S4"), 42n);
 	assert.deepEqual(urls, ["https://legy.line-apps.com/S4"]);
 });
 
@@ -283,7 +283,7 @@ test("request — caller abort rejects with the signal reason, no retry, no endp
 	// getProfile is idempotent, so without cancellation handling this
 	// would be retried and would rotate the endpoint.
 	const error = await assertRejects(() =>
-		base.request.request([], "getProfile", 4, false, "/S4", {}, 30_000, {
+		base.request.request([], "getProfile", 4, true, "/S4", {}, 30_000, {
 			signal: controller.signal,
 			retry: { baseDelayMs: 1, jitter: "none" },
 		}),
@@ -306,7 +306,7 @@ test("request — a pre-aborted signal rejects before any fetch", async () => {
 		},
 	});
 	const error = await assertRejects(() =>
-		base.request.request([], "getProfile", 4, false, "/S4", {}, 30_000, {
+		base.request.request([], "getProfile", 4, true, "/S4", {}, 30_000, {
 			signal: controller.signal,
 		}),
 	);
@@ -319,7 +319,7 @@ test("request — signal and timeout are combined: whichever fires first wins", 
 	const pending = new AbortController();
 	const timedOut = new BaseClient({ device: "DESKTOPWIN", fetch: hangingFetch() });
 	const timeoutError = await assertRejects(() =>
-		timedOut.request.request([], "sendMessage", 4, false, "/S4", {}, 20, {
+		timedOut.request.request([], "sendMessage", 4, true, "/S4", {}, 20, {
 			signal: pending.signal,
 		}),
 	);
@@ -334,7 +334,7 @@ test("request — signal and timeout are combined: whichever fires first wins", 
 		fetch: hangingFetch(() => queueMicrotask(() => controller.abort(reason))),
 	});
 	const abortError = await assertRejects(() =>
-		cancelled.request.request([], "sendMessage", 4, false, "/S4", {}, 30_000, {
+		cancelled.request.request([], "sendMessage", 4, true, "/S4", {}, 30_000, {
 			signal: controller.signal,
 		}),
 	);
@@ -355,7 +355,7 @@ test("request — abort reaches the LEGY-encrypted fetch and does not fall back"
 	});
 	base.authToken = "opaque-token";
 	const error = await assertRejects(() =>
-		base.request.request([], "getServerTime", 4, false, "/S4", {}, 30_000, {
+		base.request.request([], "getServerTime", 4, true, "/S4", {}, 30_000, {
 			signal: controller.signal,
 			retry: { baseDelayMs: 1, jitter: "none" },
 		}),
@@ -384,7 +384,7 @@ test("request — abort during the encrypted-404 direct retry rejects with the r
 	});
 	base.authToken = "opaque-token";
 	const error = await assertRejects(() =>
-		base.request.request([], "getServerTime", 4, false, "/S4", {}, 30_000, {
+		base.request.request([], "getServerTime", 4, true, "/S4", {}, 30_000, {
 			signal: controller.signal,
 			retry: { baseDelayMs: 1, jitter: "none" },
 		}),
@@ -400,7 +400,10 @@ test("request — abort during the encrypted-404 direct retry rejects with the r
 // liffException/talkException).
 test("request — EXCEPTION mtype surfaces as TApplicationException", async () => {
 	const body = writeThrift(
-		[[11, 1, "Unrecognized type 0"], [8, 2, 7]] as NestedArray,
+		[
+			[11, 1, "Unrecognized type 0"],
+			[8, 2, 7],
+		] as NestedArray,
 		"issueLiffView",
 		Protocols[4],
 	);
@@ -410,7 +413,7 @@ test("request — EXCEPTION mtype surfaces as TApplicationException", async () =
 		fetch: () => Promise.resolve(new Response(new Uint8Array(body))),
 	});
 	const error = await assertRejects(() =>
-		base.request.request([], "issueLiffView", 4, true, "/LIFF1")
+		base.request.request([], "issueLiffView", 4, true, "/LIFF1"),
 	);
 	assert.include(error.message, "TApplicationException");
 	assert.include(error.message, "Unrecognized type 0");

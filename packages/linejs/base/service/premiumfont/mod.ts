@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class PremiumFontService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class PremiumFontService implements BaseService {
 	}
 
 	async getAccessToken(
-		...param: Parameters<typeof LINEStruct.getAccessToken_args>
-	): Promise<LINETypes.getAccessToken_result["success"]> {
+		param: StructInit<StructOf<"getAccessToken_args">> = {},
+	): Promise<NonNullable<StructOf<"getAccessToken_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getAccessToken_args(...param),
+			createStruct("getAccessToken_args", param),
 			"getAccessToken",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class PremiumFontService implements BaseService {
 	}
 
 	async getFontMetas(
-		...param: Parameters<typeof LINEStruct.getFontMetas_args>
-	): Promise<LINETypes.getFontMetas_result["success"]> {
+		param: StructInit<StructOf<"getFontMetas_args">> = {},
+	): Promise<NonNullable<StructOf<"getFontMetas_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getFontMetas_args(...param),
+			createStruct("getFontMetas_args", param),
 			"getFontMetas",
 			this.protocolType,
 			true,

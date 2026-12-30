@@ -3,19 +3,22 @@
 // Originally generated from scripts/services/endpoints.json:
 // SquareBotService, /BP1, protocolType 4, getSquareBot only.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 /**
  * A Square bot (v-prefix mid). Its display name and
  * `profileImageObsHash` are only available through getSquareBot.
  */
-export type SquareBot = LINETypes.SquareBot;
+export type SquareBot = StructOf<"SquareBot">;
 
 /** Response of getSquareBot: `{ squareBot: SquareBot }`. */
-export type GetSquareBotResponse = LINETypes.GetSquareBotResponse;
+export type GetSquareBotResponse = StructOf<"GetSquareBotResponse">;
 
 export class SquareBotService implements BaseService {
 	client: BaseClient;
@@ -35,7 +38,7 @@ export class SquareBotService implements BaseService {
 	 */
 	async getSquareBot(options: { botMid: string }): Promise<GetSquareBotResponse>;
 	async getSquareBot(
-		...param: Parameters<typeof LINEStruct.getSquareBot_args>
+		param: StructInit<StructOf<"getSquareBot_args">>,
 	): Promise<GetSquareBotResponse>;
 	async getSquareBot(
 		options?: { botMid: string } | { req?: { botMid?: string } },
@@ -43,9 +46,9 @@ export class SquareBotService implements BaseService {
 		const param =
 			options && "botMid" in options
 				? { req: { botMid: options.botMid } }
-				: (options as Parameters<typeof LINEStruct.getSquareBot_args>[0]);
+				: (options as StructInit<StructOf<"getSquareBot_args">>);
 		return await this.client.request.request(
-			LINEStruct.getSquareBot_args(param),
+			createStruct("getSquareBot_args", param),
 			"getSquareBot",
 			this.protocolType,
 			true,

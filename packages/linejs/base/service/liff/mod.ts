@@ -1,6 +1,11 @@
 // For Liff (liff, etc)
-import { LINEStruct, type NestedArray, type ProtocolKey } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import {
+	createStruct,
+	type StructInit,
+	type StructOf,
+	type NestedArray,
+	type ProtocolKey,
+} from "../../thrift/mod.ts";
 import { InternalError } from "../../core/utils/error.ts";
 import type { BaseClient } from "../../core/mod.ts";
 import type { BaseService } from "../types.ts";
@@ -30,7 +35,7 @@ export class LiffService implements BaseService {
 		chatMid?: string;
 		liffId: string;
 		lang?: string;
-	}): Promise<LINETypes.LiffViewResponse> {
+	}): Promise<StructOf<"LiffViewResponse">> {
 		const { chatMid, liffId, lang } = {
 			lang: "ja_JP",
 			...options,
@@ -45,18 +50,18 @@ export class LiffService implements BaseService {
 		// context outside a talk (APK majority); chat/squareChat only
 		// when launched from that talk.
 		let context: NestedArray[0] = [12, 1, [null]];
-		let chaLINETypes;
+		let chatContextFid;
 		let chat: NestedArray[0];
 		if (chatMid) {
 			chat = [11, 1, chatMid];
 			if (["u", "c", "r"].includes(chatMid[0])) {
-				chaLINETypes = 2;
+				chatContextFid = 2;
 			} else {
-				chaLINETypes = 3;
+				chatContextFid = 3;
 			}
-			context = [12, chaLINETypes, [chat]];
+			context = [12, chatContextFid, [chat]];
 		}
-		return await this.client.request.request<LINETypes.LiffViewResponse>(
+		return await this.client.request.request<StructOf<"LiffViewResponse">>(
 			[
 				[
 					12,
@@ -75,10 +80,10 @@ export class LiffService implements BaseService {
 		);
 	}
 	async getLiffViewWithoutUserContext(
-		...param: Parameters<typeof LINEStruct.getLiffViewWithoutUserContext_args>
-	): Promise<LINETypes.getLiffViewWithoutUserContext_result["success"]> {
+		param: StructInit<StructOf<"getLiffViewWithoutUserContext_args">> = {},
+	): Promise<NonNullable<StructOf<"getLiffViewWithoutUserContext_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getLiffViewWithoutUserContext_args(...param),
+			createStruct("getLiffViewWithoutUserContext_args", param),
 			"getLiffViewWithoutUserContext",
 			this.protocolType,
 			true,
@@ -87,10 +92,10 @@ export class LiffService implements BaseService {
 	}
 
 	async issueSubLiffView(
-		...param: Parameters<typeof LINEStruct.issueSubLiffView_args>
-	): Promise<LINETypes.issueSubLiffView_result["success"]> {
+		param: StructInit<StructOf<"issueSubLiffView_args">> = {},
+	): Promise<NonNullable<StructOf<"issueSubLiffView_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.issueSubLiffView_args(...param),
+			createStruct("issueSubLiffView_args", param),
 			"issueSubLiffView",
 			this.protocolType,
 			true,
@@ -117,17 +122,17 @@ export class LiffService implements BaseService {
 				chatMid,
 				lang,
 			});
-			return liff.accessToken;
+			return liff.accessToken as string;
 		} catch (e) {
 			if ((e as InternalError).data) {
 				const error = e as InternalError;
 
-				this.client.log("liff-error", { ...error.data });
-				const liffException = error.data.liffException as LINETypes.LiffException | undefined;
+				this.client.log("liff-error", { error: error.data });
+				const liffException = error.data.liffException as StructOf<"LiffException"> | undefined;
 				if (liffException?.code === "CONSENT_REQUIRED" && tryConsent) {
 					const data = liffException;
 					const payload = data.payload;
-					const { channelId, consentUrl } = payload.consentRequired;
+					const { channelId, consentUrl } = payload?.consentRequired ?? {};
 					const toType = chatMid && this.client.getToType(chatMid);
 					let hasConsent = false;
 					if (channelId && consentUrl) {

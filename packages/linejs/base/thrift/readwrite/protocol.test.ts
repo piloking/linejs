@@ -1,7 +1,7 @@
 import { assert, test } from "vite-plus/test";
 import { bytesToHex, hexToBytes } from "../../core/bytes.ts";
 import { type NestedArray, Protocols } from "./declares.ts";
-import { readThrift, readThriftStruct } from "./read.ts";
+import { decodeMessage, decodeStruct, ThriftStruct } from "../object/mod.ts";
 import { writeStruct, writeThrift } from "./write.ts";
 
 // Golden vectors captured from the previous thrift@0.25.0 based
@@ -61,34 +61,47 @@ test("in-house protocols produce byte-identical output to thrift@0.25.0", () => 
 
 test("in-house protocols read back the golden bytes", () => {
 	for (const key of [3, 4] as const) {
-		const parsed = readThrift(hexToBytes(golden[`mixed-${key}-thrift`]), Protocols[key]);
+		const parsed = decodeMessage(
+			hexToBytes(golden[`mixed-${key}-thrift`]),
+			undefined,
+			Protocols[key],
+		);
 		assert.equal(parsed._info.fname, "methodName");
-		assert.equal(parsed.data[1], true);
-		assert.equal(parsed.data[2], -5);
-		assert.equal(parsed.data[3], 1.5);
-		assert.equal(parsed.data[4], -300);
-		assert.equal(parsed.data[5], -123456);
-		assert.equal(parsed.data[6], 618946633287860670n);
-		assert.equal(parsed.data[7], "héllo");
-		assert.deepEqual([...parsed.data[8]], [0, 255, 16]);
-		assert.equal(parsed.data[9][1], "nested");
-		assert.deepEqual(parsed.data[10], { a: 1, b: -2 });
-		assert.deepEqual(parsed.data[11], ["x", "yy"]);
-		assert.deepEqual(parsed.data[12], [1, 2, 3]);
-		assert.equal(parsed.data[20], false);
-		assert.equal(parsed.data[100], 7);
+		const data = parsed.data;
+		assert.equal(data.$get(1), true);
+		assert.equal(data.$get(2), -5);
+		assert.equal(data.$get(3), 1.5);
+		assert.equal(data.$get(4), -300);
+		assert.equal(data.$get(5), -123456);
+		assert.equal(data.$get(6), 618946633287860670n);
+		// Unnamed decode keeps string fields as bytes.
+		assert.equal(data.$field(7)?.asString(), "héllo");
+		assert.deepEqual([...(data.$get(8) as Uint8Array)], [0, 255, 16]);
+		assert.equal((data.$get(9) as ThriftStruct).$field(1)?.asString(), "nested");
+		assert.deepEqual(Object.fromEntries(data.$get(10) as Map<string, number>), { a: 1, b: -2 });
+		assert.deepEqual(
+			[...(data.$get(11) as Uint8Array[])].map((b) => new TextDecoder().decode(b)),
+			["x", "yy"],
+		);
+		assert.deepEqual([...(data.$get(12) as number[])], [1, 2, 3]);
+		assert.equal(data.$get(20), false);
+		assert.equal(data.$get(100), 7);
 
-		const struct = readThriftStruct(hexToBytes(golden[`mixed-${key}-struct`]), Protocols[key]);
-		assert.equal(struct[6], 618946633287860670n);
+		const struct = decodeStruct(
+			hexToBytes(golden[`mixed-${key}-struct`]),
+			undefined,
+			Protocols[key],
+		);
+		assert.equal(struct.$get(6), 618946633287860670n);
 	}
 });
 
 test("compact protocol handles collections larger than 14 elements", () => {
 	const value = [[15, 1, [8, Array.from({ length: 20 }, (_, i) => i)]]] as NestedArray;
 	for (const key of [3, 4] as const) {
-		const parsed = readThriftStruct(writeStruct(value, Protocols[key]), Protocols[key]);
+		const parsed = decodeStruct(writeStruct(value, Protocols[key]), undefined, Protocols[key]);
 		assert.deepEqual(
-			parsed[1],
+			[...(parsed.$get(1) as number[])],
 			Array.from({ length: 20 }, (_, i) => i),
 		);
 	}

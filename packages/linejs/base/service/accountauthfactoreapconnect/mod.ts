@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class AccountAuthFactorEapConnectService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class AccountAuthFactorEapConnectService implements BaseService {
 	}
 
 	async connectEapAccount(
-		...param: Parameters<typeof LINEStruct.connectEapAccount_args>
-	): Promise<LINETypes.connectEapAccount_result["success"]> {
+		param: StructInit<StructOf<"connectEapAccount_args">> = {},
+	): Promise<NonNullable<StructOf<"connectEapAccount_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.connectEapAccount_args(...param),
+			createStruct("connectEapAccount_args", param),
 			"connectEapAccount",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class AccountAuthFactorEapConnectService implements BaseService {
 	}
 
 	async disconnectEapAccount(
-		...param: Parameters<typeof LINEStruct.disconnectEapAccount_args>
-	): Promise<LINETypes.disconnectEapAccount_result["success"]> {
+		param: StructInit<StructOf<"disconnectEapAccount_args">> = {},
+	): Promise<NonNullable<StructOf<"disconnectEapAccount_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.disconnectEapAccount_args(...param),
+			createStruct("disconnectEapAccount_args", param),
 			"disconnectEapAccount",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class AccountAuthFactorEapConnectService implements BaseService {
 	}
 
 	async openSession(
-		...param: Parameters<typeof LINEStruct.openSession_args>
-	): Promise<LINETypes.openSession_result["success"]> {
+		param: StructInit<StructOf<"openSession_args">> = {},
+	): Promise<NonNullable<StructOf<"openSession_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.openSession_args(...param),
+			createStruct("openSession_args", param),
 			"openSession",
 			this.protocolType,
 			true,
@@ -55,10 +58,10 @@ export class AccountAuthFactorEapConnectService implements BaseService {
 	}
 
 	async verifyEapLogin(
-		...param: Parameters<typeof LINEStruct.verifyEapLogin_args>
-	): Promise<LINETypes.verifyEapLogin_result["success"]> {
+		param: StructInit<StructOf<"verifyEapLogin_args">> = {},
+	): Promise<NonNullable<StructOf<"verifyEapLogin_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.verifyEapLogin_args(...param),
+			createStruct("verifyEapLogin_args", param),
 			"verifyEapLogin",
 			this.protocolType,
 			true,

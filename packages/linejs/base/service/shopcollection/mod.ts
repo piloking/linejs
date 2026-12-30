@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class ShopCollectionService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class ShopCollectionService implements BaseService {
 	}
 
 	async getUserCollections(
-		...param: Parameters<typeof LINEStruct.getUserCollections_args>
-	): Promise<LINETypes.getUserCollections_result["success"]> {
+		param: StructInit<StructOf<"getUserCollections_args">> = {},
+	): Promise<NonNullable<StructOf<"getUserCollections_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getUserCollections_args(...param),
+			createStruct("getUserCollections_args", param),
 			"getUserCollections",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class ShopCollectionService implements BaseService {
 	}
 
 	async createCollectionForUser(
-		...param: Parameters<typeof LINEStruct.createCollectionForUser_args>
-	): Promise<LINETypes.createCollectionForUser_result["success"]> {
+		param: StructInit<StructOf<"createCollectionForUser_args">> = {},
+	): Promise<NonNullable<StructOf<"createCollectionForUser_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.createCollectionForUser_args(...param),
+			createStruct("createCollectionForUser_args", param),
 			"createCollectionForUser",
 			this.protocolType,
 			true,
@@ -43,10 +46,10 @@ export class ShopCollectionService implements BaseService {
 	}
 
 	async addItemToCollection(
-		...param: Parameters<typeof LINEStruct.addItemToCollection_args>
-	): Promise<LINETypes.addItemToCollection_result["success"]> {
+		param: StructInit<StructOf<"addItemToCollection_args">> = {},
+	): Promise<NonNullable<StructOf<"addItemToCollection_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.addItemToCollection_args(...param),
+			createStruct("addItemToCollection_args", param),
 			"addItemToCollection",
 			this.protocolType,
 			true,
@@ -55,10 +58,10 @@ export class ShopCollectionService implements BaseService {
 	}
 
 	async removeItemFromCollection(
-		...param: Parameters<typeof LINEStruct.removeItemFromCollection_args>
-	): Promise<LINETypes.removeItemFromCollection_result["success"]> {
+		param: StructInit<StructOf<"removeItemFromCollection_args">> = {},
+	): Promise<NonNullable<StructOf<"removeItemFromCollection_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.removeItemFromCollection_args(...param),
+			createStruct("removeItemFromCollection_args", param),
 			"removeItemFromCollection",
 			this.protocolType,
 			true,
@@ -67,10 +70,10 @@ export class ShopCollectionService implements BaseService {
 	}
 
 	async isProductForCollections(
-		...param: Parameters<typeof LINEStruct.isProductForCollections_args>
-	): Promise<LINETypes.isProductForCollections_result["success"]> {
+		param: StructInit<StructOf<"isProductForCollections_args">> = {},
+	): Promise<NonNullable<StructOf<"isProductForCollections_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.isProductForCollections_args(...param),
+			createStruct("isProductForCollections_args", param),
 			"isProductForCollections",
 			this.protocolType,
 			true,

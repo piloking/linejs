@@ -44,15 +44,15 @@ function f(name: string, square = false) {
 		return;
 	}
 	return `async ${fname}(
-        ...param: Parameters<typeof LINEStruct.${name}_args>
+        param: StructInit<StructOf<"${name}_args">> = {}
     ): Promise<${
 			Thrift[name + "_result"] &&
 			(Thrift[name + "_result"] as any[]).find((e) => e.name === "success")
-				? `LINETypes.${name}_result["success"]`
+				? `NonNullable<StructOf<"${name}_result">["success"]>`
 				: "void"
 		}> {
         return await this.client.request.request(
-            LINEStruct.${name}_args(...param),
+            createStruct("${name}_args", param),
             "${fname}",
             this.protocolType,
             true,

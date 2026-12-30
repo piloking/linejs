@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class ChatAppService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class ChatAppService implements BaseService {
 	}
 
 	async getChatapp(
-		...param: Parameters<typeof LINEStruct.getChatapp_args>
-	): Promise<LINETypes.getChatapp_result["success"]> {
+		param: StructInit<StructOf<"getChatapp_args">> = {},
+	): Promise<NonNullable<StructOf<"getChatapp_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getChatapp_args(...param),
+			createStruct("getChatapp_args", param),
 			"getChatapp",
 			this.protocolType,
 			true,
@@ -31,10 +34,10 @@ export class ChatAppService implements BaseService {
 	}
 
 	async getMyChatapps(
-		...param: Parameters<typeof LINEStruct.getMyChatapps_args>
-	): Promise<LINETypes.getMyChatapps_result["success"]> {
+		param: StructInit<StructOf<"getMyChatapps_args">> = {},
+	): Promise<NonNullable<StructOf<"getMyChatapps_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.getMyChatapps_args(...param),
+			createStruct("getMyChatapps_args", param),
 			"getMyChatapps",
 			this.protocolType,
 			true,

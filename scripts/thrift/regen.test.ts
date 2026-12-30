@@ -1,15 +1,13 @@
 /**
  * @description Guard that `packages/types/line_types.ts`,
- *              `packages/types/struct_types.ts`, and
- *              `packages/linejs/base/thrift/readwrite/struct.ts` are exactly
+ *              `packages/types/struct_types.ts` are exactly
  *              what the generators produce from `packages/types/thrift.ts`.
  *
- * Both files are generated but tracked, so nothing stops a hand edit from
- * landing in one of them. That used to happen: `Pb1_C13097n4.keyData` was
+ * The file is generated but tracked, so nothing stops a hand edit from
+ * landing in it. That used to happen: `Pb1_C13097n4.keyData` was
  * widened to `string | Uint8Array` by hand, the generator did not know the field
  * was Thrift `binary`, and the next APK sync silently reverted it — taking
- * E2EE key registration out of the type check with it. struct.ts had drifted the
- * other way and was missing a writer the schema had gained.
+ * E2EE key registration out of the type check with it.
  *
  * A regeneration that is not a no-op means the schema and the committed
  * artefacts disagree; either re-run the generators or (if the difference is
@@ -21,10 +19,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, test } from "vite-plus/test";
 import { main as genTypedef } from "./gen_typedef.ts";
-import { main as genStruct } from "./gen_struct.ts";
 import { generateStructTypes, main as genStructTypes } from "./gen_struct_types.ts";
 import { Thrift } from "../../packages/types/thrift.ts";
-import { ThriftRenameParser } from "../../packages/linejs/base/thrift/rename/parser.ts";
+import { structFromFidObject } from "../../packages/linejs/base/thrift/mod.ts";
 
 const linejsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -54,17 +51,14 @@ test("regenerating the Thrift artefacts on a clean tree is a no-op", async () =>
 	try {
 		const genTypes = join(tmp, "line_types.ts");
 		const genStructTypeFile = join(tmp, "struct_types.ts");
-		const genWriters = join(tmp, "struct.ts");
 
 		genTypedef(Thrift as Parameters<typeof genTypedef>[0], genTypes);
 		genStructTypes(Thrift as Parameters<typeof genStructTypes>[0], genStructTypeFile);
-		genStruct(Thrift as Parameters<typeof genStruct>[0], genWriters);
-		await vpFmt([genTypes, genStructTypeFile, genWriters]);
+		await vpFmt([genTypes, genStructTypeFile]);
 
 		for (const [generated, committed] of [
 			[genTypes, join(linejsRoot, "packages/types/line_types.ts")],
 			[genStructTypeFile, join(linejsRoot, "packages/types/struct_types.ts")],
-			[genWriters, join(linejsRoot, "packages/linejs/base/thrift/readwrite/struct.ts")],
 		]) {
 			const normalizeNewlines = (text: string) => text.replaceAll("\r\n", "\n");
 			assert.deepEqual(
@@ -73,8 +67,7 @@ test("regenerating the Thrift artefacts on a clean tree is a no-op", async () =>
 				`${committed} differs from what the generators produce — re-run\n` +
 					`  node scripts/thrift/gen_typedef.ts\n` +
 					`  node scripts/thrift/gen_struct_types.ts\n` +
-					`  node scripts/thrift/gen_struct.ts\n` +
-					`then \`pnpm exec vp fmt\`, or teach the generator to emit the hand edit.`,
+										`then \`pnpm exec vp fmt\`, or teach the generator to emit the hand edit.`,
 			);
 		}
 	} finally {
@@ -82,7 +75,7 @@ test("regenerating the Thrift artefacts on a clean tree is a no-op", async () =>
 	}
 });
 
-test("thrift.ts binary markers survive into both generated artefacts", async () => {
+test("thrift.ts binary markers survive into the generated typedefs", async () => {
 	// The regression that motivated the marker: a Thrift `binary` field is
 	// ttype STRING on the wire, so nothing but this flag distinguishes it.
 	const binaryFields = Object.entries(Thrift)
@@ -133,52 +126,22 @@ test("census merge keeps obfuscated-name types lookup-able", () => {
 	assert.equal(union.find((f) => f.fid === 10)?.name, "urlScheme");
 });
 
-test("nested container specs generate recursive writers and rename", async () => {
-	const tmp = await mkdtemp(join(linejsRoot, ".regen-"));
-	try {
-		const writersPath = join(tmp, "struct.ts");
-		genStruct(
-			{
-				Inner: [{ fid: 1, name: "v", type: 11 }],
-				Outer_args: [
-					{ fid: 1, name: "grid", list: 15, elem: { list: "Inner" } },
-					{
-						fid: 2,
-						name: "tiers",
-						map: 13,
-						key: 11,
-						value: { map: "Inner", key: 11 },
-					},
-					{ fid: 3, name: "empty", struct: "Empty" },
-				],
-				Empty: [],
-			} as Parameters<typeof genStruct>[0],
-			writersPath,
-		);
-		const writers = await readFile(writersPath, "utf8");
-		assert.include(writers, "[15, 1, [15, param.grid?.map(e=>[12, e&&(e).map(e1=>Inner(e1))])]]");
-		assert.include(writers, "map(e=>[11, 12, map(Inner, e)], param.tiers)");
-		// Empty structs keep the [null] sentinel (field header + STOP).
-		assert.include(writers, 'return typeof param === "undefined" ? [] : [null]');
-	} finally {
-		await rm(tmp, { recursive: true, force: true });
-	}
+test("fid-keyed objects convert to named structs (nested containers)", () => {
+	// structFromFidObject is the TMoreCompact sync path's replacement for
+	// the deleted rename parser.
+	const token = structFromFidObject("GetAccessTokenResponse", {
+		1: { a: ["x", "y"] },
+		3: 42,
+	});
+	assert.deepEqual(Object.fromEntries(token.queryParams as Map<string, string[]>), {
+		a: ["x", "y"],
+	});
+	assert.deepEqual(token.expiresAtMillis, 42n);
 
-	const parser = new ThriftRenameParser();
-	parser.def = Thrift as typeof parser.def;
-	assert.deepEqual(
-		parser.rename_thrift("GetAccessTokenResponse", {
-			1: { a: ["x", "y"] },
-			3: 42,
-		}),
-		{ queryParams: { a: ["x", "y"] }, expiresAtMillis: 42 },
-	);
-	assert.deepEqual(
-		parser.rename_thrift("BeaconBackgroundNotification", {
-			4: [[{ 1: "AND" }]],
-		}).actionConditions.length,
-		1,
-	);
+	const beacon = structFromFidObject("BeaconBackgroundNotification", {
+		4: [[{ 1: "AND" }]],
+	});
+	assert.deepEqual(beacon.actionConditions.length, 1);
 });
 
 test("struct_types generator maps scalars, containers, enums, and unknown refs", () => {

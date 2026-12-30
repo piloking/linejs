@@ -10,7 +10,7 @@ import {
 	encodeStruct,
 	fromEnvelope,
 	fromPlain,
-	type ProfileStruct,
+	type StructOf,
 	ThriftList,
 	ThriftMap,
 	ThriftStruct,
@@ -130,7 +130,7 @@ test("thrift-object — create/fromPlain with init object, plain view", () => {
 		mid: "u123",
 		displayName: "Alice",
 		allowSearchByUserid: true,
-	}) as ProfileStruct;
+	}) as StructOf<"Profile">;
 	assert.strictEqual(profile.displayName, "Alice");
 	assert.strictEqual(profile[20], "Alice");
 	assert.strictEqual(profile.$dirty, false);
@@ -188,7 +188,7 @@ test("thrift-object — getProfile result decodes to a Profile instance", () => 
 		Protocols[4],
 	);
 	const decoded = decodeMessage(body, "getProfile_result", Protocols[4]);
-	const profile = decoded.data.$get(0) as ProfileStruct;
+	const profile = decoded.data.$get(0) as StructOf<"Profile">;
 	assert.instanceOf(profile, ThriftStruct);
 	assert.strictEqual(profile.$structName, "Profile");
 	assert.strictEqual(profile.displayName, "Alice");
@@ -199,7 +199,7 @@ test("thrift-object — getProfile result decodes to a Profile instance", () => 
 	assert.deepEqual(hex(encodeMessage(decoded.data, "getProfile", Protocols[4])), hex(body));
 });
 
-test("request struct opt-in — getProfile returns Profile instance, default stays plain", async () => {
+test("request returns ThriftStruct by default — getProfile is a Profile struct", async () => {
 	const body = writeThrift(
 		[
 			[
@@ -220,19 +220,15 @@ test("request struct opt-in — getProfile returns Profile instance, default sta
 			fetch: () => Promise.resolve(new Response(new Uint8Array(body))),
 		});
 
-	const plain = await makeClient().request.request([], "getProfile", 4, "Profile", "/S4");
-	assert.deepEqual(plain, { mid: "u123", displayName: "Alice" });
-	assert.notInstanceOf(plain, ThriftStruct);
-
-	const profile = await makeClient().request.request<ProfileStruct>(
+	const profile = await makeClient().request.request<StructOf<"Profile">>(
 		[],
 		"getProfile",
 		4,
-		"Profile",
+		true,
 		"/S4",
 		{},
 		undefined,
-		{ struct: true, retry: false },
+		{ retry: false },
 	);
 	assert.instanceOf(profile, ThriftStruct);
 	assert.strictEqual(profile.displayName, "Alice");

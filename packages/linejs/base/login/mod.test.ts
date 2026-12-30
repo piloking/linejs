@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { Login, registrationAuthEndpoint, registrationAuthProtocol } from "./mod.ts";
 import type { BaseClient } from "../mod.ts";
 import type { Device } from "../core/utils/devices.ts";
+import { createStruct } from "../thrift/mod.ts";
 
 function makeRegistrationClient(device: Device) {
 	const calls: { methodName: string; protocol: number; path: string }[] = [];
@@ -76,7 +77,7 @@ test("registration auth endpoint keeps v3 for existing desktop and iOS logins", 
 
 test("ready({ skipCheck: true }) keeps the cached profile without getProfile", async () => {
 	const { Login } = await import("./mod.ts");
-	const cached = { mid: "ucached", displayName: "Cached" };
+	const cached = createStruct("Profile", { mid: "ucached", displayName: "Cached" });
 	let fetched = false;
 	let emitted: unknown;
 	const client = {

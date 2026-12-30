@@ -4,10 +4,13 @@
 // file are preserved as long as the corresponding entry stays in the
 // hand-written SKIP_LIST.
 import { type BaseClient } from "../../core/mod.ts";
-import type { ProtocolKey } from "../../thrift/mod.ts";
+import {
+	createStruct,
+	type ProtocolKey,
+	type StructInit,
+	type StructOf,
+} from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
-import { LINEStruct } from "../../thrift/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
 
 export class PrimaryAccountSmartSwitchRestorePreparationService implements BaseService {
 	client: BaseClient;
@@ -19,10 +22,10 @@ export class PrimaryAccountSmartSwitchRestorePreparationService implements BaseS
 	}
 
 	async createSession(
-		...param: Parameters<typeof LINEStruct.createSession_args>
-	): Promise<LINETypes.createSession_result["success"]> {
+		param: StructInit<StructOf<"createSession_args">> = {},
+	): Promise<NonNullable<StructOf<"createSession_result">["success"]>> {
 		return await this.client.request.request(
-			LINEStruct.createSession_args(...param),
+			createStruct("createSession_args", param),
 			"createSession",
 			this.protocolType,
 			true,
