@@ -12,7 +12,12 @@ import {
 import { md5 } from "./md5.ts";
 import { x25519PublicKey, x25519SharedSecret } from "./x25519.ts";
 import { hmacSha1, sha1 } from "./sha1.ts";
-import { parseRsaPublicKeyPem, rsaOaepSha1Encrypt, rsaPkcs1V15Encrypt } from "./rsa.ts";
+import {
+	parseRsaPublicKeyDer,
+	parseRsaPublicKeyPem,
+	rsaOaepSha1Encrypt,
+	rsaPkcs1V15Encrypt,
+} from "./rsa.ts";
 
 // FIPS-197 Appendix B / C vectors.
 test("AES block cipher known vectors", async () => {
@@ -322,4 +327,29 @@ test("AES-GCM-SIV known vectors", async () => {
 			aesGcmSivDecrypt(hexToBytes(key), hexToBytes(nonce), tampered, hexToBytes(aad)),
 		);
 	}
+});
+
+// Audit base #33: argument validation and strict DER parsing.
+test("crypto argument validation", async () => {
+	const { aesCbcEncrypt, aesCtrCrypt } = await import("./aes.ts");
+	const { aesGcmDecrypt } = await import("./aes_gcm.ts");
+	const { hkdfSha256 } = await import("./sha256.ts");
+	await assertRejects(() => aesCbcEncrypt(new Uint8Array(16), new Uint8Array(8), new Uint8Array(16)), RangeError);
+	await assertRejects(() => aesCtrCrypt(new Uint8Array(16), new Uint8Array(0), new Uint8Array(1)), RangeError);
+	// Bad key length is a caller bug, not an authentication failure.
+	await assertRejects(
+		() => aesGcmDecrypt(new Uint8Array(10), new Uint8Array(12), new Uint8Array(16)),
+		RangeError,
+	);
+	await assertRejects(() => hkdfSha256(new Uint8Array(32), new Uint8Array(0), new Uint8Array(0), 1.5), RangeError);
+	// Negative INTEGER modulus, trailing bytes, indefinite length.
+	assert.throws(() => parseRsaPublicKeyDer(Uint8Array.from([0x30, 0x06, 0x02, 0x01, 0x80, 0x02, 0x01, 0x03])));
+	assert.throws(() =>
+		parseRsaPublicKeyDer(Uint8Array.from([0x30, 0x06, 0x02, 0x02, 0x01, 0x01, 0x02, 0x01, 0x03, 0x00])),
+	);
+	assert.throws(() => parseRsaPublicKeyDer(Uint8Array.from([0x30, 0x80, 0x02, 0x01, 0x03])));
+	const key = parseRsaPublicKeyDer(
+		Uint8Array.from([0x30, 0x09, 0x02, 0x04, 0x00, 0xC0, 0x01, 0x01, 0x02, 0x01, 0x03]),
+	);
+	assert.equal(key.exponent, 3n);
 });

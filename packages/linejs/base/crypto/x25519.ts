@@ -132,8 +132,10 @@ export async function x25519SharedSecret(
 }
 
 /**
- * X25519 scalar multiplication; see the module header for why this is
- * in-house behind an async interface.
+ * Raw X25519 scalar multiplication; see the module header for why
+ * this is in-house behind an async interface. A low-order `u`
+ * yields an all-zero result that callers MUST reject — prefer
+ * {@link x25519SharedSecret}, which does that check.
  */
 export async function x25519(scalar: Uint8Array, u: Uint8Array): Promise<Uint8Array> {
 	return x25519Sync(scalar, u);

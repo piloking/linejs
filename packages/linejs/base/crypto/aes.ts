@@ -54,6 +54,7 @@ for (let i = 0; i < 256; i++) {
 
 const RCON = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1b, 0x36];
 
+/** @internal Single-block AES; used by ECB/CBC-padding and AES-GCM-SIV. */
 export class Aes {
 	readonly #roundKeys: Uint8Array;
 	readonly #rounds: number;
@@ -246,6 +247,12 @@ export async function aesEcbDecrypt(
 	return aesEcbDecryptSync(key, data, options);
 }
 
+function assertAesIv(iv: Uint8Array): void {
+	if (iv.length !== 16) {
+		throw new RangeError(`AES IV/counter must be 16 bytes, got ${iv.length}`);
+	}
+}
+
 function assertAesKey(key: Uint8Array): void {
 	if (![16, 24, 32].includes(key.length)) {
 		throw new RangeError(`AES key must be 16, 24 or 32 bytes, got ${key.length}`);
@@ -266,6 +273,7 @@ export async function aesCbcEncrypt(
 	options: AesModeOptions = {},
 ): Promise<Uint8Array> {
 	assertAesKey(key);
+	assertAesIv(iv);
 	if (options.padding === false && data.length % 16 !== 0) {
 		throw new RangeError("CBC input must be a multiple of 16");
 	}
@@ -294,6 +302,7 @@ export async function aesCbcDecrypt(
 	options: AesModeOptions = {},
 ): Promise<Uint8Array> {
 	assertAesKey(key);
+	assertAesIv(iv);
 	if (options.padding === false) {
 		if (data.length % 16 !== 0) {
 			throw new RangeError("CBC input must be a multiple of 16");
@@ -326,6 +335,7 @@ export async function aesCtrCrypt(
 	data: Uint8Array,
 ): Promise<Uint8Array> {
 	assertAesKey(key);
+	assertAesIv(iv);
 	const cryptoKey = await importRawKey({ name: "AES-CTR" }, key, ["encrypt"]);
 	return new Uint8Array(
 		await subtleCrypto().encrypt(
