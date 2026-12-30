@@ -4,6 +4,7 @@ import { readTextInput, writeBinaryFile } from "../files.ts";
 import { formatJson } from "../output.ts";
 import { withClient, type ConnectedSession } from "../session.ts";
 import { outOption } from "./shared.ts";
+import { fromEnvelope, type ThriftEnvelope } from "@evex-dev/linejs/thrift";
 
 type AnyFunction = (...args: unknown[]) => unknown;
 
@@ -124,7 +125,7 @@ const callCommand: CommandSpec = {
 	name: "api call",
 	summary: "Call any LINEJS service method directly with JSON arguments.",
 	description:
-		"This is the escape hatch for APIs without a dedicated command. A JSON object is passed as one argument; a JSON array is spread as multiple arguments. No shell is involved. i64 fields: pass a decimal string (JSON numbers lose precision past 2^53). Enum fields: pass the enum name string.",
+		"This is the escape hatch for APIs without a dedicated command. A JSON object is passed as one argument; a JSON array is spread as multiple arguments. No shell is involved. i64 fields: pass a decimal string (JSON numbers lose precision past 2^53). Enum fields: pass the enum name string. Thrift envelopes ({$thrift:1,...}, as printed by --json on struct results via serialize) are revived to structs, so output can be fed back as input.",
 	category: "Advanced",
 	args: [
 		{ name: "service", description: "Service name.", required: true },
@@ -165,7 +166,23 @@ const callCommand: CommandSpec = {
 		} else if (fileOption !== undefined) {
 			parsed = parseJson(await readTextInput(fileOption, context.settings.cwd), fileOption);
 		}
-		const callArgs = parsed === undefined ? [] : Array.isArray(parsed) ? parsed : [parsed];
+		const revive = (value: unknown): unknown => {
+			if (Array.isArray(value)) return value.map(revive);
+			if (value && typeof value === "object") {
+				if ((value as { $thrift?: unknown }).$thrift === 1) {
+					return fromEnvelope(value as ThriftEnvelope);
+				}
+				return Object.fromEntries(
+					Object.entries(value).map(([k, v]) => [k, revive(v)]),
+				);
+			}
+			return value;
+		};
+		const callArgs = parsed === undefined
+			? []
+			: Array.isArray(parsed)
+			? parsed.map(revive)
+			: [revive(parsed)];
 
 		return await withClient(context, async (session) => {
 			const target = resolveTarget(session, service);
@@ -178,7 +195,18 @@ const callCommand: CommandSpec = {
 					details: { hint: "Run `line api methods <service>` to list methods." },
 				});
 			}
-			const result = await (fn as AnyFunction).apply(target, callArgs);
+			let result: unknown;
+			try {
+				result = await (fn as AnyFunction).apply(target, callArgs);
+			} catch (error) {
+				if (
+					error instanceof Error &&
+					/unknown field|unknown fid/.test(error.message)
+				) {
+					throw new UsageError(`Invalid arguments for ${service}.${method}: ${error.message}`);
+				}
+				throw error;
+			}
 			const out = context.getString("out");
 			if (
 				out &&

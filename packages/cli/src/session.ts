@@ -2,7 +2,7 @@ import { rm } from "node:fs/promises";
 import { Client } from "@evex-dev/linejs";
 import { BaseClient, type Device } from "@evex-dev/linejs/base";
 import { type BaseStorage, MemoryStorage } from "@evex-dev/linejs/storage";
-import type { Profile } from "@evex-dev/linejs-types";
+import { createStruct, fromEnvelope, type ThriftEnvelope } from "@evex-dev/linejs/thrift";
 import type { CommandContext } from "./context.ts";
 import { CliError, UsageError, errorMessage } from "./errors.ts";
 import { printPin, printQr } from "./qr.ts";
@@ -104,17 +104,28 @@ function createBase(
  */
 function hydrateProfile(base: BaseClient, store: ProfileStore): void {
 	const snapshot = store.data.profile;
-	if (snapshot && typeof snapshot === "object") {
-		base.profile = snapshot as unknown as Profile;
-		return;
+	if (snapshot && typeof snapshot === "object" && Object.keys(snapshot).length) {
+		try {
+			if ((snapshot as { $thrift?: unknown }).$thrift === 1) {
+				base.profile = fromEnvelope(snapshot as unknown as ThriftEnvelope) as typeof base.profile;
+			} else {
+				// Legacy plain cache (pre-envelope). Empty {} from the old
+				// serialize bug is filtered by the keys check above.
+				base.profile = createStruct("Profile", snapshot as never);
+			}
+			if (base.profile?.mid) return;
+		} catch {
+			// Corrupt cache: fall through to the account fields.
+		}
+		base.profile = undefined;
 	}
 	const account = store.data.account;
 	if (account?.mid) {
-		base.profile = {
+		base.profile = createStruct("Profile", {
 			mid: account.mid,
 			displayName: account.displayName ?? "",
 			statusMessage: account.statusMessage ?? "",
-		} as Profile;
+		});
 	}
 }
 
@@ -176,7 +187,7 @@ export async function connect(context: CommandContext): Promise<ConnectedSession
 
 	if (context.settings.checkSession && base.profile) {
 		await store.setCachedProfile(
-			base.profile as unknown as Record<string, unknown>,
+			base.profile,
 			accountFromProfile(base),
 		);
 	}
@@ -298,7 +309,7 @@ export async function login(context: CommandContext, options: LoginOptions): Pro
 			await store.save();
 		}
 		if (base.profile) {
-			await store.setCachedProfile(base.profile as unknown as Record<string, unknown>, account);
+			await store.setCachedProfile(base.profile, account);
 		} else {
 			await store.setAccount(account);
 		}

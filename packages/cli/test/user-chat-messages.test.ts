@@ -7,6 +7,7 @@ import {
 	userChatSummary,
 } from "../src/commands/shared.ts";
 import type { Client } from "@evex-dev/linejs";
+import { createStruct } from "@evex-dev/linejs/thrift";
 
 function userClient() {
 	const calls: string[] = [];
@@ -38,22 +39,23 @@ function userClient() {
 					};
 					assert.equal(req.messageBoxId, "u-user");
 					assert.equal(req.messagesCount, 10);
-					assert.deepEqual(req.endMessageId, { messageId: 300, deliveredTime: 200 });
+					assert.deepEqual(req.endMessageId?.messageId, 300);
+					assert.deepEqual(req.endMessageId?.deliveredTime, 200);
 					return [
-						{
+						createStruct("Message", {
 							id: "111",
 							deliveredTime: 200,
 							contentType: "NONE",
 							contentMetadata: {},
 							text: "hello",
-						},
-						{
+						}),
+						createStruct("Message", {
 							id: "222",
-							deliveredTime: 201,
+							deliveredTime: 201n,
 							contentType: "NONE",
 							contentMetadata: {},
 							text: "world",
-						},
+						}),
 					];
 				},
 			},

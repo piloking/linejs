@@ -1,6 +1,5 @@
 import { SquareMessage } from "@evex-dev/linejs";
 import { requireConfirmation } from "../context.ts";
-import { enums } from "@evex-dev/linejs-types";
 import type { CommandSpec } from "../command.ts";
 import { CliError, UsageError } from "../errors.ts";
 import { extensionForMime, readFileAsBlob, writeBinaryFile } from "../files.ts";
@@ -427,12 +426,12 @@ const eventsCommand: CommandSpec = {
 			const response = await base.square.fetchSquareChatEvents({ squareChatMid, limit });
 			const messages: SquareMessage[] = [];
 			let skipped = 0;
-			for (const event of response.events) {
+			for (const event of response.events ?? []) {
 				const raw =
 					event.type === "SEND_MESSAGE"
-						? event.payload.sendMessage?.squareMessage
+						? event.payload?.sendMessage?.squareMessage
 						: event.type === "RECEIVE_MESSAGE"
-							? event.payload.receiveMessage?.squareMessage
+							? event.payload?.receiveMessage?.squareMessage
 							: undefined;
 				if (!raw) continue;
 				try {
@@ -494,16 +493,16 @@ const messageDataCommand: CommandSpec = {
 		return await withClient(context, async ({ base, client }) => {
 			const response = await base.square.fetchSquareChatEvents({ squareChatMid, limit });
 			let target: SquareMessage | undefined;
-			for (const event of response.events) {
+			for (const event of response.events ?? []) {
 				const raw =
 					event.type === "SEND_MESSAGE"
-						? event.payload.sendMessage?.squareMessage
+						? event.payload?.sendMessage?.squareMessage
 						: event.type === "RECEIVE_MESSAGE"
-							? event.payload.receiveMessage?.squareMessage
+							? event.payload?.receiveMessage?.squareMessage
 							: undefined;
 				if (!raw) continue;
 				const message = SquareMessage.fromRawTalk(raw as never, client);
-				if (message.raw.message.id === messageId) {
+				if (message.raw.message?.id === messageId) {
 					target = message;
 					break;
 				}
@@ -545,9 +544,7 @@ const reactCommand: CommandSpec = {
 	async run(context) {
 		const squareChatMid = context.requireArg(0, "squareChatMid");
 		const messageId = context.requireArg(1, "messageId");
-		const resolved = resolveReaction(context.requireArg(2, "reaction"));
-		const reaction =
-			typeof resolved === "number" ? resolved : (enums.MessageReactionType[resolved] as number);
+		const reaction = resolveReaction(context.requireArg(2, "reaction"));
 		return await withClient(context, async ({ base }) => {
 			const result = await base.square.reactToMessage({
 				request: {
@@ -561,7 +558,7 @@ const reactCommand: CommandSpec = {
 		});
 	},
 	format(value) {
-		const result = value as { messageId: string; reaction: number };
+		const result = value as { messageId: string; reaction: string };
 		return `Reacted to ${result.messageId} with ${result.reaction}`;
 	},
 };

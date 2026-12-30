@@ -192,9 +192,19 @@ export class ProfileStore {
 		return this.save();
 	}
 
-	/** Cache the full profile so non-checking commands can work offline. */
-	setCachedProfile(profile: Record<string, unknown>, account?: ProfileAccount): Promise<void> {
-		this.data.profile = serialize(profile) as Record<string, unknown>;
+	/**
+	 * Cache the full profile so non-checking commands can work offline.
+	 * Stored as a thrift envelope ($serialize) when given a struct, so
+	 * hydrate can restore a real ProfileStruct losslessly. Plain objects
+	 * (legacy/tests) are stored serialized as before.
+	 */
+	setCachedProfile(profile: unknown, account?: ProfileAccount): Promise<void> {
+		const maybeStruct = profile as { $serialize?: () => unknown };
+		this.data.profile = (
+			typeof maybeStruct?.$serialize === "function"
+				? maybeStruct.$serialize()
+				: serialize(profile)
+		) as Record<string, unknown>;
 		this.data.profileUpdatedAt = new Date().toISOString();
 		if (account) this.data.account = { ...this.data.account, ...account };
 		return this.save();
@@ -246,7 +256,7 @@ export class ProfileStore {
 			appVersion: this.data.appVersion,
 			endpoint: this.data.endpoint,
 			authToken: Boolean(this.data.authToken),
-			profileCached: Boolean(this.data.profile),
+			profileCached: Boolean(this.data.profile && Object.keys(this.data.profile).length),
 			profileUpdatedAt: this.data.profileUpdatedAt,
 			mid: this.data.account?.mid,
 			displayName: this.data.account?.displayName,

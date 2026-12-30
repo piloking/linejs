@@ -70,8 +70,8 @@ export async function fetchUserTalkMessages(
 	const boxes = await client.base.talk.getMessageBoxes({
 		messageBoxListRequest: {},
 	});
-	const box = boxes.messageBoxes.find((entry) => entry.id === userMid);
-	if (!box) {
+	const box = boxes.messageBoxes?.find((entry) => entry.id === userMid);
+	if (!box?.lastDeliveredMessageId) {
 		throw new CliError("NOT_FOUND", `Message box ${userMid} was not found`, {
 			details: {
 				chatMid: userMid,
