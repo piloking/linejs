@@ -12,13 +12,23 @@ export const LegyH2PushFrameType = {
 } as const;
 export type LegyH2PushFrameType = (typeof LegyH2PushFrameType)[keyof typeof LegyH2PushFrameType];
 
+function assertRange(value: number, name: string, max: number): number {
+	if (!Number.isInteger(value) || value < 0 || value > max) {
+		throw new RangeError(`${name} must be an integer in [0, ${max}]`);
+	}
+	return value;
+}
+
 export class LegyH2Frame {
 	frameType: number;
 	constructor(frameType: number) {
-		this.frameType = frameType;
+		this.frameType = assertRange(frameType, "frameType", 0xff);
 	}
 	requestPacket(payload: Uint8Array): Uint8Array {
 		const len = payload.length;
+		if (len > 0xffff) {
+			throw new RangeError(`push frame payload of ${len} bytes exceeds the u16 length field`);
+		}
 		const buf = new Uint8Array(2 + 1 + len);
 		// big-endian uint16
 		buf[0] = (len >> 8) & 0xff;
@@ -38,10 +48,12 @@ export class LegyH2PingFrame extends LegyH2Frame {
 		this.pingId = pingId;
 	}
 	ackPacket(): Uint8Array {
+		if (this.pingId === undefined) throw new Error("Missing pingId");
+		assertRange(this.pingId, "pingId", 0xffff);
 		const payload = new Uint8Array(1 + 2);
 		payload[0] = LegyH2PingFrameType.ACK;
-		payload[1] = (this.pingId! >> 8) & 0xff;
-		payload[2] = this.pingId! & 0xff;
+		payload[1] = (this.pingId >> 8) & 0xff;
+		payload[2] = this.pingId & 0xff;
 		return this.requestPacket(payload);
 	}
 }
@@ -72,6 +84,8 @@ export class LegyH2PushFrame extends LegyH2Frame {
 	}
 	ackPacket(): Uint8Array {
 		if (this.serviceType == null || this.pushId == null) throw new Error("Missing fields");
+		assertRange(this.serviceType, "serviceType", 0xff);
+		assertRange(this.pushId, "pushId", 0xffffffff);
 		const payload = new Uint8Array(1 + 1 + 4);
 		payload[0] = LegyH2PushFrameType.ACK;
 		payload[1] = this.serviceType & 0xff;

@@ -66,3 +66,18 @@ test("classifyError handles status-carrying and transport errors", () => {
 	assert.deepEqual(classifyError({ errorCode: "NOT_FOUND" }).category, "not-found");
 	assert.deepEqual(classifyError({ data: { e: { code: "SERVER_BUSY" } } }).category, "retryable");
 });
+
+test("classifyError finds codes in result-wrapped exceptions and normalizes", () => {
+	assert.deepEqual(
+		classifyError({ data: { liffException: { code: "CONSENT_REQUIRED" } } }).category,
+		"unknown",
+	);
+	assert.deepEqual(
+		classifyError({ data: { liffException: { code: " must_upgrade " } } }).category,
+		"upgrade-required",
+	);
+	assert.deepEqual(classifyHttpStatus(403).category, "permission");
+	assert.deepEqual(classifyHttpStatus(408).category, "retryable");
+	assert.deepEqual(classifyHttpStatus(Number.NaN).category, "unknown");
+	assert.deepEqual(classifyError({ status: 503.5 }).category, "unknown");
+});

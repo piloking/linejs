@@ -194,3 +194,12 @@ test("withRetry abort during backoff rejects with the reason and stops", async (
 	assert.deepEqual(calls, 1);
 	assert.isBelow(Date.now() - started, 5_000);
 });
+
+test("retry policy validation rejects infinite-loop policies", async () => {
+	assert.throws(() => resolveRetryPolicy({ maxAttempts: Number.NaN }), /maxAttempts/);
+	assert.throws(() => resolveRetryPolicy({ maxAttempts: 0 }), /maxAttempts/);
+	assert.throws(() => resolveRetryPolicy({ baseDelayMs: -1 }), /baseDelayMs/);
+	assert.deepEqual(parseRetryAfter("  "), undefined);
+	assert.deepEqual(parseRetryAfter("0x10"), undefined);
+	assert.isFalse(isIdempotentMethodName("get1"));
+});
