@@ -40,7 +40,10 @@ node scripts\apk\sync_from_apk.ts --apk apks\jp.naver.line.android\<version>\bas
 2. **extract** — walk the smali tree, recover Thrift type defs from `<clinit>`
    register state, diff against `packages/types/thrift.ts`, apply (additive new
    entries) + (in-place rewrites for direct-name mismatches).
-3. **regenerate** `line_types.ts` via `scripts/thrift/gen_typedef.ts`.
+3. **regenerate** `line_types.ts` via `scripts/thrift/gen_typedef.ts` and
+   `struct_types.ts` via `scripts/thrift/gen_struct_types.ts`, then
+   `vp fmt` both, typecheck linejs + types, and run the package tests
+   plus `scripts/thrift/regen.test.ts`.
 4. **fmt** `packages/types/`.
 5. **type-check + test** to confirm linejs still compiles.
 

@@ -13,7 +13,7 @@ directly in a small Dalvik VM (vm.py):
   5. apply_thrift: prune types no thrift field references, discard
      name-unresolved types, merge into packages/types/thrift.ts
      (same non-destructive scope as scripts/apk/)
-  6. regenerate line_types.ts + struct.ts (same generators as scripts/apk/)
+  6. regenerate line_types.ts + struct_types.ts (same generators as scripts/apk/)
 
 Usage:
   python3 scripts/apk/jvm/sync_jvm.py --fetch
@@ -93,8 +93,8 @@ def main():
         return
     run("regenerate line_types.ts",
         ["node", "scripts/thrift/gen_typedef.ts"], env)
-    run("regenerate struct.ts (Thrift wire writers)",
-        ["node", "scripts/thrift/gen_struct.ts"], env)
+    run("regenerate struct_types.ts (v4 ThriftStruct types)",
+        ["node", "scripts/thrift/gen_struct_types.ts"], env)
     # same finishing steps as scripts/apk/sync_from_apk.ts, when pnpm
     # is available; vp fmt rejects paths containing ".."
     import shutil
@@ -103,16 +103,19 @@ def main():
         package_root = ROOT / "packages/linejs"
         fmt_files = [str((ROOT / "packages/types/thrift.ts").resolve()),
                      str((ROOT / "packages/types/line_types.ts").resolve()),
-                     str((package_root /
-                          "base/thrift/readwrite/struct.ts").resolve())]
+                     str((ROOT / "packages/types/struct_types.ts").resolve())]
         run("vp fmt (generated files)",
             [pnpm, "exec", "vp", "fmt", *fmt_files, "--write"], env)
         # fmt/typecheck/test run from packages/linejs like sync_from_apk
-        for label, cmd in (("type check (entry point)",
-                            [pnpm, "exec", "tsc", "--noEmit"]),
-                           ("package tests", [pnpm, "exec", "vp", "test"])):
+        for label, cmd, cwd in (
+                ("type check (linejs)", [pnpm, "exec", "tsc", "--noEmit"], package_root),
+                ("type check (types)", [pnpm, "exec", "tsc", "--noEmit"],
+                 ROOT / "packages/types"),
+                ("package tests", [pnpm, "exec", "vp", "test"], package_root),
+                ("scripts tests (regen guard)",
+                 [pnpm, "exec", "vp", "test", "scripts/thrift/regen.test.ts"], ROOT)):
             print(f"\n=== {label} ===\n$ {' '.join(cmd)}", flush=True)
-            subprocess.run(cmd, check=True, cwd=package_root, env=env)
+            subprocess.run(cmd, check=True, cwd=cwd, env=env)
     else:
         print("\npnpm not found: skipping fmt/type-check/test "
               "(see scripts/apk/README.md)")

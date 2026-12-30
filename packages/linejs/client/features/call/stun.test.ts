@@ -25,7 +25,7 @@ test("buildBindingRequest + parseStun round-trip", async () => {
 	assert.isOk(parsed.attrs.has(0x8028));
 });
 
-test("STUN live probe against stun.l.google.com:19302 — discovers XOR-MAPPED-ADDRESS", async () => {
+test.skipIf(!process.env.LINEJS_LIVE_TESTS)("STUN live probe against stun.l.google.com:19302 — discovers XOR-MAPPED-ADDRESS", async () => {
 	const sock = dgram.createSocket("udp4");
 	await new Promise<void>((r) => sock.bind({ address: "0.0.0.0", port: 0 }, () => r()));
 	const respPromise = new Promise<Uint8Array>((res, rj) => {
@@ -51,4 +51,33 @@ test("STUN live probe against stun.l.google.com:19302 — discovers XOR-MAPPED-A
 	} finally {
 		sock.close();
 	}
+});
+
+test("parseStun class bits and IPv6 XOR-MAPPED-ADDRESS", async () => {
+	const { buildBindingRequest, CLASS_SUCCESS } = await import("./stun.ts");
+	// Hand-build a Binding success response (type 0x0101) with an
+	// XOR-MAPPED-ADDRESS for 2001:db8::1 port 50000.
+	const txId = new Uint8Array(12).fill(0x11);
+	const req = buildBindingRequest({ transactionId: txId, password: "pw" });
+	assert.deepEqual(parseStun(req).class, 0);
+	const addr = new Uint8Array(20);
+	addr[1] = 0x02;
+	const xport = 50000 ^ 0x2112;
+	addr[2] = xport >> 8; addr[3] = xport & 0xff;
+	const plain = [0x20,0x01,0x0d,0xb8,0,0,0,0,0,0,0,0,0,0,0,1];
+	const mask = [0x21,0x12,0xa4,0x42,...txId];
+	plain.forEach((b, i) => { addr[4 + i] = b ^ mask[i]; });
+	const out = new Uint8Array(20 + 24);
+	const dv = new DataView(out.buffer);
+	dv.setUint16(0, 0x0101, false);
+	dv.setUint16(2, 24, false);
+	dv.setUint32(4, 0x2112a442, false);
+	out.set(txId, 8);
+	dv.setUint16(20, 0x0020, false);
+	dv.setUint16(22, 20, false);
+	out.set(addr, 24);
+	const msg = parseStun(out);
+	assert.deepEqual(msg.class, CLASS_SUCCESS);
+	assert.deepEqual(readMappedAddress(msg), { family: 6, host: "2001:db8:0:0:0:0:0:1", port: 50000 });
+	assert.throws(() => parseStun(out.subarray(0, 30)));
 });

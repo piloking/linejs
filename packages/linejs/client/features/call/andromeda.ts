@@ -48,7 +48,8 @@ interface CallRouteEndpoint {
 
 /** Decode a base64 string to Uint8Array. */
 function b64decode(s: string): Uint8Array {
-	const bin = atob(s);
+	const normalized = s.replace(/\s/g, "").replace(/-/g, "+").replace(/_/g, "/");
+	const bin = atob(normalized + "=".repeat((4 - (normalized.length % 4)) % 4));
 	const out = new Uint8Array(bin.length);
 	for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
 	return out;
@@ -58,14 +59,22 @@ function b64decode(s: string): Uint8Array {
 function routeEndpoint(r: CallRouteStruct): CallRouteEndpoint {
 	if (!r.voipAddress) throw new Error("CallRoute: no voipAddress");
 	if (!r.voipUdpPort) throw new Error("CallRoute: no voipUdpPort");
+	if (!r.fromToken) throw new Error("CallRoute: no fromToken");
+	// Snapshot plain values; later mutation of the route must not
+	// change an in-flight dialog.
 	return {
-		host: r.voipAddress,
+		host: r.voipAddress.split(",")[0]!.trim(),
 		port: r.voipUdpPort,
 		tcpPort: r.voipTcpPort,
-		host6: r.voipAddress6 || undefined,
-		fromToken: r.fromToken!,
+		host6: r.voipAddress6?.split(",")[0]?.trim() || undefined,
+		fromToken: r.fromToken,
 		stnpk: r.stnpk ? b64decode(r.stnpk) : undefined,
 	};
+}
+
+/** Strip characters that would break out of a SIP header value. */
+function sipSafe(value: string): string {
+	return value.replace(/[\r\n<>;"]/g, "");
 }
 
 export class AndromedaTransport implements CallTransport {
@@ -73,7 +82,10 @@ export class AndromedaTransport implements CallTransport {
 	#sock?: UdpSocket;
 	#route?: CallRouteStruct;
 	#cseq = 0;
-	#pending: ((msg: Uint8Array) => void)[] = [];
+	#pending: { resolve: (msg: Uint8Array) => void; reject: (e: Error) => void }[] = [];
+	#sipQueue: Uint8Array[] = [];
+	#closed = false;
+	#sendChain: Promise<void> = Promise.resolve();
 	#sipFrom?: string;
 	#sipFromTag?: string;
 	#callId?: string;
@@ -94,40 +106,84 @@ export class AndromedaTransport implements CallTransport {
 	};
 	#rtpQueue: Uint8Array[] = [];
 	#rtpWaiters: ((b: Uint8Array | null) => void)[] = [];
+	#endpoint?: CallRouteEndpoint;
 
 	constructor(opts: AndromedaTransportOpts) {
 		this.#opts = opts;
 	}
 
 	async connect(opts: { route: CallRouteStruct }): Promise<void> {
+		if (this.#sock) throw new Error("AndromedaTransport: already connected");
+		this.#closed = false;
 		this.#route = opts.route;
+		const ep = routeEndpoint(opts.route);
+		this.#endpoint = ep;
 		const dgram = await import("node:dgram");
 		const sock: UdpSocket = dgram.createSocket("udp4");
 		this.#sock = sock;
-		await new Promise<void>((res) => sock.bind({ address: "0.0.0.0", port: 0 }, () => res()));
-		sock.on("message", (buf, rinfo) => {
-			const u8 = new Uint8Array(buf);
-			// Route SIP (text, starts with method/SIP/2.0) vs RTP (binary, v=2)
-			const isSip =
-				u8.length > 4 &&
-				(u8[0] === 0x53 /* S */ || (/[A-Z]/.test(String.fromCharCode(u8[0])) && u8.includes(0x20)));
-			if (isSip) {
-				const w = this.#pending.shift();
-				if (w) w(u8);
-			} else if (this.#rtp && rinfo.port === this.#rtp.port) {
-				this.#enqueueRtp(u8);
-			} else {
-				const w = this.#pending.shift();
-				if (w) w(u8);
-			}
-		});
-		await this.register();
+		try {
+			await new Promise<void>((res, rej) => {
+				const onError = (e: Error) => rej(e);
+				sock.once("error", onError);
+				sock.bind({ address: "0.0.0.0", port: 0 }, () => {
+					sock.off("error", onError);
+					res();
+				});
+			});
+			sock.on("message", (buf, rinfo) => {
+				const u8 = new Uint8Array(buf);
+				// SIP text vs RTP (version 2). Anything else is dropped,
+				// never fed to a SIP waiter.
+				const text = new TextDecoder().decode(u8.subarray(0, Math.min(u8.length, 16)));
+				const isSip = /^(SIP\/2\.0|[A-Z]+ [^ ]+ SIP\/2\.0)/.test(text) ||
+					/^(INVITE|ACK|BYE|CANCEL|OPTIONS|REGISTER) /.test(text);
+				if (isSip) {
+					if (rinfo.port !== ep.port) return;
+					const w = this.#pending.shift();
+					if (w) w.resolve(u8);
+					else if (this.#sipQueue.length < 16) this.#sipQueue.push(u8);
+				} else if (
+					this.#rtp && rinfo.port === this.#rtp.port && rinfo.address === this.#rtp.host &&
+					u8.length >= 12 && (u8[0]! >> 6) === 2
+				) {
+					this.#enqueueRtp(u8);
+				}
+			});
+			const status = await this.register();
+			if (status !== 200) throw new Error(`REGISTER failed: ${status}`);
+			this.#scheduleRefresh();
+		} catch (error) {
+			await this.#closeSocket();
+			throw error;
+		}
+	}
+
+	#scheduleRefresh() {
+		if (this.#refreshTimer !== undefined) clearTimeout(this.#refreshTimer);
+		// Expires: 300 — re-register before expiry.
+		this.#refreshTimer = setTimeout(() => {
+			this.register()
+				.then(() => this.#scheduleRefresh())
+				.catch(() => {
+					/* next invite/close surfaces the failure */
+				});
+		}, 240_000);
+		this.#refreshTimer.unref?.();
+	}
+
+	async #closeSocket(): Promise<void> {
+		const sock = this.#sock;
+		this.#sock = undefined;
+		if (sock) await new Promise<void>((res) => sock.close(() => res()));
 	}
 
 	#enqueueRtp(p: Uint8Array) {
 		const w = this.#rtpWaiters.shift();
 		if (w) w(p);
-		else this.#rtpQueue.push(p);
+		else {
+			if (this.#rtpQueue.length >= 256) this.#rtpQueue.shift();
+			this.#rtpQueue.push(p);
+		}
 	}
 	#takeRtp(): Promise<Uint8Array | null> {
 		if (this.#rtpQueue.length) return Promise.resolve(this.#rtpQueue.shift()!);
@@ -135,6 +191,8 @@ export class AndromedaTransport implements CallTransport {
 	}
 
 	async close(): Promise<void> {
+		if (this.#closed) return;
+		this.#closed = true;
 		try {
 			await this.bye();
 		} catch {
@@ -142,7 +200,17 @@ export class AndromedaTransport implements CallTransport {
 		}
 		if (this.#refreshTimer !== undefined) clearTimeout(this.#refreshTimer);
 		if (this.#keepaliveTimer !== undefined) clearTimeout(this.#keepaliveTimer);
-		await new Promise<void>((res) => this.#sock?.close(() => res()));
+		this.#refreshTimer = undefined;
+		this.#keepaliveTimer = undefined;
+		for (const w of this.#pending.splice(0)) w.reject(new Error("transport closed"));
+		this.#sipQueue = [];
+		for (const w of this.#rtpWaiters.splice(0)) w(null);
+		this.#rtpQueue = [];
+		this.#localKey?.fill(0);
+		this.#remoteKey?.fill(0);
+		this.#localKey = undefined;
+		this.#remoteKey = undefined;
+		await this.#closeSocket();
 	}
 
 	/** Send SIP BYE to terminate an established dialog. Best-effort. */
@@ -194,8 +262,11 @@ export class AndromedaTransport implements CallTransport {
 		const to = invite.headers["To"];
 		const callId = invite.headers["Call-ID"];
 		const cseq = invite.headers["CSeq"];
+		if (!via || !from || !to || !callId || !cseq) {
+			throw new Error("answer: INVITE missing required headers");
+		}
 		const toTag = newBranch().slice(7, 15);
-		const respHeaders = (status: string): Record<string, string> => ({
+		const respHeaders = (): Record<string, string> => ({
 			Via: via,
 			From: from,
 			To: `${to};tag=${toTag}`,
@@ -209,7 +280,7 @@ export class AndromedaTransport implements CallTransport {
 			{ host: ep.host, port: ep.port },
 			{
 				startLine: "SIP/2.0 100 Trying",
-				headers: respHeaders("100"),
+				headers: respHeaders(),
 				body: "",
 			},
 		);
@@ -218,12 +289,33 @@ export class AndromedaTransport implements CallTransport {
 			{ host: ep.host, port: ep.port },
 			{
 				startLine: "SIP/2.0 180 Ringing",
-				headers: respHeaders("180"),
+				headers: respHeaders(),
 				body: "",
 			},
 		);
 		if (opts.ringMs) await new Promise((r) => setTimeout(r, opts.ringMs));
+		try {
+			return await this.#answerAfterRinging(ep, invite, respHeaders, opts);
+		} catch (error) {
+			// Final response so the peer does not wait for timeout.
+			await this.#sendTo(
+				{ host: ep.host, port: ep.port },
+				{ startLine: "SIP/2.0 488 Not Acceptable Here", headers: respHeaders(), body: "" },
+			).catch(() => {});
+			throw error;
+		}
+	}
 
+	async #answerAfterRinging(
+		ep: CallRouteEndpoint,
+		invite: ReturnType<typeof parseSip>,
+		respHeaders: () => Record<string, string>,
+		opts: { localHost?: string; localPort?: number; decryptKey?: Uint8Array },
+	): Promise<{ remoteKey: Uint8Array; mix: { host: string; port: number } }> {
+		const from = invite.headers["From"]!;
+		const to = invite.headers["To"]!;
+		const callId = invite.headers["Call-ID"]!;
+		const toTag = /tag=([^;>\s]+)/.exec(respHeaders().To)?.[1] ?? "";
 		// Parse offer SDP, build answer
 		const offer = parseSdp(invite.body);
 		const audio = offer.media.find((m) => m.type === "audio");
@@ -234,7 +326,7 @@ export class AndromedaTransport implements CallTransport {
 		const sdes = readCrypto(audio)[0];
 		if (sdes) remoteKey = sdes.key;
 		else {
-			const km = readKeyMgmt(audio);
+			const km = readKeyMgmt(offer) ?? readKeyMgmt(audio);
 			if (km && km.proto === "mikey") {
 				const mk = parseMikey(mikeyFromBase64(km.data));
 				if (mk.kemacEncrypted && opts.decryptKey) {
@@ -246,8 +338,8 @@ export class AndromedaTransport implements CallTransport {
 
 		const localKey = new Uint8Array(SRTP_KEYING_LEN);
 		crypto.getRandomValues(localKey);
-		const localHost = opts.localHost ?? "0.0.0.0";
-		const localPort = opts.localPort ?? 0;
+		const localHost = opts.localHost ?? this.#sock?.address().address ?? "0.0.0.0";
+		const localPort = opts.localPort ?? this.#sock?.address().port ?? 0;
 		const answerSdp = buildAudioOffer({
 			host: localHost,
 			port: localPort,
@@ -260,7 +352,7 @@ export class AndromedaTransport implements CallTransport {
 			{
 				startLine: "SIP/2.0 200 OK",
 				headers: {
-					...respHeaders("200"),
+					...respHeaders(),
 					"Content-Type": "application/sdp",
 					"Content-Length": String(answerSdp.length),
 				},
@@ -268,8 +360,11 @@ export class AndromedaTransport implements CallTransport {
 			},
 		);
 
-		// Wait for ACK
-		await this.#receive();
+		// Wait for ACK (skip retransmissions/other requests).
+		for (;;) {
+			const ack = parseSip(await this.#receive());
+			if (ack.startLine.startsWith("ACK")) break;
+		}
 
 		this.#srtpSend = await deriveSrtpContext(localKey);
 		this.#srtpRecv = await deriveSrtpContext(remoteKey);
@@ -316,21 +411,26 @@ export class AndromedaTransport implements CallTransport {
 		);
 	}
 
-	async send(opusPacket: Uint8Array): Promise<void> {
+	async send(opusPacket: Uint8Array, samples = 960): Promise<void> {
 		if (!this.#srtpSend || !this.#rtp) {
 			throw new Error("AndromedaTransport.send: call not established (INVITE first)");
 		}
-		const rtp = buildRtp({
-			payloadType: 96,
-			seq: this.#rtp.seq++ & 0xffff,
-			timestamp: (this.#rtp.timestamp += 960) >>> 0, // 20ms @ 48kHz
-			ssrc: this.#rtp.ssrc,
-			payload: opusPacket,
+		// Serialize so seq order matches UDP send order.
+		const run = this.#sendChain.then(async () => {
+			const rtp = buildRtp({
+				payloadType: 96,
+				seq: this.#rtp!.seq++ & 0xffff,
+				timestamp: (this.#rtp!.timestamp += samples) >>> 0,
+				ssrc: this.#rtp!.ssrc,
+				payload: opusPacket,
+			});
+			const wire = await srtpEncrypt(this.#srtpSend!, rtp);
+			await new Promise<void>((res, rj) => {
+				this.#sock!.send(wire, this.#rtp!.port, this.#rtp!.host, (e) => (e ? rj(e) : res()));
+			});
 		});
-		const wire = await srtpEncrypt(this.#srtpSend, rtp);
-		await new Promise<void>((res, rj) => {
-			this.#sock!.send(wire, this.#rtp!.port, this.#rtp!.host, (e) => (e ? rj(e) : res()));
-		});
+		this.#sendChain = run.catch(() => {});
+		await run;
 	}
 
 	async *receive(): AsyncIterable<Uint8Array> {
@@ -342,7 +442,9 @@ export class AndromedaTransport implements CallTransport {
 			if (!wire) return;
 			try {
 				const rtp = await srtpDecrypt(this.#srtpRecv, wire);
-				yield parseRtp(rtp).payload;
+				const parsed = parseRtp(rtp);
+				if (parsed.payloadType !== 96) continue;
+				yield parsed.payload;
 			} catch {
 				/* drop bad packet */
 			}
@@ -382,7 +484,10 @@ export class AndromedaTransport implements CallTransport {
 			headers: baseHeaders(this.#cseq),
 			body: "",
 		});
-		const challenge = parseSip(await this.#receive());
+		let challenge = parseSip(await this.#receive());
+		while ((getStatusCode(challenge.startLine) ?? 0) < 200 && getStatusCode(challenge.startLine)) {
+			challenge = parseSip(await this.#receive());
+		}
 		const status = getStatusCode(challenge.startLine);
 		if (status === 200) return 200;
 		if (status !== 401 && status !== 407) {
@@ -409,7 +514,10 @@ export class AndromedaTransport implements CallTransport {
 			headers: baseHeaders(this.#cseq, auth),
 			body: "",
 		});
-		const final = parseSip(await this.#receive());
+		let final = parseSip(await this.#receive());
+		while ((getStatusCode(final.startLine) ?? 0) < 200 && getStatusCode(final.startLine)) {
+			final = parseSip(await this.#receive());
+		}
 		return getStatusCode(final.startLine) ?? 0;
 	}
 
@@ -435,8 +543,8 @@ export class AndromedaTransport implements CallTransport {
 		crypto.getRandomValues(localKey);
 		this.#localKey = localKey;
 
-		const localHost = opts.localHost ?? "0.0.0.0";
-		const localPort = opts.localPort ?? 0;
+		const localHost = opts.localHost ?? this.#sock?.address().address ?? "0.0.0.0";
+		const localPort = opts.localPort ?? this.#sock?.address().port ?? 0;
 		const stnpk = ep.stnpk;
 		const offerSdp = stnpk
 			? buildAudioOfferMikey({
@@ -491,6 +599,24 @@ export class AndromedaTransport implements CallTransport {
 		}
 		const finalStatus = getStatusCode(response.startLine) ?? 0;
 		if (finalStatus !== 200) {
+			// ACK the non-2xx final response (same CSeq as INVITE).
+			await this.#sendTo(
+				{ host: ep.host, port: ep.port },
+				{
+					startLine: `ACK ${target} SIP/2.0`,
+					headers: {
+						Via: `SIP/2.0/UDP ${this.#opts.localMid}.invalid;branch=${newBranch()};rport`,
+						"Max-Forwards": "70",
+						From: `${this.#sipFrom};tag=${this.#sipFromTag}`,
+						To: response.headers["To"] ?? `<${target}>`,
+						"Call-ID": this.#callId!,
+						CSeq: `${this.#cseq} ACK`,
+						"User-Agent": ua,
+						"Content-Length": "0",
+					},
+					body: "",
+				},
+			).catch(() => {});
 			throw new Error(`INVITE failed: ${response.startLine}`);
 		}
 		// Parse SDP answer — handle both SDES (a=crypto:) and MIKEY (a=key-mgmt:mikey)
@@ -502,7 +628,7 @@ export class AndromedaTransport implements CallTransport {
 		if (sdes) {
 			remoteKey = sdes.key;
 		} else {
-			const km = readKeyMgmt(audio);
+			const km = readKeyMgmt(answer) ?? readKeyMgmt(audio);
 			if (km && km.proto === "mikey") {
 				const mk = parseMikey(mikeyFromBase64(km.data));
 				if (!mk.kemacEncrypted) throw new Error("INVITE: MIKEY answer has no KEMAC");
@@ -532,8 +658,8 @@ export class AndromedaTransport implements CallTransport {
 		const tagMatch = toHdr.match(/tag=([^;>\s]+)/);
 		if (tagMatch) this.#peerToTag = tagMatch[1];
 
-		// ACK to complete the 3-way handshake
-		this.#cseq++;
+		// ACK to complete the 3-way handshake. For 2xx the ACK carries
+		// the INVITE's CSeq number (RFC 3261 §17.1.1.3).
 		await this.#sendTo(
 			{ host: ep.host, port: ep.port },
 			{
@@ -569,13 +695,27 @@ export class AndromedaTransport implements CallTransport {
 	}
 
 	#receive(): Promise<Uint8Array> {
+		const queued = this.#sipQueue.shift();
+		if (queued) return Promise.resolve(queued);
+		if (this.#closed) return Promise.reject(new Error("transport closed"));
 		const timeout = this.#opts.timeoutMs ?? 5000;
 		return new Promise<Uint8Array>((res, rj) => {
-			const t = setTimeout(() => rj(new Error("SIP receive timeout")), timeout);
-			this.#pending.push((buf) => {
-				clearTimeout(t);
-				res(buf);
-			});
+			const waiter = {
+				resolve: (buf: Uint8Array) => {
+					clearTimeout(t);
+					res(buf);
+				},
+				reject: (e: Error) => {
+					clearTimeout(t);
+					rj(e);
+				},
+			};
+			const t = setTimeout(() => {
+				const index = this.#pending.indexOf(waiter);
+				if (index !== -1) this.#pending.splice(index, 1);
+				rj(new Error("SIP receive timeout"));
+			}, timeout);
+			this.#pending.push(waiter);
 		});
 	}
 }
@@ -587,6 +727,7 @@ async function decryptMikeyKemac(
 ): Promise<Uint8Array> {
 	if (!parsed.pkeBody) throw new Error("MIKEY answer: missing PKE body");
 	if (!parsed.kemacEncrypted) throw new Error("MIKEY answer: missing KEMAC");
+	if (!parsed.kemacMac || !parsed.macInput) throw new Error("MIKEY answer: missing MAC");
 	const priv = await crypto.subtle.importKey(
 		"pkcs8",
 		toArrayBuffer(pkcs8PrivateKey),
@@ -597,17 +738,32 @@ async function decryptMikeyKemac(
 	const envKey = new Uint8Array(
 		await crypto.subtle.decrypt({ name: "RSA-OAEP" }, priv, toArrayBuffer(parsed.pkeBody)),
 	);
-	// Derive encr_key from envKey, then AES-CTR decrypt the KEMAC body
-	const info = new Uint8Array(8);
-	new DataView(info.buffer).setUint32(0, parsed.csbId, false);
-	new DataView(info.buffer).setUint32(4, 0, false); // label 0 = encr
-	const { createHmac, createCipheriv } = await import("node:crypto");
-	const macKey = createHmac("sha1", Buffer.from(envKey)).update(Buffer.from(info)).digest();
-	const encrKey = new Uint8Array(macKey).subarray(0, 16);
+	const { createHmac, createCipheriv, timingSafeEqual } = await import("node:crypto");
+	const derive = (label: number) => {
+		const info = new Uint8Array(8);
+		new DataView(info.buffer).setUint32(0, parsed.csbId, false);
+		new DataView(info.buffer).setUint32(4, label, false);
+		return createHmac("sha1", Buffer.from(envKey)).update(Buffer.from(info)).digest();
+	};
+	// Verify KEMAC MAC (auth label 1) before trusting the key material.
+	const expectedMac = createHmac("sha1", derive(1).subarray(0, 16))
+		.update(Buffer.from(parsed.macInput))
+		.digest();
+	if (
+		parsed.kemacMac.length !== expectedMac.length ||
+		!timingSafeEqual(Buffer.from(parsed.kemacMac), expectedMac)
+	) {
+		throw new Error("MIKEY answer: KEMAC MAC verification failed");
+	}
+	const encrKey = new Uint8Array(derive(0)).subarray(0, 16);
 	const iv = new Uint8Array(16);
 	const c = createCipheriv("aes-128-ctr", Buffer.from(encrKey), Buffer.from(iv));
 	const inner = Buffer.concat([c.update(Buffer.from(parsed.kemacEncrypted)), c.final()]);
-	// Skip the KEY_DATA payload header (5 bytes) to get the 30-byte TGK
+	if (inner.length < 5 + 30) throw new Error("MIKEY answer: KEMAC too short");
+	const keyLen = inner.readUInt16BE(3);
+	if (keyLen !== 30 || inner.length < 5 + keyLen) {
+		throw new Error("MIKEY answer: unexpected KEY_DATA length");
+	}
 	return new Uint8Array(inner.subarray(5, 5 + 30));
 }
 

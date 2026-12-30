@@ -1,4 +1,5 @@
 import type { CommandSpec } from "../command.ts";
+import { requireConfirmation } from "../context.ts";
 import { UsageError } from "../errors.ts";
 import { readFileAsBlob } from "../files.ts";
 import { formatJson } from "../output.ts";
@@ -230,7 +231,7 @@ const deleteCommand: CommandSpec = {
 	async run(context) {
 		const homeId = context.requireArg(0, "homeId");
 		const postId = context.requireArg(1, "postId");
-		if (!context.getBool("yes")) throw new UsageError("Pass --yes to confirm deleting the post");
+		requireConfirmation(context, "Pass --yes to confirm deleting the post");
 		return await withClient(context, async ({ base }) => {
 			return await base.timeline.deletePost({ homeId, postId });
 		});

@@ -15,13 +15,14 @@
  */
 import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, test } from "vite-plus/test";
 import { main as genTypedef } from "./gen_typedef.ts";
 import { generateStructTypes, main as genStructTypes } from "./gen_struct_types.ts";
 import { Thrift } from "../../packages/types/thrift.ts";
-import { structFromFidObject } from "../../packages/linejs/base/thrift/mod.ts";
+import { createStruct } from "../../packages/linejs/base/thrift/mod.ts";
 
 const linejsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -32,9 +33,11 @@ const linejsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
  *  `packages/linejs` so relative paths keep their usual meaning; the fmt
  *  settings themselves come from the workspace root. */
 async function vpFmt(paths: string[]): Promise<void> {
+	// Prefer the workspace-local vp binary; pnpm may not be on PATH.
+	const localVp = join(linejsRoot, "node_modules/.bin/vp");
 	const result = spawnSync(
-		process.platform === "win32" ? "pnpm.cmd" : "pnpm",
-		["exec", "vp", "fmt", ...paths, "--write"],
+		localVp,
+		["fmt", ...paths, "--write"],
 		{
 			cwd: resolve(linejsRoot, "packages/linejs"),
 			encoding: "utf8",
@@ -42,12 +45,12 @@ async function vpFmt(paths: string[]): Promise<void> {
 	);
 	if (result.error) throw result.error;
 	if (result.status !== 0) {
-		throw new Error(`vp fmt failed: ${result.stderr ?? ""}`);
+		throw new Error(`vp fmt failed: ${result.stdout ?? ""}\n${result.stderr ?? ""}`);
 	}
 }
 
 test("regenerating the Thrift artefacts on a clean tree is a no-op", async () => {
-	const tmp = await mkdtemp(join(linejsRoot, ".regen-"));
+	const tmp = await mkdtemp(join(tmpdir(), "linejs-regen-"));
 	try {
 		const genTypes = join(tmp, "line_types.ts");
 		const genStructTypeFile = join(tmp, "struct_types.ts");
@@ -112,9 +115,9 @@ test("census merge keeps obfuscated-name types lookup-able", () => {
 });
 
 test("fid-keyed objects convert to named structs (nested containers)", () => {
-	// structFromFidObject is the TMoreCompact sync path's replacement for
+	// Fid-keyed init is the TMoreCompact sync path's replacement for
 	// the deleted rename parser.
-	const token = structFromFidObject("GetAccessTokenResponse", {
+	const token = createStruct("GetAccessTokenResponse", {
 		1: { a: ["x", "y"] },
 		3: 42,
 	});
@@ -123,7 +126,7 @@ test("fid-keyed objects convert to named structs (nested containers)", () => {
 	});
 	assert.deepEqual(token.expiresAtMillis, 42n);
 
-	const beacon = structFromFidObject("BeaconBackgroundNotification", {
+	const beacon = createStruct("BeaconBackgroundNotification", {
 		4: [[{ 1: "AND" }]],
 	});
 	assert.deepEqual(beacon.actionConditions.length, 1);
@@ -177,4 +180,48 @@ test("struct_types generator maps scalars, containers, enums, and unknown refs",
 		generated,
 		"export type StructOf<N extends StructName> = ThriftStructRegistry[N];",
 	);
+});
+
+test("struct_types generator rejects name collisions and non-identifiers", () => {
+	assert.throws(
+		() =>
+			generateStructTypes({
+				Foo: [{ fid: 1, name: "v", type: 11 }],
+				FooStruct: { "0": "A" },
+				FooStructEnum: { "0": "B" },
+			} as Parameters<typeof generateStructTypes>[0]),
+		/collision/,
+	);
+	assert.throws(
+		() =>
+			generateStructTypes({
+				"bad-name": [{ fid: 1, name: "v", type: 11 }],
+			} as Parameters<typeof generateStructTypes>[0]),
+		/not a valid identifier/,
+	);
+	// Duplicate field names: last wins (runtime accessor overwrite).
+	const generated = generateStructTypes({
+		Dup: [
+			{ fid: 1, name: "v", type: 11 },
+			{ fid: 2, name: "v", type: 8 },
+		],
+	} as Parameters<typeof generateStructTypes>[0]);
+	assert.include(generated, "v?: number;");
+	assert.notInclude(generated, "v?: string;");
+});
+
+test("BASE_BLOCK mirrors the runtime ThriftStruct public API", async () => {
+	const structTypes = await readFile(
+		join(linejsRoot, "packages/types/struct_types.ts"),
+		"utf8",
+	);
+	const profile = createStruct("Profile", { mid: "u1" }) as unknown as Record<string, unknown>;
+	for (const member of [
+		"$get", "$set", "$has", "$delete", "$field", "$fields", "$ttype",
+		"$clone", "$equals", "$toPlain", "$toNestedArray", "$serialize",
+		"toJSON", "$markClean", "$sortFieldsByFid",
+	]) {
+		assert.equal(typeof profile[member], "function", `runtime missing ${member}`);
+		assert.include(structTypes, `${member}(`, `struct_types missing ${member}`);
+	}
 });

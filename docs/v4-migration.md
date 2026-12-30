@@ -14,9 +14,10 @@ object戻りは廃止。client層エンティティの `raw` もThriftStructに�
 ### 1. 戻り値が plain object でなくなる
 
 - `Object.entries(x)` / `Object.keys(x)` / spread `{...x}` /
-  `structuredClone(x)` / IndexedDBへの直接put が使えない
-  （accessorはprototype上にあり列挙されない。structuredCloneは
-  DataCloneError）
+  IndexedDBへの直接put が使えない（accessorはprototype上にあり
+  列挙されない）
+- `structuredClone(x)` は throw せず **無言で `{}` を返す**（実測）。
+  エラーで気付けない分、移行時はclone箇所を目視で潰す必要がある
 - 代替: 全走査は `x.$fields()`（fid/name/ttype/value、wire順）、
   plain化は `x.$toPlain()`、保存は envelope（`x.$serialize()` /
   `JSON.stringify(x)`、復元 `fromEnvelope()`）
@@ -35,11 +36,15 @@ object戻りは廃止。client層エンティティの `raw` もThriftStructに�
 
 ### 3. スカラー表現の統一
 
-- i64: v3は `number | bigint` 混在 → v4は常に `bigint`。
+- i64: v3は `number | bigint` 混在 → v4は原則 `bigint`。
   数値演算・比較・JSON化（bigintはJSON.stringify不可）の追随が要る
-- enum: 名前文字列に統一。数値で比較していた箇所は名前比較へ
+- enum: 名前文字列に統一。数値で比較していた箇所は名前比較へ。
+  ただし**未知のenum値は数値のまま残る**（生成型は `名前 | number`）
 - binary: `Uint8Array` に固定。文字列として読んでいた箇所は
   `$field(fid).asString()` 等の明示変換へ
+- wire ttype が schema と違う field は生の値が残る
+  （`$field(key).schemaMismatch` で判定可能）。上記の統一は
+  既知fieldの通常経路での話で、`typeof` 分岐を全て消せるわけではない
 - list/set: `ThriftList`（Array subclass）、map: `ThriftMap`
   （Map subclass）。mapをplain objectとして `obj[key]` で読んでいた
   箇所は `map.get(key)` へ
@@ -48,9 +53,15 @@ object戻りは廃止。client層エンティティの `raw` もThriftStructに�
 
 - serviceメソッドの引数は plain init object のまま渡せる
   （内部でschema駆動生成）。ただし型は全optional化され、
-  未知のキー・型違いは実行時エラーになる場合がある
+  **未知のキーは実行時エラー**になる。型違い（string fieldへの
+  number等）は現状素通りする場合があるので、型検査を通すこと
+- field型は「読み型」: 直接代入では container/i64/子struct の
+  書き込み形（plain配列・object、number）が型エラーになる。
+  書き込みは `createStruct` の init か `$set` 経由が正道
 - `LINEStruct.X_args(...)` 等の生成writer関数は削除（struct.ts削除）。
-  直接使っていた利用者は `createStruct("X_args", {...})` へ
+  直接使っていた利用者は `createStruct("X_args", {...})` へ。
+  enum変換 `LINEStruct.<Enum>(value)` の代替は `thriftEnumValue` /
+  `thriftEnumName`（`@evex-dev/linejs/thrift`）
 - `RequestOptions.struct` opt-in は削除（既定がstructのため）
 
 ### 5. 保存形式
@@ -62,8 +73,11 @@ object戻りは廃止。client層エンティティの `raw` もThriftStructに�
 
 ### 6. 例外・エラー
 
-- 例外struct（`e`）もThriftStructで返る。`e.code` 等のfnameアクセスは
-  そのまま効くが、spread/entries前提の処理は上記1と同じ
+- 例外structもThriftStructで返る。field名が `e` の service では
+  `error.data.code` 等のfnameアクセスが効くが、`e` でない service では
+  `error.data` は `_result` 全体で `data.liffException.code` のような形に
+  なる。`InternalError.data` の型は現状 `any`（LooseType）なので、
+  利用側で絞り込むこと。spread/entries前提の処理は上記1と同じ
 
 ### 7. MessageFetcher の削除
 
@@ -80,7 +94,11 @@ object戻りは廃止。client層エンティティの `raw` もThriftStructに�
 
 1. client API経由の利用箇所と base/service直叩き箇所を切り分ける
 2. 直叩き箇所の型を `LINETypes.X` から `XStruct` へ置換し、
-   optional化で出る型エラーを潰す（欠落時の既定値 or 絞り込み）
+   optional化で出る型エラーを潰す（欠落時の既定値 or 絞り込み）。
+   `XStruct` 型は `@evex-dev/linejs-types` の主入口（= struct_types。
+   `./struct_types` subpathも可）から import する。plain型は
+   `@evex-dev/linejs-types/plain` へ移った。fidキーアクセス
+   （`x[1]`）や `$sortFieldsByFid()` も型に含まれる
 3. entries/spread/structuredClone/直接保存を
    `$fields()` / `$toPlain()` / envelope へ置換
 4. i64のbigint化、enum名前比較、mapの `.get()` 化を追随
@@ -93,7 +111,8 @@ object戻りは廃止。client層エンティティの `raw` もThriftStructに�
 - 型名置換（`LINETypes.X` → `XStruct`、import差し替え）
 - `LINEStruct.X_args(obj)` → `createStruct("X_args", obj)`
 - enum数値比較 → 名前比較（対応表がある場合）
-- `Object.entries(x)` → `x.$fields()` の単純形
+- `Object.entries(x)` → `x.$fields()`（戻り形が違うため単純置換では
+  型が合わず、利用側の整形が要る）
 
 不可能（人手判断）:
 - optional化に伴う欠落時の扱い（既定値か、エラーか、表示省略か）
@@ -109,4 +128,8 @@ object戻りは廃止。client層エンティティの `raw` もThriftStructに�
 - 段階移行が要る利用者向けには、v3系を保守ブランチとして残し、
   v4はmajor bumpで切る形が素直。shimは置かない推奨
 - ただし `line_types.ts`（plain型）は types パッケージに併存させるため、
-  型だけv3形で参照することは可能（runtime値はThriftStruct）
+  型だけv3形で参照することは可能（runtime値はThriftStruct）。
+  主入口は struct_types で、plain は `./plain` subpath
+- call系の残存: `PlanetTransport.connect` の route 型と
+  `IncomingCallRoute` は plain object のまま（ThriftStructではない）。
+  call API利用者はこの境界に注意

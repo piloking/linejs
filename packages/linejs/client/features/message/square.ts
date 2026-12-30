@@ -1,4 +1,4 @@
-import { enums, type Location, type MessageReactionType } from "@evex-dev/linejs-types";
+import { enums, type Location, type MessageReactionType } from "@evex-dev/linejs-types/plain";
 import type {
 	ContentType,
 	MessageStruct,

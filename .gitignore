@@ -16,3 +16,4 @@ decompiled/
 *.apk
 *.apkm
 scripts/__pycache__/
+scripts/function/*.txt

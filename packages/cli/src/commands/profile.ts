@@ -1,4 +1,3 @@
-import type { Profile } from "@evex-dev/linejs-types";
 import type { CommandSpec } from "../command.ts";
 import { CliError, UsageError } from "../errors.ts";
 import { readFileAsBlob } from "../files.ts";
@@ -99,19 +98,17 @@ const updateCommand: CommandSpec = {
 		}
 		return await withClient(context, async ({ client, base, store }) => {
 			await client.updateMyProfile(update);
-			const merged = {
-				...(base.profile ?? store.data.profile),
-				...update,
-			} as Record<string, unknown>;
-			base.profile = merged as unknown as Profile;
-			await store.setCachedProfile(merged, {
-				...(typeof merged.mid === "string" ? { mid: merged.mid } : {}),
-				...(typeof merged.displayName === "string" ? { displayName: merged.displayName } : {}),
-				...(typeof merged.statusMessage === "string"
-					? { statusMessage: merged.statusMessage }
-					: {}),
-			});
-			return { ok: true, update, profile: merged };
+			if (base.profile) {
+				for (const [key, value] of Object.entries(update)) {
+					(base.profile as unknown as Record<string, unknown>)[key] = value;
+				}
+				await store.setCachedProfile(base.profile, {
+					...(base.profile.mid ? { mid: base.profile.mid } : {}),
+					...(base.profile.displayName ? { displayName: base.profile.displayName } : {}),
+					...(base.profile.statusMessage ? { statusMessage: base.profile.statusMessage } : {}),
+				});
+			}
+			return { ok: true, update, profile: base.profile ?? update };
 		});
 	},
 	format(value) {

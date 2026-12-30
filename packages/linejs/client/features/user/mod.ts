@@ -1,4 +1,4 @@
-import type * as line from "@evex-dev/linejs-types";
+import type * as line from "@evex-dev/linejs-types/plain";
 import type {
 	ContactCalendarEventStruct,
 	GetContactV3ResponseStruct,

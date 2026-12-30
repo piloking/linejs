@@ -12,35 +12,45 @@ npm install @evex-dev/linejs-types
 ## Examples
 
 ```ts
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type { ContactStruct } from "@evex-dev/linejs-types";
 
-type getContacts = () => Promise<LINETypes.Contact[]>;
+type getContacts = () => Promise<ContactStruct[]>;
 ```
 
 ## Modules
 
-- `@evex-dev/linejs-types` (`line_types.ts`) — plain-object types, the
-  v3-compatible surface. Structs are plain interfaces keyed by field
-  name; enums are `name | number` unions; i64 is `number | bigint`;
-  binary is `string | Uint8Array`.
-- `@evex-dev/linejs-types/struct_types` (`struct_types.ts`) — the v4
-  ThriftStruct types. One `XStruct` interface per schema struct
-  (args/result structs included), extending the structural
-  `ThriftStructLike` base (`$get`/`$set`/`$has`/`$delete`/`$field`/
-  `$fields`/`$ttype`/`$dirty`/`$clone`/`$equals`/`$toPlain`/
-  `$toNestedArray`/`$serialize`, mirroring the runtime class in
+- `@evex-dev/linejs-types` (`struct_types.ts`, also `./struct_types`) —
+  the v4 ThriftStruct types and the main entry. One `XStruct`
+  interface per schema struct (args/result structs included),
+  extending the structural `ThriftStructLike` base
+  (`$structName`/`$dirty`/`$get`/`$set`/`$has`/`$delete`/`$field`/
+  `$fields`/`$ttype`/`$clone`/`$equals`/`$toPlain`/`$toNestedArray`/
+  `$serialize`/`toJSON`/`$markClean`/`$sortFieldsByFid`/iterator,
+  mirroring the runtime class in
   `packages/linejs/base/thrift/object/mod.ts` without importing it).
   Every field is optional and declared under both its field name and
   its fid; child structs are `YStruct`, list/set are
   `ThriftListLike<T>`, map is `ThriftMapLike<K, V>`, enums are
-  name-string unions, i64 is `bigint`, binary is `Uint8Array`.
-  `ThriftStructRegistry` maps every struct name to its interface, with
-  `StructName` / `StructOf<N>` helpers.
+  `name | number` unions (unknown wire values stay numeric), i64 is
+  `bigint`, binary is `Uint8Array`. Field types are read types;
+  writing accepts wider init forms via `createStruct`/`$set`.
+  Unknown schema references degrade to `unknown` (counted in the
+  generated header). `ThriftStructRegistry` maps every struct name
+  to its interface, with `StructName` / `StructOf<N>` helpers.
+  This module is types-only — it has no runtime exports, so import
+  it with `import type`.
+- `@evex-dev/linejs-types/plain` (`line_types.ts`) — plain-object
+  types, the v3-compatible surface. Structs are plain interfaces
+  keyed by field name with all fields required; enums are
+  `name | number` unions; i64 is `number | bigint`; binary is
+  `string | Uint8Array`. Runtime values are ThriftStructs, so these
+  types do not describe returned values in v4.
 - `@evex-dev/linejs-types/thrift` (`thrift.ts`) — the schema metadata
   both type surfaces are generated from.
 
-`line_types.ts` and `struct_types.ts` coexist: the former types the
-plain-object request path, the latter the v4 ThriftStruct values.
+`line_types.ts` and `struct_types.ts` coexist: the former is the
+legacy plain surface (init/enum types, `enums` values), the latter
+types the v4 ThriftStruct values and is the package main entry.
 
 ## Regenerating
 

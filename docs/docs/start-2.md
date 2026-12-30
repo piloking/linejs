@@ -95,7 +95,7 @@ By default, it is `MemoryStorage`, and it all disappears after one execution.
 This can be `FileStorage`. As follows.
 
 ```ts
-import { FileStorage } from "@evex-dev/linejs/storage";
+import { FileStorage } from "@evex-dev/linejs/storage/file";
 
 const client = await loginWithAuthToken(authtoken, {
 	device: "IOSIPAD",

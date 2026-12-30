@@ -1,4 +1,4 @@
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type * as LINETypes from "@evex-dev/linejs-types/plain";
 import type {
 	SendMessageResponseStruct,
 	SquareChatStruct,

@@ -1,6 +1,13 @@
 /**
  * @description Use to generate ts types from `ThriftRenameParser.def`
  * Warning: messy code
+ *
+ * Generates the plain (v3-shaped) line_types.ts: all fields required,
+ * Int64 = number | bigint, enums as numeric|name unions, maps as Record.
+ * These do not match the v4 ThriftStruct runtime (all-optional fields,
+ * bigint i64, name-string enums, ThriftMap); struct_types is the
+ * runtime-shaped type surface. line_types remains for enum/init types
+ * and v3 compatibility.
  */
 
 import { writeFileSync } from "node:fs";

@@ -1,8 +1,8 @@
 import { SquareMessage } from "@evex-dev/linejs";
-import { enums } from "@evex-dev/linejs-types";
+import { requireConfirmation } from "../context.ts";
 import type { CommandSpec } from "../command.ts";
 import { CliError, UsageError } from "../errors.ts";
-import { readFileAsBlob, writeBinaryFile } from "../files.ts";
+import { extensionForMime, readFileAsBlob, writeBinaryFile } from "../files.ts";
 import { serialize } from "../output.ts";
 import { withClient } from "../session.ts";
 import {
@@ -11,6 +11,7 @@ import {
 	squareChatSummary,
 	squareMessageSummary,
 	squareSummary,
+	YES_OPTION,
 } from "./shared.ts";
 
 const listCommand: CommandSpec = {
@@ -265,13 +266,13 @@ const chatLeaveCommand: CommandSpec = {
 			type: "boolean",
 			description: "Send a goodbye message (default: true). Use --no-goodbye to skip.",
 		},
-		{ name: "yes", type: "boolean", description: "Confirm leaving the chat." },
+		YES_OPTION,
 	],
 	examples: ["line square chat-leave mxxxxxxxx --yes"],
 	auth: true,
 	async run(context) {
 		const squareChatMid = context.requireArg(0, "squareChatMid");
-		if (!context.getBool("yes")) throw new UsageError("Pass --yes to confirm leaving the chat");
+		requireConfirmation(context, "Pass --yes to confirm leaving the chat");
 		return await withClient(context, async ({ base }) => {
 			const result = await base.square.leaveSquareChat({
 				request: {
@@ -329,12 +330,12 @@ const leaveCommand: CommandSpec = {
 	summary: "Leave an OpenChat square.",
 	category: "OpenChat (Square)",
 	args: [{ name: "squareMid", description: "Square MID.", required: true }],
-	options: [{ name: "yes", type: "boolean", description: "Confirm leaving the square." }],
+	options: [YES_OPTION],
 	examples: ["line square leave sxxxxxxxx --yes"],
 	auth: true,
 	async run(context) {
 		const squareMid = context.requireArg(0, "squareMid");
-		if (!context.getBool("yes")) throw new UsageError("Pass --yes to confirm leaving the square");
+		requireConfirmation(context, "Pass --yes to confirm leaving the square");
 		return await withClient(context, async ({ base }) => {
 			const result = await base.square.leaveSquare({ request: { squareMid } });
 			return { ok: true, squareMid, result };
@@ -424,19 +425,23 @@ const eventsCommand: CommandSpec = {
 		return await withClient(context, async ({ base, client }) => {
 			const response = await base.square.fetchSquareChatEvents({ squareChatMid, limit });
 			const messages: SquareMessage[] = [];
-			for (const event of response.events) {
+			let skipped = 0;
+			for (const event of response.events ?? []) {
 				const raw =
 					event.type === "SEND_MESSAGE"
-						? event.payload.sendMessage?.squareMessage
+						? event.payload?.sendMessage?.squareMessage
 						: event.type === "RECEIVE_MESSAGE"
-							? event.payload.receiveMessage?.squareMessage
+							? event.payload?.receiveMessage?.squareMessage
 							: undefined;
 				if (!raw) continue;
 				try {
 					messages.push(SquareMessage.fromRawTalk(raw as never, client));
-				} catch {}
+				} catch {
+					skipped++;
+				}
 			}
 			return {
+				...(skipped && context.settings.verbose ? { skippedMessages: skipped } : {}),
 				syncToken: response.syncToken,
 				events: response.events,
 				messages: messages.map((message) => squareMessageSummary(message, context.json)),
@@ -456,19 +461,6 @@ const eventsCommand: CommandSpec = {
 			.join("\n");
 	},
 };
-
-function extensionForMime(type: string): string {
-	const map: Record<string, string> = {
-		"image/jpeg": "jpg",
-		"image/png": "png",
-		"image/gif": "gif",
-		"video/mp4": "mp4",
-		"audio/mp4": "m4a",
-		"audio/mpeg": "mp3",
-		"application/pdf": "pdf",
-	};
-	return map[type] ?? "bin";
-}
 
 const messageDataCommand: CommandSpec = {
 	name: "square message-data",
@@ -501,16 +493,16 @@ const messageDataCommand: CommandSpec = {
 		return await withClient(context, async ({ base, client }) => {
 			const response = await base.square.fetchSquareChatEvents({ squareChatMid, limit });
 			let target: SquareMessage | undefined;
-			for (const event of response.events) {
+			for (const event of response.events ?? []) {
 				const raw =
 					event.type === "SEND_MESSAGE"
-						? event.payload.sendMessage?.squareMessage
+						? event.payload?.sendMessage?.squareMessage
 						: event.type === "RECEIVE_MESSAGE"
-							? event.payload.receiveMessage?.squareMessage
+							? event.payload?.receiveMessage?.squareMessage
 							: undefined;
 				if (!raw) continue;
 				const message = SquareMessage.fromRawTalk(raw as never, client);
-				if (message.raw.message.id === messageId) {
+				if (message.raw.message?.id === messageId) {
 					target = message;
 					break;
 				}
@@ -552,9 +544,7 @@ const reactCommand: CommandSpec = {
 	async run(context) {
 		const squareChatMid = context.requireArg(0, "squareChatMid");
 		const messageId = context.requireArg(1, "messageId");
-		const resolved = resolveReaction(context.requireArg(2, "reaction"));
-		const reaction =
-			typeof resolved === "number" ? resolved : (enums.MessageReactionType[resolved] as number);
+		const reaction = resolveReaction(context.requireArg(2, "reaction"));
 		return await withClient(context, async ({ base }) => {
 			const result = await base.square.reactToMessage({
 				request: {
@@ -568,7 +558,7 @@ const reactCommand: CommandSpec = {
 		});
 	},
 	format(value) {
-		const result = value as { messageId: string; reaction: number };
+		const result = value as { messageId: string; reaction: string };
 		return `Reacted to ${result.messageId} with ${result.reaction}`;
 	},
 };
@@ -684,14 +674,13 @@ const destroyMessageCommand: CommandSpec = {
 		{ name: "squareChatMid", description: "Square chat MID.", required: true },
 		{ name: "messageId", description: "Message id.", required: true },
 	],
-	options: [{ name: "yes", type: "boolean", description: "Confirm the destructive action." }],
+	options: [YES_OPTION],
 	examples: ["line square message-destroy mxxxxxxxx 123 --yes"],
 	auth: true,
 	async run(context) {
 		const squareChatMid = context.requireArg(0, "squareChatMid");
 		const messageId = context.requireArg(1, "messageId");
-		if (!context.getBool("yes"))
-			throw new UsageError("Pass --yes to confirm destroying the message");
+		requireConfirmation(context, "Pass --yes to confirm destroying the message");
 		return await withClient(context, async ({ base }) => {
 			const result = await base.square.destroyMessage({ squareChatMid, messageId });
 			return { ok: true, squareChatMid, messageId, result };

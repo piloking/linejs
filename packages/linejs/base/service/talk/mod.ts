@@ -7,7 +7,7 @@ import {
 	thriftEnumValue,
 } from "../../thrift/mod.ts";
 import type { BaseService, ServiceRequestOptions } from "../types.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type * as LINETypes from "@evex-dev/linejs-types/plain";
 import type { ContentType } from "@evex-dev/linejs-types/struct_types";
 import {
 	COMPACT_E2EE_MESSAGE_ENDPOINT,

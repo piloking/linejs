@@ -28,6 +28,10 @@
  *
  * This file gives a clean protobuf encoder/decoder for these messages
  * plus typed builders for the SETUP / EXCHANGE / REL flows.
+ *
+ * @deprecated The live call path uses schema.ts (the descriptor-verified
+ * revision); this earlier interpretation of the same header is kept only
+ * as public API. Prefer schema.ts for new code.
  */
 
 import { Buffer } from "node:buffer";
@@ -41,32 +45,8 @@ export const WireType = {
 } as const;
 export type WireType = (typeof WireType)[keyof typeof WireType];
 
-/** Encode a protobuf varint. */
-export function encodeVarint(n: number | bigint): Uint8Array {
-	let v = typeof n === "bigint" ? n : BigInt(n);
-	const out: number[] = [];
-	while (v > 0x7fn) {
-		out.push(Number((v & 0x7fn) | 0x80n));
-		v >>= 7n;
-	}
-	out.push(Number(v));
-	return new Uint8Array(out);
-}
-
-/** Decode a protobuf varint. Returns [value, byte length]. */
-export function decodeVarint(buf: Uint8Array, off: number): [bigint, number] {
-	let v = 0n;
-	let shift = 0n;
-	let i = off;
-	while (i < buf.length) {
-		const b = BigInt(buf[i]);
-		v |= (b & 0x7fn) << shift;
-		shift += 7n;
-		i++;
-		if ((b & 0x80n) === 0n) break;
-	}
-	return [v, i - off];
-}
+export { decodeVarint, encodeVarint } from "./varint.ts";
+import { decodeVarint, encodeVarint } from "./varint.ts";
 
 /** A single protobuf field. */
 export interface PbField {
@@ -79,14 +59,27 @@ export interface PbField {
 export function encodePb(fields: PbField[]): Uint8Array {
 	const out: number[] = [];
 	for (const f of fields) {
-		const key = encodeVarint(BigInt((f.tag << 3) | f.wireType));
-		for (const b of key) out.push(b);
+		if (!Number.isInteger(f.tag) || f.tag < 1 || f.tag > 0x1fffffff) {
+			throw new Error(`encodePb: tag out of range: ${f.tag}`);
+		}
+		for (const b of encodeVarint(BigInt(f.tag) * 8n + BigInt(f.wireType))) out.push(b);
 		if (f.wireType === WireType.Varint) {
-			for (const b of encodeVarint(f.value as bigint)) out.push(b);
+			if (typeof f.value !== "bigint") throw new Error("encodePb: varint value must be bigint");
+			for (const b of encodeVarint(f.value)) out.push(b);
 		} else if (f.wireType === WireType.LengthDelim) {
-			const v = new Uint8Array(f.value as Uint8Array);
-			for (const b of encodeVarint(v.length)) out.push(b);
-			for (const b of v) out.push(b);
+			if (!(f.value instanceof Uint8Array)) throw new Error("encodePb: length-delim value must be bytes");
+			for (const b of encodeVarint(f.value.length)) out.push(b);
+			for (const b of f.value) out.push(b);
+		} else if (f.wireType === WireType.Fixed64) {
+			if (!(f.value instanceof Uint8Array) || f.value.length !== 8) {
+				throw new Error("encodePb: fixed64 value must be 8 bytes");
+			}
+			for (const b of f.value) out.push(b);
+		} else if (f.wireType === WireType.Fixed32) {
+			if (!(f.value instanceof Uint8Array) || f.value.length !== 4) {
+				throw new Error("encodePb: fixed32 value must be 4 bytes");
+			}
+			for (const b of f.value) out.push(b);
 		} else {
 			throw new Error(`encodePb: wireType ${f.wireType} not implemented`);
 		}
@@ -103,6 +96,7 @@ export function decodePb(buf: Uint8Array): PbField[] {
 		i += kl;
 		const tag = Number(k >> 3n);
 		const wt = Number(k & 7n) as WireType;
+		if (tag === 0) throw new Error("decodePb: tag 0 is invalid");
 		if (wt === WireType.Varint) {
 			const [v, vl] = decodeVarint(buf, i);
 			out.push({ tag, wireType: wt, value: v });
@@ -110,22 +104,18 @@ export function decodePb(buf: Uint8Array): PbField[] {
 		} else if (wt === WireType.LengthDelim) {
 			const [len, ll] = decodeVarint(buf, i);
 			i += ll;
-			const v = buf.subarray(i, i + Number(len));
-			out.push({ tag, wireType: wt, value: v });
+			if (len > BigInt(buf.length - i)) {
+				throw new Error("decodePb: length-delimited field exceeds buffer");
+			}
+			out.push({ tag, wireType: wt, value: buf.slice(i, i + Number(len)) });
 			i += Number(len);
 		} else if (wt === WireType.Fixed64) {
-			out.push({
-				tag,
-				wireType: wt,
-				value: buf.subarray(i, i + 8),
-			});
+			if (i + 8 > buf.length) throw new Error("decodePb: fixed64 truncated");
+			out.push({ tag, wireType: wt, value: buf.slice(i, i + 8) });
 			i += 8;
 		} else if (wt === WireType.Fixed32) {
-			out.push({
-				tag,
-				wireType: wt,
-				value: buf.subarray(i, i + 4),
-			});
+			if (i + 4 > buf.length) throw new Error("decodePb: fixed32 truncated");
+			out.push({ tag, wireType: wt, value: buf.slice(i, i + 4) });
 			i += 4;
 		} else {
 			throw new Error(`decodePb: unknown wireType ${wt} at offset ${i}`);

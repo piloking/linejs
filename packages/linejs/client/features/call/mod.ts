@@ -1,6 +1,6 @@
 // Call control-plane wrappers + CallSession glue.
 import type { Client } from "../../mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type * as LINETypes from "@evex-dev/linejs-types/plain";
 import type { CallRouteStruct, Pb1_C13154r6Struct } from "@evex-dev/linejs-types/struct_types";
 import type { DeviceDetails } from "../../../base/mod.ts";
 import type { CodecFactory } from "./audio.ts";
@@ -191,7 +191,9 @@ export interface CallClient {
 		>
 	): ReturnType<import("../../../base/service/call/mod.ts").CallService["acquireOACallRoute"]>;
 
-	getGroupCall(chatMid: string): Promise<unknown>;
+	getGroupCall(
+		chatMid: string,
+	): ReturnType<import("../../../base/service/call/mod.ts").CallService["getGroupCall"]>;
 
 	createGroupCallUrl(
 		...args: Parameters<
@@ -214,7 +216,9 @@ export interface CallClient {
 			import("../../../base/service/call/mod.ts").CallService["deleteGroupCallUrl"]
 		>
 	): ReturnType<import("../../../base/service/call/mod.ts").CallService["deleteGroupCallUrl"]>;
-	joinChatByUrl(ticket: string): Promise<unknown>;
+	joinChatByUrl(
+		ticket: string,
+	): ReturnType<import("../../../base/service/call/mod.ts").CallService["joinChatByCallUrl"]>;
 	invite(
 		...args: Parameters<
 			import("../../../base/service/call/mod.ts").CallService["inviteIntoGroupCall"]
@@ -237,7 +241,7 @@ class ClientCall implements CallClient {
 	#client: Client;
 	#codecs: CodecFactory = defaultCodecFactory;
 	#incomingBusy = false;
-	#lastIncomingId?: string;
+	#handledIncomingIds = new Set<string>();
 	constructor(client: Client) {
 		this.#client = client;
 	}
@@ -261,10 +265,17 @@ class ClientCall implements CallClient {
 		// Reparse raw input rather than trusting application-mutated event aliases.
 		const incoming = parseIncomingAudioCall(event.raw, localMid);
 		if (!incoming) throw new Error("unsupported incoming audio operation");
-		if (this.#incomingBusy || this.#lastIncomingId === incoming.callId) {
+		if (this.#incomingBusy || this.#handledIncomingIds.has(incoming.callId)) {
 			throw new Error("incoming call already handled or busy");
 		}
 		opts.signal?.throwIfAborted();
+		// Validate identity before any network I/O (transport.connect).
+		if (
+			!/^[A-Za-z0-9+/]{43}=$/.test(opts.deviceId) ||
+			Buffer.from(opts.deviceId, "base64").length !== 32
+		) {
+			throw new Error("deviceId must be base64-encoded 32 bytes");
+		}
 		const details = this.#client.base.deviceDetails;
 		const identity: PlanetIncomingIdentity = {
 			deviceId: opts.deviceId,
@@ -286,14 +297,19 @@ class ClientCall implements CallClient {
 			keepaliveIntervalMs: 10000,
 		});
 		this.#incomingBusy = true;
-		this.#lastIncomingId = incoming.callId;
+		this.#handledIncomingIds.add(incoming.callId);
+		if (this.#handledIncomingIds.size > 64) {
+			// Bounded replay memory: drop the oldest handled id.
+			this.#handledIncomingIds.delete(this.#handledIncomingIds.values().next().value!);
+		}
 		try {
 			await transport.connect({ route: incoming.route });
 			opts.signal?.throwIfAborted();
 			await transport.verifyIncomingDetailed(incoming, identity, opts.signal);
-			await transport.acceptIncomingDetailed();
+			opts.signal?.throwIfAborted();
+			await transport.acceptIncomingDetailed(opts.signal);
+			opts.signal?.throwIfAborted();
 			void transport.ended
-				.then(() => transport.close())
 				.catch((error) => {
 					try {
 						this.#client.base.log("CallCloseError", { error });
@@ -301,11 +317,18 @@ class ClientCall implements CallClient {
 						/* logging must not reject cleanup */
 					}
 				})
-				.finally(() => {
+				.finally(async () => {
+					try {
+						await transport.close();
+					} catch {
+						/* already closed */
+					}
 					this.#incomingBusy = false;
 				});
 			return transport;
 		} catch (error) {
+			// A failed attempt may be retried with the same event.
+			this.#handledIncomingIds.delete(incoming.callId);
 			try {
 				await transport.close();
 			} finally {
@@ -329,16 +352,16 @@ class ClientCall implements CallClient {
 		return this.service.acquireOACallRoute(...args);
 	}
 	getGroupCall(chatMid: string) {
-		return this.service.getGroupCall({ chatMid } as never);
+		return this.service.getGroupCall({ chatMid });
 	}
 	createGroupCallUrl(...args: Parameters<typeof this.service.createGroupCallUrl>) {
 		return this.service.createGroupCallUrl(...args);
 	}
 	getGroupCallUrl(ticket: string) {
-		return this.service.getGroupCallUrlInfo({ groupCallUrlTicket: ticket } as never);
+		return this.service.getGroupCallUrlInfo({ request: { urlId: ticket } });
 	}
 	listGroupCallUrls() {
-		return this.service.getGroupCallUrls({} as never);
+		return this.service.getGroupCallUrls({ request: {} });
 	}
 	updateGroupCallUrl(...args: Parameters<typeof this.service.updateGroupCallUrl>) {
 		return this.service.updateGroupCallUrl(...args);
@@ -346,8 +369,10 @@ class ClientCall implements CallClient {
 	deleteGroupCallUrl(...args: Parameters<typeof this.service.deleteGroupCallUrl>) {
 		return this.service.deleteGroupCallUrl(...args);
 	}
-	joinChatByUrl(ticket: string) {
-		return this.service.joinChatByCallUrl({ groupCallUrlTicket: ticket } as never);
+	async joinChatByUrl(ticket: string) {
+		return this.service.joinChatByCallUrl({
+			request: { urlId: ticket, reqSeq: await this.#client.base.getReqseq() },
+		});
 	}
 	invite(...args: Parameters<typeof this.service.inviteIntoGroupCall>) {
 		return this.service.inviteIntoGroupCall(...args);
@@ -379,20 +404,26 @@ export interface CancelCallEvent {
 
 export function parseIncomingCall(op: Pb1_C13154r6Struct, localMid = ""): IncomingCallEvent {
 	const audio = parseIncomingAudioCall(op, localMid);
+	// Native layout: param1 = caller MID, param2 = fromToken (secret),
+	// param3 = JSON metadata. The fallback must never surface param2/3.
 	return {
 		audio,
-		callMid: audio?.callId ?? op.param1 ?? "",
-		from: audio?.callerMid ?? op.param2 ?? "",
-		kind: audio ? "AUDIO" : op.param3,
+		callMid: audio?.callId ?? "",
+		from: audio?.callerMid ?? (op as { param1?: string }).param1 ?? "",
+		kind: audio ? "AUDIO" : undefined,
 		raw: op,
 	};
 }
 
 export function parseCancelCall(op: Pb1_C13154r6Struct): CancelCallEvent {
+	// Cancel-op param layout is unverified against a capture; mirror the
+	// incoming layout (param1 = caller MID) and never surface param2,
+	// which is a token in the incoming layout.
+	const reason = (op as { param3?: string }).param3;
 	return {
-		callMid: op.param1 ?? "",
-		from: op.param2 ?? "",
-		reason: op.param3,
+		callMid: "",
+		from: (op as { param1?: string }).param1 ?? "",
+		reason: reason && reason.length <= 64 && !reason.startsWith("{") ? reason : undefined,
 		raw: op,
 	};
 }

@@ -4,10 +4,21 @@ import { readTextInput, writeBinaryFile } from "../files.ts";
 import { formatJson } from "../output.ts";
 import { withClient, type ConnectedSession } from "../session.ts";
 import { outOption } from "./shared.ts";
+import { fromEnvelope, type ThriftEnvelope } from "@evex-dev/linejs/thrift";
 
 type AnyFunction = (...args: unknown[]) => unknown;
 
+/**
+ * Raw API bridge scope: `client`, `base`, or a public service object on
+ * base (talk/square/…). Private/internal members (names starting with
+ * `_` or `#`, and `constructor`) are not reachable. This is a local CLI
+ * acting on the user's own account; the restriction is about not
+ * depending on internals, not a security boundary.
+ */
 function resolveTarget(session: ConnectedSession, name: string): Record<string, unknown> {
+	if (name.startsWith("_") || name.startsWith("#") || name === "constructor") {
+		throw new CliError("NOT_FOUND", `Unknown service: ${name}`);
+	}
 	if (name === "client") return session.client as unknown as Record<string, unknown>;
 	if (name === "base") return session.base as unknown as Record<string, unknown>;
 	const base = session.base as unknown as Record<string, unknown>;
@@ -114,7 +125,7 @@ const callCommand: CommandSpec = {
 	name: "api call",
 	summary: "Call any LINEJS service method directly with JSON arguments.",
 	description:
-		"This is the escape hatch for APIs without a dedicated command. A JSON object is passed as one argument; a JSON array is spread as multiple arguments. No shell is involved.",
+		"This is the escape hatch for APIs without a dedicated command. A JSON object is passed as one argument; a JSON array is spread as multiple arguments. No shell is involved. i64 fields: pass a decimal string (JSON numbers lose precision past 2^53). Enum fields: pass the enum name string. Thrift envelopes ({$thrift:1,...}, as printed by --json on struct results via serialize) are revived to structs, so output can be fed back as input.",
 	category: "Advanced",
 	args: [
 		{ name: "service", description: "Service name.", required: true },
@@ -155,17 +166,47 @@ const callCommand: CommandSpec = {
 		} else if (fileOption !== undefined) {
 			parsed = parseJson(await readTextInput(fileOption, context.settings.cwd), fileOption);
 		}
-		const callArgs = parsed === undefined ? [] : Array.isArray(parsed) ? parsed : [parsed];
+		const revive = (value: unknown): unknown => {
+			if (Array.isArray(value)) return value.map(revive);
+			if (value && typeof value === "object") {
+				if ((value as { $thrift?: unknown }).$thrift === 1) {
+					return fromEnvelope(value as ThriftEnvelope);
+				}
+				return Object.fromEntries(
+					Object.entries(value).map(([k, v]) => [k, revive(v)]),
+				);
+			}
+			return value;
+		};
+		const callArgs = parsed === undefined
+			? []
+			: Array.isArray(parsed)
+			? parsed.map(revive)
+			: [revive(parsed)];
 
 		return await withClient(context, async (session) => {
 			const target = resolveTarget(session, service);
+			if (method.startsWith("_") || method.startsWith("#") || method === "constructor") {
+				throw new CliError("NOT_FOUND", `Method not found: ${service}.${method}`);
+			}
 			const fn = target[method];
 			if (typeof fn !== "function") {
 				throw new CliError("NOT_FOUND", `Method not found: ${service}.${method}`, {
 					details: { hint: "Run `line api methods <service>` to list methods." },
 				});
 			}
-			const result = await (fn as AnyFunction).apply(target, callArgs);
+			let result: unknown;
+			try {
+				result = await (fn as AnyFunction).apply(target, callArgs);
+			} catch (error) {
+				if (
+					error instanceof Error &&
+					/unknown field|unknown fid/.test(error.message)
+				) {
+					throw new UsageError(`Invalid arguments for ${service}.${method}: ${error.message}`);
+				}
+				throw error;
+			}
 			const out = context.getString("out");
 			if (
 				out &&

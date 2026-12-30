@@ -33,6 +33,14 @@ export function serialize(value: unknown, options: SerializeOptions = {}): unkno
 			return input.toString();
 		}
 
+		// ThriftStruct (v4): fields live behind prototype accessors, so
+		// Object.entries would yield {}. $toPlain is the JSON contract.
+		if (
+			typeof input === "object" && input !== null &&
+			typeof (input as { $toPlain?: unknown }).$toPlain === "function"
+		) {
+			return walk((input as { $toPlain(): unknown }).$toPlain());
+		}
 		if (input instanceof Date) return input.toISOString();
 		if (input instanceof Error) {
 			return {
@@ -42,6 +50,9 @@ export function serialize(value: unknown, options: SerializeOptions = {}): unkno
 				...("code" in input && typeof input.code === "string" ? { code: input.code } : {}),
 				...("details" in input && input.details !== undefined
 					? { details: walk(input.details) }
+					: {}),
+				...("data" in input && input.data !== undefined
+					? { data: walk(input.data) }
 					: {}),
 				...(options.includeStack && input.stack ? { stack: input.stack } : {}),
 			};
@@ -234,7 +245,3 @@ export class Output {
 	}
 }
 
-export function formatErrorText(error: unknown): string {
-	if (error instanceof Error) return error.message;
-	return humanValue(error);
-}

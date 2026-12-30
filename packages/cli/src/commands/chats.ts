@@ -1,4 +1,5 @@
 import type { CommandSpec } from "../command.ts";
+import { requireConfirmation } from "../context.ts";
 import { UsageError } from "../errors.ts";
 import { readFileAsBlob } from "../files.ts";
 import { serialize } from "../output.ts";
@@ -13,6 +14,7 @@ import {
 	resolveContentType,
 	talkMessageSummary,
 	userChatSummary,
+	YES_OPTION,
 } from "./shared.ts";
 
 const listCommand: CommandSpec = {
@@ -75,8 +77,8 @@ const getCommand: CommandSpec = {
 			`Name:     ${String(chat.name ?? "")}`,
 			`Type:     ${String(chat.type ?? "")}`,
 		];
-		if (Array.isArray(raw.members)) lines.push(`Members:  ${raw.members.length}`);
-		if (Array.isArray(raw.invitees)) lines.push(`Invitees: ${raw.invitees.length}`);
+		if (typeof chat.memberCount === "number") lines.push(`Members:  ${chat.memberCount}`);
+		if (typeof chat.inviteeCount === "number") lines.push(`Invitees: ${chat.inviteeCount}`);
 		return lines.join("\n");
 	},
 };
@@ -403,14 +405,12 @@ const leaveCommand: CommandSpec = {
 	summary: "Leave a chat.",
 	category: "Chats",
 	args: [{ name: "chatMid", description: "Chat MID.", required: true }],
-	options: [{ name: "yes", type: "boolean", description: "Skip the confirmation prompt." }],
+	options: [YES_OPTION],
 	examples: ["line chats leave cxxxxxxxx --yes"],
 	auth: true,
 	async run(context) {
 		const chatMid = context.requireArg(0, "chatMid");
-		if (!context.getBool("yes")) {
-			throw new UsageError("Pass --yes to confirm leaving the chat");
-		}
+		requireConfirmation(context, "Pass --yes to confirm leaving the chat");
 		return await withClient(context, async ({ base }) => {
 			const result = await base.talk.deleteSelfFromChat({
 				request: { chatMid, reqSeq: await base.getReqseq() },

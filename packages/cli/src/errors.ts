@@ -8,7 +8,6 @@ export type CliErrorCode =
 	| "CONFIRMATION_REQUIRED"
 	| "INTERACTIVE_REQUIRED"
 	| "NOT_FOUND"
-	| "TIMEOUT"
 	| "CANCELED"
 	| "LINEJS_ERROR"
 	| "INTERNAL";
@@ -65,6 +64,15 @@ export function toErrorPayload(error: unknown): {
 		};
 	}
 	if (error instanceof Error) {
+		const data = (error as { data?: unknown }).data;
+		if (data !== undefined) {
+			// Thrift exception (InternalError): keep machine-readable data.
+			return {
+				code: "LINEJS_ERROR",
+				message: error.message,
+				details: { name: error.name, data },
+			};
+		}
 		return {
 			code: "INTERNAL",
 			message: error.message,

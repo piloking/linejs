@@ -282,6 +282,11 @@ export function parseOptions(
 		}
 	}
 
+	for (const spec of specs) {
+		if (options[spec.name] === undefined && spec.default !== undefined) {
+			options[spec.name] = spec.default;
+		}
+	}
 	return { options, positionals };
 }
 

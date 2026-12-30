@@ -1,5 +1,5 @@
 import { InternalError } from "../core/utils/error.ts";
-import * as LINETypes from "@evex-dev/linejs-types";
+import * as LINETypes from "@evex-dev/linejs-types/plain";
 import type { ContentType } from "@evex-dev/linejs-types/struct_types";
 import type { BaseClient } from "../core/mod.ts";
 import {

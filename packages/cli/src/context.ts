@@ -1,5 +1,5 @@
 import type { ParsedOptions } from "./args.ts";
-import { CliError, UsageError } from "./errors.ts";
+import { UsageError } from "./errors.ts";
 import type { Output } from "./output.ts";
 import type { ProfileLocation } from "./paths.ts";
 
@@ -128,11 +128,8 @@ export class CommandContext {
 	}
 }
 
-export function requireConfirmation(context: CommandContext, message: string, yes: boolean): void {
-	if (yes) return;
-	if (!context.interactive) {
-		throw new CliError("CONFIRMATION_REQUIRED", `${message} (pass --yes to confirm)`, {
-			details: { hint: "This command is destructive; re-run with --yes." },
-		});
-	}
+/** Throw unless the command was confirmed with --yes. */
+export function requireConfirmation(context: CommandContext, message: string): void {
+	if (context.getBool("yes")) return;
+	throw new UsageError(message);
 }

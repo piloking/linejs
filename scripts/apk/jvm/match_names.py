@@ -2,7 +2,7 @@
 
 Matching: enum constant sets, struct (fid,name) field sets, then
 propagation through field references and args/result pairs. Service
-names from linejs service/*/mod.ts (class name + LINEStruct.<rpc>_args
+names from linejs service/*/mod.ts (class name + LINEStruct.<rpc>_args / createStruct("<rpc>_args")
 usage), mapped to our package groups by RPC overlap.
 Reads linejs source as text only; does not execute it.
 """
@@ -75,7 +75,8 @@ def parse_services():
         text = mod.read_text()
         cls = re.search(r"export class (\w+Service)\b", text)
         path = re.search(r'requestPath = "([^"]+)"', text)
-        rpcs = sorted(set(re.findall(r"LINEStruct\.(\w+)_args\b", text)))
+        rpcs = sorted(set(re.findall(r"LINEStruct\.(\w+)_args\b", text))
+                      | set(re.findall(r'createStruct\("(\w+)_args"', text)))
         if cls:
             services[cls.group(1)] = {
                 "dir": mod.parent.name,

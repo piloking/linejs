@@ -5,7 +5,13 @@ import { CliError } from "./errors.ts";
 import { serialize } from "./output.ts";
 import { linejsHome } from "./paths.ts";
 
-export type StorageValue = string | number | boolean | null | Record<string, unknown>;
+export type StorageValue =
+	| string
+	| number
+	| boolean
+	| null
+	| StorageValue[]
+	| { [key: string]: StorageValue };
 
 export const PROFILE_VERSION = 1;
 
@@ -148,7 +154,11 @@ export class ProfileStore {
 			const temporary = join(directory, `.${this.name}.${process.pid}.${randomUUID()}.tmp`);
 			await writeFile(temporary, `${snapshot}\n`, { encoding: "utf8", mode: 0o600 });
 			await rename(temporary, this.path);
-			await chmod(this.path, 0o600).catch(() => {});
+			// chmod is best-effort on Windows; elsewhere a failure means the
+			// profile (with auth token) may be world-readable, so surface it.
+			await chmod(this.path, 0o600).catch((error) => {
+				if (process.platform !== "win32") throw error;
+			});
 		});
 		this.#chain = run.catch((error) => {
 			this.#lastError = error;
@@ -182,9 +192,19 @@ export class ProfileStore {
 		return this.save();
 	}
 
-	/** Cache the full profile so non-checking commands can work offline. */
-	setCachedProfile(profile: Record<string, unknown>, account?: ProfileAccount): Promise<void> {
-		this.data.profile = serialize(profile) as Record<string, unknown>;
+	/**
+	 * Cache the full profile so non-checking commands can work offline.
+	 * Stored as a thrift envelope ($serialize) when given a struct, so
+	 * hydrate can restore a real ProfileStruct losslessly. Plain objects
+	 * (legacy/tests) are stored serialized as before.
+	 */
+	setCachedProfile(profile: unknown, account?: ProfileAccount): Promise<void> {
+		const maybeStruct = profile as { $serialize?: () => unknown };
+		this.data.profile = (
+			typeof maybeStruct?.$serialize === "function"
+				? maybeStruct.$serialize()
+				: serialize(profile)
+		) as Record<string, unknown>;
 		this.data.profileUpdatedAt = new Date().toISOString();
 		if (account) this.data.account = { ...this.data.account, ...account };
 		return this.save();
@@ -236,7 +256,7 @@ export class ProfileStore {
 			appVersion: this.data.appVersion,
 			endpoint: this.data.endpoint,
 			authToken: Boolean(this.data.authToken),
-			profileCached: Boolean(this.data.profile),
+			profileCached: Boolean(this.data.profile && Object.keys(this.data.profile).length),
 			profileUpdatedAt: this.data.profileUpdatedAt,
 			mid: this.data.account?.mid,
 			displayName: this.data.account?.displayName,
