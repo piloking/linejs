@@ -112,7 +112,7 @@ test("listen continues after a decrypt failure and leaves Square running", async
 		},
 		async *square() {
 			try {
-				yield squareEvent({ type: "OTHER" });
+				yield squareEvent({ type: "NOTIFIED_MARK_AS_READ" });
 			} finally {
 				squareFinished();
 			}
@@ -210,8 +210,8 @@ test("Square continues after a handler failure even when its error logger throws
 	const stub = stubBase({
 		async *square() {
 			try {
-				yield squareEvent({ type: "OTHER" });
-				yield squareEvent({ type: "OTHER" });
+				yield squareEvent({ type: "NOTIFIED_MARK_AS_READ" });
+				yield squareEvent({ type: "NOTIFIED_MARK_AS_READ" });
 			} finally {
 				finished();
 			}
