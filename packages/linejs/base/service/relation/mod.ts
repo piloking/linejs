@@ -3,49 +3,66 @@
 import { LINEStruct, type ProtocolKey } from "../../thrift/mod.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
 import type { BaseClient } from "../../core/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 
 export class RelationService implements BaseService {
 	client: BaseClient;
 	protocolType: ProtocolKey = 4;
 	requestPath = "/RE4";
-	errorName = "RelationServiceError";
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
 	async getTargetProfiles(
-		...param: Parameters<typeof LINEStruct.getTargetProfiles_args>
+		param: Parameters<typeof LINEStruct.getTargetProfiles_args>[0] = {} as Parameters<
+			typeof LINEStruct.getTargetProfiles_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getTargetProfiles_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getTargetProfiles_args(...param),
+			LINEStruct.getTargetProfiles_args(param),
 			"getTargetProfiles",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getRecommendationDetails(
-		...param: Parameters<typeof LINEStruct.getRecommendationDetails_args>
+		param: Parameters<typeof LINEStruct.getRecommendationDetails_args>[0] = {} as Parameters<
+			typeof LINEStruct.getRecommendationDetails_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getRecommendationDetails_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getRecommendationDetails_args(...param),
+			LINEStruct.getRecommendationDetails_args(param),
 			"getRecommendationDetails",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getContactCalendarEvents(
-		...param: Parameters<typeof LINEStruct.getContactCalendarEvents_args>
+		param: Parameters<typeof LINEStruct.getContactCalendarEvents_args>[0] = {} as Parameters<
+			typeof LINEStruct.getContactCalendarEvents_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getContactCalendarEvents_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getContactCalendarEvents_args(...param),
+			LINEStruct.getContactCalendarEvents_args(param),
 			"getContactCalendarEvents",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -71,26 +88,38 @@ export class RelationService implements BaseService {
 	}
 
 	async getFriendDetails(
-		...param: Parameters<typeof LINEStruct.getFriendDetails_args>
+		param: Parameters<typeof LINEStruct.getFriendDetails_args>[0] = {} as Parameters<
+			typeof LINEStruct.getFriendDetails_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getFriendDetails_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getFriendDetails_args(...param),
+			LINEStruct.getFriendDetails_args(param),
 			"getFriendDetails",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getUserFriendIds(
-		...param: Parameters<typeof LINEStruct.getUserFriendIds_args>
+		param: Parameters<typeof LINEStruct.getUserFriendIds_args>[0] = {} as Parameters<
+			typeof LINEStruct.getUserFriendIds_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getUserFriendIds_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getUserFriendIds_args(...param),
+			LINEStruct.getUserFriendIds_args(param),
 			"getUserFriendIds",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -142,9 +171,8 @@ export class RelationService implements BaseService {
 	public async findContactBySearchIdOrTicketV3(
 		options: { searchId: string } | { ticket: string },
 	): Promise<LINETypes.GetContactV3Response> {
-		const identifier: [11, number, string][] = "searchId" in options
-			? [[11, 1, options.searchId]]
-			: [[11, 2, options.ticket]];
+		const identifier: [11, number, string][] =
+			"searchId" in options ? [[11, 1, options.searchId]] : [[11, 2, options.ticket]];
 		return await this.client.request.request(
 			[[12, 1, [[12, 1, identifier]]]],
 			"findContactBySearchIdOrTicketV3",

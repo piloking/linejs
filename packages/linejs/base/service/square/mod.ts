@@ -3,37 +3,48 @@
 import { LINEStruct, type ProtocolKey } from "../../thrift/mod.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
 import type { BaseClient } from "../../core/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 
 export class SquareService implements BaseService {
 	client: BaseClient;
 	protocolType: ProtocolKey = 4;
 	requestPath = "/SQ1";
-	errorName = "SquareServiceError";
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
 	async inviteIntoSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_inviteIntoSquareChat_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_inviteIntoSquareChat_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_inviteIntoSquareChat_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_inviteIntoSquareChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_inviteIntoSquareChat_args(...param),
+			LINEStruct.SquareService_inviteIntoSquareChat_args(param),
 			"inviteIntoSquareChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async inviteToSquare(
-		...param: Parameters<typeof LINEStruct.SquareService_inviteToSquare_args>
+		param: Parameters<typeof LINEStruct.SquareService_inviteToSquare_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_inviteToSquare_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_inviteToSquare_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_inviteToSquare_args(...param),
+			LINEStruct.SquareService_inviteToSquare_args(param),
 			"inviteToSquare",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -45,7 +56,7 @@ export class SquareService implements BaseService {
 	): Promise<LINETypes.SquareService_getJoinedSquares_result["success"]> {
 		return await this.client.request.request(
 			LINEStruct.SquareService_getJoinedSquares_args({
-				request: { limit: 100, ...options },
+				request: { ...options, limit: options.limit ?? 100 },
 			}),
 			"getJoinedSquares",
 			this.protocolType,
@@ -55,38 +66,56 @@ export class SquareService implements BaseService {
 	}
 
 	async markAsRead(
-		...param: Parameters<typeof LINEStruct.SquareService_markAsRead_args>
+		param: Parameters<typeof LINEStruct.SquareService_markAsRead_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_markAsRead_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_markAsRead_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_markAsRead_args(...param),
+			LINEStruct.SquareService_markAsRead_args(param),
 			"markAsRead",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reactToMessage(
-		...param: Parameters<typeof LINEStruct.SquareService_reactToMessage_args>
+		param: Parameters<typeof LINEStruct.SquareService_reactToMessage_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_reactToMessage_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_reactToMessage_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reactToMessage_args(...param),
+			LINEStruct.SquareService_reactToMessage_args(param),
 			"reactToMessage",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findSquareByInvitationTicket(
-		...param: Parameters<typeof LINEStruct.SquareService_findSquareByInvitationTicket_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_findSquareByInvitationTicket_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_findSquareByInvitationTicket_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_findSquareByInvitationTicket_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_findSquareByInvitationTicket_args(...param),
+			LINEStruct.SquareService_findSquareByInvitationTicket_args(param),
 			"findSquareByInvitationTicket",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -99,8 +128,8 @@ export class SquareService implements BaseService {
 		return await this.client.request.request(
 			LINEStruct.SquareService_fetchMyEvents_args({
 				request: {
-					limit: 100,
 					...options,
+					limit: options.limit ?? 100,
 				},
 			}),
 			"fetchMyEvents",
@@ -131,7 +160,7 @@ export class SquareService implements BaseService {
 	}): Promise<LINETypes.SquareService_fetchSquareChatEvents_result["success"]> {
 		return await this.client.request.request(
 			LINEStruct.SquareService_fetchSquareChatEvents_args({
-				request: { limit: 100, ...options },
+				request: { ...options, limit: options.limit ?? 100 },
 			}),
 			"fetchSquareChatEvents",
 			this.protocolType,
@@ -194,14 +223,20 @@ export class SquareService implements BaseService {
 	}
 
 	async getJoinableSquareChats(
-		...param: Parameters<typeof LINEStruct.SquareService_getJoinableSquareChats_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getJoinableSquareChats_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getJoinableSquareChats_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getJoinableSquareChats_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getJoinableSquareChats_args(...param),
+			LINEStruct.SquareService_getJoinableSquareChats_args(param),
 			"getJoinableSquareChats",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -209,7 +244,9 @@ export class SquareService implements BaseService {
 		"0h6tJfahRYaVt3H0eLAsAWDFheczgHd3wTCTx2eApNKSoefHNVGRdwfgxbdgUMLi8MSngnPFMeNmpbLi8MSngnPFMeNmpbLi8MSngnPQ";
 
 	/**
-	 *  @description Create square.
+	 * Create an OPEN square (categoryId 1, invitation ticket usable);
+	 * those fields are fixed by this helper — use the raw
+	 * createSquare RPC via request for other shapes.
 	 */
 	async createSquare(options: {
 		squareName: string;
@@ -232,7 +269,9 @@ export class SquareService implements BaseService {
 						categoryId: 1,
 						revision: 0,
 						ableToUseInvitationTicket: true,
-						joinMethod: { type: options.squareJoinMethodType },
+						joinMethod: options.squareJoinMethodType
+							? { type: options.squareJoinMethodType }
+							: undefined,
 						adultOnly: "NONE",
 						svcTags: [],
 					},
@@ -251,62 +290,92 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareChatAnnouncements(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareChatAnnouncements_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareChatAnnouncements_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareChatAnnouncements_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareChatAnnouncements_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatAnnouncements_args(...param),
+			LINEStruct.SquareService_getSquareChatAnnouncements_args(param),
 			"getSquareChatAnnouncements",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async leaveSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_leaveSquareChat_args>
+		param: Parameters<typeof LINEStruct.SquareService_leaveSquareChat_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_leaveSquareChat_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_leaveSquareChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_leaveSquareChat_args(...param),
+			LINEStruct.SquareService_leaveSquareChat_args(param),
 			"leaveSquareChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareChatMember(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareChatMember_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareChatMember_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareChatMember_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareChatMember_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatMember_args(...param),
+			LINEStruct.SquareService_getSquareChatMember_args(param),
 			"getSquareChatMember",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async searchSquares(
-		...param: Parameters<typeof LINEStruct.SquareService_searchSquares_args>
+		param: Parameters<typeof LINEStruct.SquareService_searchSquares_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_searchSquares_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_searchSquares_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_searchSquares_args(...param),
+			LINEStruct.SquareService_searchSquares_args(param),
 			"searchSquares",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareFeatureSet(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareFeatureSet_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_updateSquareFeatureSet_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_updateSquareFeatureSet_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_updateSquareFeatureSet_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareFeatureSet_args(...param),
+			LINEStruct.SquareService_updateSquareFeatureSet_args(param),
 			"updateSquareFeatureSet",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -346,98 +415,146 @@ export class SquareService implements BaseService {
 	}
 
 	async getPopularKeywords(
-		...param: Parameters<typeof LINEStruct.SquareService_getPopularKeywords_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getPopularKeywords_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getPopularKeywords_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getPopularKeywords_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getPopularKeywords_args(...param),
+			LINEStruct.SquareService_getPopularKeywords_args(param),
 			"getPopularKeywords",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportSquareMessage(
-		...param: Parameters<typeof LINEStruct.SquareService_reportSquareMessage_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_reportSquareMessage_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_reportSquareMessage_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_reportSquareMessage_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reportSquareMessage_args(...param),
+			LINEStruct.SquareService_reportSquareMessage_args(param),
 			"reportSquareMessage",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareMemberRelation(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareMemberRelation_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_updateSquareMemberRelation_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_updateSquareMemberRelation_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_updateSquareMemberRelation_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareMemberRelation_args(...param),
+			LINEStruct.SquareService_updateSquareMemberRelation_args(param),
 			"updateSquareMemberRelation",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async leaveSquare(
-		...param: Parameters<typeof LINEStruct.SquareService_leaveSquare_args>
+		param: Parameters<typeof LINEStruct.SquareService_leaveSquare_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_leaveSquare_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_leaveSquare_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_leaveSquare_args(...param),
+			LINEStruct.SquareService_leaveSquare_args(param),
 			"leaveSquare",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareMemberRelations(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareMemberRelations_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareMemberRelations_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareMemberRelations_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareMemberRelations_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareMemberRelations_args(...param),
+			LINEStruct.SquareService_getSquareMemberRelations_args(param),
 			"getSquareMemberRelations",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async removeSubscriptions(
-		...param: Parameters<typeof LINEStruct.SquareService_removeSubscriptions_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_removeSubscriptions_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_removeSubscriptions_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_removeSubscriptions_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_removeSubscriptions_args(...param),
+			LINEStruct.SquareService_removeSubscriptions_args(param),
 			"removeSubscriptions",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareMembers_args>
+		param: Parameters<typeof LINEStruct.SquareService_getSquareMembers_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_getSquareMembers_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareMembers_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareMembers_args(...param),
+			LINEStruct.SquareService_getSquareMembers_args(param),
 			"getSquareMembers",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareChat_args>
+		param: Parameters<typeof LINEStruct.SquareService_updateSquareChat_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_updateSquareChat_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_updateSquareChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareChat_args(...param),
+			LINEStruct.SquareService_updateSquareChat_args(param),
 			"updateSquareChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -462,14 +579,20 @@ export class SquareService implements BaseService {
 	}
 
 	async reportSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_reportSquareChat_args>
+		param: Parameters<typeof LINEStruct.SquareService_reportSquareChat_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_reportSquareChat_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_reportSquareChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reportSquareChat_args(...param),
+			LINEStruct.SquareService_reportSquareChat_args(param),
 			"reportSquareChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -494,38 +617,56 @@ export class SquareService implements BaseService {
 	}
 
 	async deleteSquareChatAnnouncement(
-		...param: Parameters<typeof LINEStruct.SquareService_deleteSquareChatAnnouncement_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_deleteSquareChatAnnouncement_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_deleteSquareChatAnnouncement_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_deleteSquareChatAnnouncement_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_deleteSquareChatAnnouncement_args(...param),
+			LINEStruct.SquareService_deleteSquareChatAnnouncement_args(param),
 			"deleteSquareChatAnnouncement",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async createSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_createSquareChat_args>
+		param: Parameters<typeof LINEStruct.SquareService_createSquareChat_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_createSquareChat_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_createSquareChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_createSquareChat_args(...param),
+			LINEStruct.SquareService_createSquareChat_args(param),
 			"createSquareChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async deleteSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_deleteSquareChat_args>
+		param: Parameters<typeof LINEStruct.SquareService_deleteSquareChat_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_deleteSquareChat_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_deleteSquareChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_deleteSquareChat_args(...param),
+			LINEStruct.SquareService_deleteSquareChat_args(param),
 			"deleteSquareChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -550,194 +691,290 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareFeatureSet(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareFeatureSet_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareFeatureSet_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareFeatureSet_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareFeatureSet_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareFeatureSet_args(...param),
+			LINEStruct.SquareService_getSquareFeatureSet_args(param),
 			"getSquareFeatureSet",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareAuthority(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareAuthority_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_updateSquareAuthority_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_updateSquareAuthority_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_updateSquareAuthority_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareAuthority_args(...param),
+			LINEStruct.SquareService_updateSquareAuthority_args(param),
 			"updateSquareAuthority",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async rejectSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_rejectSquareMembers_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_rejectSquareMembers_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_rejectSquareMembers_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_rejectSquareMembers_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_rejectSquareMembers_args(...param),
+			LINEStruct.SquareService_rejectSquareMembers_args(param),
 			"rejectSquareMembers",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async deleteSquare(
-		...param: Parameters<typeof LINEStruct.SquareService_deleteSquare_args>
+		param: Parameters<typeof LINEStruct.SquareService_deleteSquare_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_deleteSquare_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_deleteSquare_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_deleteSquare_args(...param),
+			LINEStruct.SquareService_deleteSquare_args(param),
 			"deleteSquare",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportSquare(
-		...param: Parameters<typeof LINEStruct.SquareService_reportSquare_args>
+		param: Parameters<typeof LINEStruct.SquareService_reportSquare_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_reportSquare_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_reportSquare_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reportSquare_args(...param),
+			LINEStruct.SquareService_reportSquare_args(param),
 			"reportSquare",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getInvitationTicketUrl(
-		...param: Parameters<typeof LINEStruct.SquareService_getInvitationTicketUrl_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getInvitationTicketUrl_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getInvitationTicketUrl_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getInvitationTicketUrl_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getInvitationTicketUrl_args(...param),
+			LINEStruct.SquareService_getInvitationTicketUrl_args(param),
 			"getInvitationTicketUrl",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareChatMember(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareChatMember_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_updateSquareChatMember_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_updateSquareChatMember_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_updateSquareChatMember_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareChatMember_args(...param),
+			LINEStruct.SquareService_updateSquareChatMember_args(param),
 			"updateSquareChatMember",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareMember(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareMember_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_updateSquareMember_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_updateSquareMember_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_updateSquareMember_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareMember_args(...param),
+			LINEStruct.SquareService_updateSquareMember_args(param),
 			"updateSquareMember",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquare(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquare_args>
+		param: Parameters<typeof LINEStruct.SquareService_updateSquare_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_updateSquare_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_updateSquare_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquare_args(...param),
+			LINEStruct.SquareService_updateSquare_args(param),
 			"updateSquare",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareAuthorities(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareAuthorities_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareAuthorities_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareAuthorities_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareAuthorities_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareAuthorities_args(...param),
+			LINEStruct.SquareService_getSquareAuthorities_args(param),
 			"getSquareAuthorities",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_updateSquareMembers_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_updateSquareMembers_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_updateSquareMembers_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_updateSquareMembers_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateSquareMembers_args(...param),
+			LINEStruct.SquareService_updateSquareMembers_args(param),
 			"updateSquareMembers",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareChatStatus(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareChatStatus_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareChatStatus_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareChatStatus_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareChatStatus_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatStatus_args(...param),
+			LINEStruct.SquareService_getSquareChatStatus_args(param),
 			"getSquareChatStatus",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async approveSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_approveSquareMembers_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_approveSquareMembers_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_approveSquareMembers_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_approveSquareMembers_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_approveSquareMembers_args(...param),
+			LINEStruct.SquareService_approveSquareMembers_args(param),
 			"approveSquareMembers",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareStatus(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareStatus_args>
+		param: Parameters<typeof LINEStruct.SquareService_getSquareStatus_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_getSquareStatus_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareStatus_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareStatus_args(...param),
+			LINEStruct.SquareService_getSquareStatus_args(param),
 			"getSquareStatus",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async searchSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_searchSquareMembers_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_searchSquareMembers_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_searchSquareMembers_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_searchSquareMembers_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_searchSquareMembers_args(...param),
+			LINEStruct.SquareService_searchSquareMembers_args(param),
 			"searchSquareMembers",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async checkJoinCode(
-		...param: Parameters<typeof LINEStruct.SquareService_checkJoinCode_args>
+		param: Parameters<typeof LINEStruct.SquareService_checkJoinCode_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_checkJoinCode_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_checkJoinCode_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_checkJoinCode_args(...param),
+			LINEStruct.SquareService_checkJoinCode_args(param),
 			"checkJoinCode",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -775,14 +1012,20 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareAuthority(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareAuthority_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareAuthority_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareAuthority_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareAuthority_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareAuthority_args(...param),
+			LINEStruct.SquareService_getSquareAuthority_args(param),
 			"getSquareAuthority",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -801,62 +1044,92 @@ export class SquareService implements BaseService {
 	}
 
 	async refreshSubscriptions(
-		...param: Parameters<typeof LINEStruct.SquareService_refreshSubscriptions_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_refreshSubscriptions_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_refreshSubscriptions_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_refreshSubscriptions_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_refreshSubscriptions_args(...param),
+			LINEStruct.SquareService_refreshSubscriptions_args(param),
 			"refreshSubscriptions",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getJoinedSquareChats(
-		...param: Parameters<typeof LINEStruct.SquareService_getJoinedSquareChats_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getJoinedSquareChats_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getJoinedSquareChats_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getJoinedSquareChats_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getJoinedSquareChats_args(...param),
+			LINEStruct.SquareService_getJoinedSquareChats_args(param),
 			"getJoinedSquareChats",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async joinSquareChat(
-		...param: Parameters<typeof LINEStruct.SquareService_joinSquareChat_args>
+		param: Parameters<typeof LINEStruct.SquareService_joinSquareChat_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_joinSquareChat_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_joinSquareChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_joinSquareChat_args(...param),
+			LINEStruct.SquareService_joinSquareChat_args(param),
 			"joinSquareChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findSquareByEmid(
-		...param: Parameters<typeof LINEStruct.SquareService_findSquareByEmid_args>
+		param: Parameters<typeof LINEStruct.SquareService_findSquareByEmid_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_findSquareByEmid_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_findSquareByEmid_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_findSquareByEmid_args(...param),
+			LINEStruct.SquareService_findSquareByEmid_args(param),
 			"findSquareByEmid",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareMemberRelation(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareMemberRelation_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareMemberRelation_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareMemberRelation_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareMemberRelation_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareMemberRelation_args(...param),
+			LINEStruct.SquareService_getSquareMemberRelation_args(param),
 			"getSquareMemberRelation",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -883,7 +1156,7 @@ export class SquareService implements BaseService {
 		const squareMember = response.squareMember;
 		return await this.updateSquareMember({
 			request: {
-				updatedAttrs: [5],
+				updatedAttrs: ["MEMBERSHIP_STATE"],
 				updatedPreferenceAttrs: [],
 				squareMember: {
 					...squareMember,
@@ -1113,50 +1386,74 @@ export class SquareService implements BaseService {
 	}
 
 	async destroyMessages(
-		...param: Parameters<typeof LINEStruct.SquareService_destroyMessages_args>
+		param: Parameters<typeof LINEStruct.SquareService_destroyMessages_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_destroyMessages_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_destroyMessages_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_destroyMessages_args(...param),
+			LINEStruct.SquareService_destroyMessages_args(param),
 			"destroyMessages",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getCategories(
-		...param: Parameters<typeof LINEStruct.SquareService_getCategories_args>
+		param: Parameters<typeof LINEStruct.SquareService_getCategories_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_getCategories_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getCategories_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getCategories_args(...param),
+			LINEStruct.SquareService_getCategories_args(param),
 			"getCategories",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportSquareMember(
-		...param: Parameters<typeof LINEStruct.SquareService_reportSquareMember_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_reportSquareMember_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_reportSquareMember_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_reportSquareMember_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reportSquareMember_args(...param),
+			LINEStruct.SquareService_reportSquareMember_args(param),
 			"reportSquareMember",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getNoteStatus(
-		...param: Parameters<typeof LINEStruct.SquareService_getNoteStatus_args>
+		param: Parameters<typeof LINEStruct.SquareService_getNoteStatus_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_getNoteStatus_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getNoteStatus_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getNoteStatus_args(...param),
+			LINEStruct.SquareService_getNoteStatus_args(param),
 			"getNoteStatus",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -1183,242 +1480,362 @@ export class SquareService implements BaseService {
 	}
 
 	async getSquareChatFeatureSet(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareChatFeatureSet_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareChatFeatureSet_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareChatFeatureSet_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareChatFeatureSet_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatFeatureSet_args(...param),
+			LINEStruct.SquareService_getSquareChatFeatureSet_args(param),
 			"getSquareChatFeatureSet",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareEmid(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareEmid_args>
+		param: Parameters<typeof LINEStruct.SquareService_getSquareEmid_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_getSquareEmid_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareEmid_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareEmid_args(...param),
+			LINEStruct.SquareService_getSquareEmid_args(param),
 			"getSquareEmid",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareMembersBySquare(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareMembersBySquare_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareMembersBySquare_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareMembersBySquare_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareMembersBySquare_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareMembersBySquare_args(...param),
+			LINEStruct.SquareService_getSquareMembersBySquare_args(param),
 			"getSquareMembersBySquare",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async manualRepair(
-		...param: Parameters<typeof LINEStruct.SquareService_manualRepair_args>
+		param: Parameters<typeof LINEStruct.SquareService_manualRepair_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_manualRepair_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_manualRepair_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_manualRepair_args(...param),
+			LINEStruct.SquareService_manualRepair_args(param),
 			"manualRepair",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async syncSquareMembers(
-		...param: Parameters<typeof LINEStruct.SquareService_syncSquareMembers_args>
+		param: Parameters<typeof LINEStruct.SquareService_syncSquareMembers_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_syncSquareMembers_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_syncSquareMembers_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_syncSquareMembers_args(...param),
+			LINEStruct.SquareService_syncSquareMembers_args(param),
 			"syncSquareMembers",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async hideSquareMemberContents(
-		...param: Parameters<typeof LINEStruct.SquareService_hideSquareMemberContents_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_hideSquareMemberContents_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_hideSquareMemberContents_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_hideSquareMemberContents_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_hideSquareMemberContents_args(...param),
+			LINEStruct.SquareService_hideSquareMemberContents_args(param),
 			"hideSquareMemberContents",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async markChatsAsRead(
-		...param: Parameters<typeof LINEStruct.SquareService_markChatsAsRead_args>
+		param: Parameters<typeof LINEStruct.SquareService_markChatsAsRead_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_markChatsAsRead_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_markChatsAsRead_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_markChatsAsRead_args(...param),
+			LINEStruct.SquareService_markChatsAsRead_args(param),
 			"markChatsAsRead",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportMessageSummary(
-		...param: Parameters<typeof LINEStruct.SquareService_reportMessageSummary_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_reportMessageSummary_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_reportMessageSummary_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_reportMessageSummary_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_reportMessageSummary_args(...param),
+			LINEStruct.SquareService_reportMessageSummary_args(param),
 			"reportMessageSummary",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getGoogleAdOptions(
-		...param: Parameters<typeof LINEStruct.SquareService_getGoogleAdOptions_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getGoogleAdOptions_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getGoogleAdOptions_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getGoogleAdOptions_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getGoogleAdOptions_args(...param),
+			LINEStruct.SquareService_getGoogleAdOptions_args(param),
 			"getGoogleAdOptions",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async unhideSquareMemberContents(
-		...param: Parameters<typeof LINEStruct.SquareService_unhideSquareMemberContents_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_unhideSquareMemberContents_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_unhideSquareMemberContents_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_unhideSquareMemberContents_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_unhideSquareMemberContents_args(...param),
+			LINEStruct.SquareService_unhideSquareMemberContents_args(param),
 			"unhideSquareMemberContents",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareChatEmid(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareChatEmid_args>
+		param: Parameters<typeof LINEStruct.SquareService_getSquareChatEmid_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_getSquareChatEmid_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareChatEmid_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareChatEmid_args(...param),
+			LINEStruct.SquareService_getSquareChatEmid_args(param),
 			"getSquareChatEmid",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareThread(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareThread_args>
+		param: Parameters<typeof LINEStruct.SquareService_getSquareThread_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_getSquareThread_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareThread_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareThread_args(...param),
+			LINEStruct.SquareService_getSquareThread_args(param),
 			"getSquareThread",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareThreadMid(
-		...param: Parameters<typeof LINEStruct.SquareService_getSquareThreadMid_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_getSquareThreadMid_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_getSquareThreadMid_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getSquareThreadMid_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getSquareThreadMid_args(...param),
+			LINEStruct.SquareService_getSquareThreadMid_args(param),
 			"getSquareThreadMid",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getUserSettings(
-		...param: Parameters<typeof LINEStruct.SquareService_getUserSettings_args>
+		param: Parameters<typeof LINEStruct.SquareService_getUserSettings_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_getUserSettings_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_getUserSettings_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_getUserSettings_args(...param),
+			LINEStruct.SquareService_getUserSettings_args(param),
 			"getUserSettings",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async markThreadsAsRead(
-		...param: Parameters<typeof LINEStruct.SquareService_markThreadsAsRead_args>
+		param: Parameters<typeof LINEStruct.SquareService_markThreadsAsRead_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_markThreadsAsRead_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_markThreadsAsRead_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_markThreadsAsRead_args(...param),
+			LINEStruct.SquareService_markThreadsAsRead_args(param),
 			"markThreadsAsRead",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async sendSquareThreadMessage(
-		...param: Parameters<typeof LINEStruct.SquareService_sendSquareThreadMessage_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_sendSquareThreadMessage_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_sendSquareThreadMessage_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_sendSquareThreadMessage_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_sendSquareThreadMessage_args(...param),
+			LINEStruct.SquareService_sendSquareThreadMessage_args(param),
 			"sendSquareThreadMessage",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findSquareByInvitationTicketV2(
-		...param: Parameters<typeof LINEStruct.SquareService_findSquareByInvitationTicketV2_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_findSquareByInvitationTicketV2_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_findSquareByInvitationTicketV2_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_findSquareByInvitationTicketV2_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_findSquareByInvitationTicketV2_args(...param),
+			LINEStruct.SquareService_findSquareByInvitationTicketV2_args(param),
 			"findSquareByInvitationTicketV2",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async leaveSquareThread(
-		...param: Parameters<typeof LINEStruct.SquareService_leaveSquareThread_args>
+		param: Parameters<typeof LINEStruct.SquareService_leaveSquareThread_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_leaveSquareThread_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_leaveSquareThread_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_leaveSquareThread_args(...param),
+			LINEStruct.SquareService_leaveSquareThread_args(param),
 			"leaveSquareThread",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async joinSquareThread(
-		...param: Parameters<typeof LINEStruct.SquareService_joinSquareThread_args>
+		param: Parameters<typeof LINEStruct.SquareService_joinSquareThread_args>[0] = {} as Parameters<
+			typeof LINEStruct.SquareService_joinSquareThread_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_joinSquareThread_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_joinSquareThread_args(...param),
+			LINEStruct.SquareService_joinSquareThread_args(param),
 			"joinSquareThread",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateUserSettings(
-		...param: Parameters<typeof LINEStruct.SquareService_updateUserSettings_args>
+		param: Parameters<
+			typeof LINEStruct.SquareService_updateUserSettings_args
+		>[0] = {} as Parameters<typeof LINEStruct.SquareService_updateUserSettings_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.SquareService_updateUserSettings_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.SquareService_updateUserSettings_args(...param),
+			LINEStruct.SquareService_updateUserSettings_args(param),
 			"updateUserSettings",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 }

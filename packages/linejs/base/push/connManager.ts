@@ -148,7 +148,9 @@ export class ConnManager {
 			enqueue(chunk: T) {
 				if (chunks.length >= 1000) {
 					chunks.shift();
-					try { managerLog("push stream queue full; oldest event dropped"); } catch {}
+					try {
+						managerLog("push stream queue full; oldest event dropped");
+					} catch {}
 				}
 				chunks.push(chunk);
 				drain();
@@ -458,8 +460,7 @@ export class ConnManager {
 						for (const event of response.operationResponse.operations) {
 							if (
 								event.revision !== undefined &&
-								(talk.revision === undefined ||
-									BigInt(event.revision) > BigInt(talk.revision))
+								(talk.revision === undefined || BigInt(event.revision) > BigInt(talk.revision))
 							) {
 								talk.revision = event.revision;
 							}
@@ -549,10 +550,7 @@ export class ConnManager {
 
 	// Fetch square events page by page (continuationToken included),
 	// enqueueing in order and advancing the sync cursor per page.
-	async #fetchSquarePages(
-		subscriptionId: number,
-		continuationToken?: string,
-	): Promise<void> {
+	async #fetchSquarePages(subscriptionId: number, continuationToken?: string): Promise<void> {
 		const seen = new Set<string>();
 		for (let page = 0; page < 100; page++) {
 			const res = await this.client.square.fetchMyEvents({
@@ -578,14 +576,12 @@ export class ConnManager {
 	async _OnPushResponse(pushFrame: LegyH2PushFrame) {
 		this.log("_OnPushResponse", pushFrame);
 		if (pushFrame.serviceType !== 3 || !pushFrame.pushPayload) return;
+		const pushPayload = pushFrame.pushPayload;
 		// Serialize square fetches: concurrent frames must not fetch
 		// with the same syncToken and duplicate events / rewind it.
 		const run = this.#squareFetchQueue.then(async () => {
 			try {
-				this.subscriptionId = this.client.thrift.readThriftStruct(
-					pushFrame.pushPayload,
-					TCompactProtocol,
-				)[1];
+				this.subscriptionId = this.client.thrift.readThriftStruct(pushPayload, TCompactProtocol)[1];
 				await this.#fetchSquarePages(this.subscriptionId);
 				this.log("SQ_fetchMyEvents", {
 					syncToken: this.client.poll.sync.square,

@@ -1,6 +1,6 @@
 import { type BaseClient, InternalError } from "../../core/mod.ts";
 import type { ProtocolKey } from "../../thrift/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
 import { LINEStruct } from "../../thrift/mod.ts";
 import { ContentType } from "../../thrift/readwrite/struct.ts";
@@ -22,7 +22,6 @@ export class TalkService implements BaseService {
 	client: BaseClient;
 	protocolType: ProtocolKey = 4;
 	requestPath = "/S4";
-	errorName = "TalkServiceError";
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
@@ -47,14 +46,11 @@ export class TalkService implements BaseService {
 			timeout?: number;
 		} = {},
 	): Promise<LINETypes.sync_result["success"]> {
-		const { limit, revision, individualRev, globalRev, timeout } = {
-			limit: 100,
-			revision: 0,
-			globalRev: 0,
-			individualRev: 0,
-			timeout: this.client.config.longTimeout,
-			...options,
-		};
+		const limit = options.limit ?? 100;
+		const revision = options.revision ?? 0;
+		const globalRev = options.globalRev ?? 0;
+		const individualRev = options.individualRev ?? 0;
+		const timeout = options.timeout ?? this.client.config.longTimeout;
 		return await this.client.request.request(
 			LINEStruct.sync_args({
 				request: {
@@ -114,9 +110,8 @@ export class TalkService implements BaseService {
 				text || location || "invalid",
 				contentType,
 			);
-			const specVersion = (
-				await this.client.e2ee.getE2EEUsableInfo?.(to).catch(() => undefined)
-			)?.specVersion;
+			const specVersion = (await this.client.e2ee.getE2EEUsableInfo?.(to).catch(() => undefined))
+				?.specVersion;
 			const _contentMetadata = {
 				...contentMetadata,
 				e2eeVersion: String(specVersion ?? 2),
@@ -174,8 +169,7 @@ export class TalkService implements BaseService {
 				String(error.data?.code ?? "").includes("E2EE") &&
 				typeof e2ee === "undefined"
 			) {
-				options.e2ee = true;
-				return this.sendMessage(options);
+				return this.sendMessage({ ...options, e2ee: true });
 			} else {
 				throw error;
 			}
@@ -290,60 +284,92 @@ export class TalkService implements BaseService {
 	}
 
 	async getProfile(
-		...param: Parameters<typeof LINEStruct.getProfile_args>
+		param: Parameters<typeof LINEStruct.getProfile_args>[0] = {} as Parameters<
+			typeof LINEStruct.getProfile_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getProfile_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getProfile_args(...param),
+			LINEStruct.getProfile_args(param),
 			"getProfile",
 			this.protocolType,
 			"Profile",
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSettings(
-		...param: Parameters<typeof LINEStruct.getSettings_args>
+		param: Parameters<typeof LINEStruct.getSettings_args>[0] = {} as Parameters<
+			typeof LINEStruct.getSettings_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getSettings_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getSettings_args(...param),
+			LINEStruct.getSettings_args(param),
 			"getSettings",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async sendChatChecked(
-		...param: Parameters<typeof LINEStruct.sendChatChecked_args>
+		param: Parameters<typeof LINEStruct.sendChatChecked_args>[0] = {} as Parameters<
+			typeof LINEStruct.sendChatChecked_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.sendChatChecked_args(...param),
+			LINEStruct.sendChatChecked_args(param),
 			"sendChatChecked",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async unsendMessage(...param: Parameters<typeof LINEStruct.unsendMessage_args>): Promise<void> {
+	async unsendMessage(
+		param: Parameters<typeof LINEStruct.unsendMessage_args>[0] = {} as Parameters<
+			typeof LINEStruct.unsendMessage_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.unsendMessage_args(...param),
+			LINEStruct.unsendMessage_args(param),
 			"unsendMessage",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async deleteOtherFromChat(
-		...param: Parameters<typeof LINEStruct.deleteOtherFromChat_args>
+		param: Parameters<typeof LINEStruct.deleteOtherFromChat_args>[0] = {} as Parameters<
+			typeof LINEStruct.deleteOtherFromChat_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.deleteOtherFromChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.deleteOtherFromChat_args(...param),
+			LINEStruct.deleteOtherFromChat_args(param),
 			"deleteOtherFromChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -366,282 +392,434 @@ export class TalkService implements BaseService {
 	}
 
 	async cancelChatInvitation(
-		...param: Parameters<typeof LINEStruct.cancelChatInvitation_args>
+		param: Parameters<typeof LINEStruct.cancelChatInvitation_args>[0] = {} as Parameters<
+			typeof LINEStruct.cancelChatInvitation_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.cancelChatInvitation_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.cancelChatInvitation_args(...param),
+			LINEStruct.cancelChatInvitation_args(param),
 			"cancelChatInvitation",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async deleteSelfFromChat(
-		...param: Parameters<typeof LINEStruct.deleteSelfFromChat_args>
+		param: Parameters<typeof LINEStruct.deleteSelfFromChat_args>[0] = {} as Parameters<
+			typeof LINEStruct.deleteSelfFromChat_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.deleteSelfFromChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.deleteSelfFromChat_args(...param),
+			LINEStruct.deleteSelfFromChat_args(param),
 			"deleteSelfFromChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async acceptChatInvitation(
-		...param: Parameters<typeof LINEStruct.acceptChatInvitation_args>
+		param: Parameters<typeof LINEStruct.acceptChatInvitation_args>[0] = {} as Parameters<
+			typeof LINEStruct.acceptChatInvitation_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.acceptChatInvitation_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.acceptChatInvitation_args(...param),
+			LINEStruct.acceptChatInvitation_args(param),
 			"acceptChatInvitation",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reissueChatTicket(
-		...param: Parameters<typeof LINEStruct.reissueChatTicket_args>
+		param: Parameters<typeof LINEStruct.reissueChatTicket_args>[0] = {} as Parameters<
+			typeof LINEStruct.reissueChatTicket_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.reissueChatTicket_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.reissueChatTicket_args(...param),
+			LINEStruct.reissueChatTicket_args(param),
 			"reissueChatTicket",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findChatByTicket(
-		...param: Parameters<typeof LINEStruct.findChatByTicket_args>
+		param: Parameters<typeof LINEStruct.findChatByTicket_args>[0] = {} as Parameters<
+			typeof LINEStruct.findChatByTicket_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.findChatByTicket_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.findChatByTicket_args(...param),
+			LINEStruct.findChatByTicket_args(param),
 			"findChatByTicket",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async acceptChatInvitationByTicket(
-		...param: Parameters<typeof LINEStruct.acceptChatInvitationByTicket_args>
+		param: Parameters<typeof LINEStruct.acceptChatInvitationByTicket_args>[0] = {} as Parameters<
+			typeof LINEStruct.acceptChatInvitationByTicket_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.acceptChatInvitationByTicket_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.acceptChatInvitationByTicket_args(...param),
+			LINEStruct.acceptChatInvitationByTicket_args(param),
 			"acceptChatInvitationByTicket",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateChat(
-		...param: Parameters<typeof LINEStruct.updateChat_args>
+		param: Parameters<typeof LINEStruct.updateChat_args>[0] = {} as Parameters<
+			typeof LINEStruct.updateChat_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.updateChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.updateChat_args(...param),
+			LINEStruct.updateChat_args(param),
 			"updateChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getAllContactIds(
-		...param: Parameters<typeof LINEStruct.getAllContactIds_args>
+		param: Parameters<typeof LINEStruct.getAllContactIds_args>[0] = {} as Parameters<
+			typeof LINEStruct.getAllContactIds_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getAllContactIds_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getAllContactIds_args(...param),
+			LINEStruct.getAllContactIds_args(param),
 			"getAllContactIds",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getBlockedContactIds(
-		...param: Parameters<typeof LINEStruct.getBlockedContactIds_args>
+		param: Parameters<typeof LINEStruct.getBlockedContactIds_args>[0] = {} as Parameters<
+			typeof LINEStruct.getBlockedContactIds_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getBlockedContactIds_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getBlockedContactIds_args(...param),
+			LINEStruct.getBlockedContactIds_args(param),
 			"getBlockedContactIds",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getBlockedRecommendationIds(
-		...param: Parameters<typeof LINEStruct.getBlockedRecommendationIds_args>
+		param: Parameters<typeof LINEStruct.getBlockedRecommendationIds_args>[0] = {} as Parameters<
+			typeof LINEStruct.getBlockedRecommendationIds_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getBlockedRecommendationIds_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getBlockedRecommendationIds_args(...param),
+			LINEStruct.getBlockedRecommendationIds_args(param),
 			"getBlockedRecommendationIds",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async sendPostback(...param: Parameters<typeof LINEStruct.sendPostback_args>): Promise<void> {
+	async sendPostback(
+		param: Parameters<typeof LINEStruct.sendPostback_args>[0] = {} as Parameters<
+			typeof LINEStruct.sendPostback_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.sendPostback_args(...param),
+			LINEStruct.sendPostback_args(param),
 			"sendPostback",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getMessageBoxes(
-		...param: Parameters<typeof LINEStruct.getMessageBoxes_args>
+		param: Parameters<typeof LINEStruct.getMessageBoxes_args>[0] = {} as Parameters<
+			typeof LINEStruct.getMessageBoxes_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getMessageBoxes_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getMessageBoxes_args(...param),
+			LINEStruct.getMessageBoxes_args(param),
 			"getMessageBoxes",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getChatRoomAnnouncementsBulk(
-		...param: Parameters<typeof LINEStruct.getChatRoomAnnouncementsBulk_args>
+		param: Parameters<typeof LINEStruct.getChatRoomAnnouncementsBulk_args>[0] = {} as Parameters<
+			typeof LINEStruct.getChatRoomAnnouncementsBulk_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.getChatRoomAnnouncementsBulk_args(...param),
+			LINEStruct.getChatRoomAnnouncementsBulk_args(param),
 			"getChatRoomAnnouncementsBulk",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getChatRoomAnnouncements(
-		...param: Parameters<typeof LINEStruct.getChatRoomAnnouncements_args>
+		param: Parameters<typeof LINEStruct.getChatRoomAnnouncements_args>[0] = {} as Parameters<
+			typeof LINEStruct.getChatRoomAnnouncements_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getChatRoomAnnouncements_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getChatRoomAnnouncements_args(...param),
+			LINEStruct.getChatRoomAnnouncements_args(param),
 			"getChatRoomAnnouncements",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async removeChatRoomAnnouncement(
-		...param: Parameters<typeof LINEStruct.removeChatRoomAnnouncement_args>
+		param: Parameters<typeof LINEStruct.removeChatRoomAnnouncement_args>[0] = {} as Parameters<
+			typeof LINEStruct.removeChatRoomAnnouncement_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.removeChatRoomAnnouncement_args(...param),
+			LINEStruct.removeChatRoomAnnouncement_args(param),
 			"removeChatRoomAnnouncement",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async createChatRoomAnnouncement(
-		...param: Parameters<typeof LINEStruct.createChatRoomAnnouncement_args>
+		param: Parameters<typeof LINEStruct.createChatRoomAnnouncement_args>[0] = {} as Parameters<
+			typeof LINEStruct.createChatRoomAnnouncement_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.createChatRoomAnnouncement_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.createChatRoomAnnouncement_args(...param),
+			LINEStruct.createChatRoomAnnouncement_args(param),
 			"createChatRoomAnnouncement",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async leaveRoom(...param: Parameters<typeof LINEStruct.leaveRoom_args>): Promise<void> {
+	async leaveRoom(
+		param: Parameters<typeof LINEStruct.leaveRoom_args>[0] = {} as Parameters<
+			typeof LINEStruct.leaveRoom_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.leaveRoom_args(...param),
+			LINEStruct.leaveRoom_args(param),
 			"leaveRoom",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getRoomsV2(
-		...param: Parameters<typeof LINEStruct.getRoomsV2_args>
+		param: Parameters<typeof LINEStruct.getRoomsV2_args>[0] = {} as Parameters<
+			typeof LINEStruct.getRoomsV2_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getRoomsV2_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getRoomsV2_args(...param),
+			LINEStruct.getRoomsV2_args(param),
 			"getRoomsV2",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async createRoomV2(
-		...param: Parameters<typeof LINEStruct.createRoomV2_args>
+		param: Parameters<typeof LINEStruct.createRoomV2_args>[0] = {} as Parameters<
+			typeof LINEStruct.createRoomV2_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.createRoomV2_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.createRoomV2_args(...param),
+			LINEStruct.createRoomV2_args(param),
 			"createRoomV2",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getCountries(
-		...param: Parameters<typeof LINEStruct.getCountries_args>
+		param: Parameters<typeof LINEStruct.getCountries_args>[0] = {} as Parameters<
+			typeof LINEStruct.getCountries_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getCountries_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getCountries_args(...param),
+			LINEStruct.getCountries_args(param),
 			"getCountries",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async acquireEncryptedAccessToken(
-		...param: Parameters<typeof LINEStruct.acquireEncryptedAccessToken_args>
+		param: Parameters<typeof LINEStruct.acquireEncryptedAccessToken_args>[0] = {} as Parameters<
+			typeof LINEStruct.acquireEncryptedAccessToken_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.acquireEncryptedAccessToken_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.acquireEncryptedAccessToken_args(...param),
+			LINEStruct.acquireEncryptedAccessToken_args(param),
 			"acquireEncryptedAccessToken",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async blockContact(...param: Parameters<typeof LINEStruct.blockContact_args>): Promise<void> {
+	async blockContact(
+		param: Parameters<typeof LINEStruct.blockContact_args>[0] = {} as Parameters<
+			typeof LINEStruct.blockContact_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.blockContact_args(...param),
+			LINEStruct.blockContact_args(param),
 			"blockContact",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async unblockContact(...param: Parameters<typeof LINEStruct.unblockContact_args>): Promise<void> {
+	async unblockContact(
+		param: Parameters<typeof LINEStruct.unblockContact_args>[0] = {} as Parameters<
+			typeof LINEStruct.unblockContact_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.unblockContact_args(...param),
+			LINEStruct.unblockContact_args(param),
 			"unblockContact",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getConfigurations(
-		...param: Parameters<typeof LINEStruct.getConfigurations_args>
+		param: Parameters<typeof LINEStruct.getConfigurations_args>[0] = {} as Parameters<
+			typeof LINEStruct.getConfigurations_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getConfigurations_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getConfigurations_args(...param),
+			LINEStruct.getConfigurations_args(param),
 			"getConfigurations",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -672,74 +850,110 @@ export class TalkService implements BaseService {
 	}
 
 	async fetchOperations(
-		...param: Parameters<typeof LINEStruct.fetchOperations_args>
+		param: Parameters<typeof LINEStruct.fetchOperations_args>[0] = {} as Parameters<
+			typeof LINEStruct.fetchOperations_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.fetchOperations_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.fetchOperations_args(...param),
+			LINEStruct.fetchOperations_args(param),
 			"fetchOperations",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getRepairElements(
-		...param: Parameters<typeof LINEStruct.getRepairElements_args>
+		param: Parameters<typeof LINEStruct.getRepairElements_args>[0] = {} as Parameters<
+			typeof LINEStruct.getRepairElements_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getRepairElements_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getRepairElements_args(...param),
+			LINEStruct.getRepairElements_args(param),
 			"getRepairElements",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSettingsAttributes2(
-		...param: Parameters<typeof LINEStruct.getSettingsAttributes2_args>
+		param: Parameters<typeof LINEStruct.getSettingsAttributes2_args>[0] = {} as Parameters<
+			typeof LINEStruct.getSettingsAttributes2_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getSettingsAttributes2_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getSettingsAttributes2_args(...param),
+			LINEStruct.getSettingsAttributes2_args(param),
 			"getSettingsAttributes2",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSettingsAttributes2(
-		...param: Parameters<typeof LINEStruct.updateSettingsAttributes2_args>
+		param: Parameters<typeof LINEStruct.updateSettingsAttributes2_args>[0] = {} as Parameters<
+			typeof LINEStruct.updateSettingsAttributes2_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.updateSettingsAttributes2_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.updateSettingsAttributes2_args(...param),
+			LINEStruct.updateSettingsAttributes2_args(param),
 			"updateSettingsAttributes2",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async rejectChatInvitation(
-		...param: Parameters<typeof LINEStruct.rejectChatInvitation_args>
+		param: Parameters<typeof LINEStruct.rejectChatInvitation_args>[0] = {} as Parameters<
+			typeof LINEStruct.rejectChatInvitation_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.rejectChatInvitation_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.rejectChatInvitation_args(...param),
+			LINEStruct.rejectChatInvitation_args(param),
 			"rejectChatInvitation",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getE2EEPublicKey(
-		...param: Parameters<typeof LINEStruct.getE2EEPublicKey_args>
+		param: Parameters<typeof LINEStruct.getE2EEPublicKey_args>[0] = {} as Parameters<
+			typeof LINEStruct.getE2EEPublicKey_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getE2EEPublicKey_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getE2EEPublicKey_args(...param),
+			LINEStruct.getE2EEPublicKey_args(param),
 			"getE2EEPublicKey",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 	public async getE2EEPublicKeys(): Promise<LINETypes.getE2EEPublicKeys_result["success"]> {
@@ -753,74 +967,110 @@ export class TalkService implements BaseService {
 	}
 
 	async registerE2EEPublicKey(
-		...param: Parameters<typeof LINEStruct.registerE2EEPublicKey_args>
+		param: Parameters<typeof LINEStruct.registerE2EEPublicKey_args>[0] = {} as Parameters<
+			typeof LINEStruct.registerE2EEPublicKey_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.registerE2EEPublicKey_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.registerE2EEPublicKey_args(...param),
+			LINEStruct.registerE2EEPublicKey_args(param),
 			"registerE2EEPublicKey",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async registerE2EEGroupKey(
-		...param: Parameters<typeof LINEStruct.registerE2EEGroupKey_args>
+		param: Parameters<typeof LINEStruct.registerE2EEGroupKey_args>[0] = {} as Parameters<
+			typeof LINEStruct.registerE2EEGroupKey_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.registerE2EEGroupKey_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.registerE2EEGroupKey_args(...param),
+			LINEStruct.registerE2EEGroupKey_args(param),
 			"registerE2EEGroupKey",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getE2EEGroupSharedKey(
-		...param: Parameters<typeof LINEStruct.getE2EEGroupSharedKey_args>
+		param: Parameters<typeof LINEStruct.getE2EEGroupSharedKey_args>[0] = {} as Parameters<
+			typeof LINEStruct.getE2EEGroupSharedKey_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getE2EEGroupSharedKey_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getE2EEGroupSharedKey_args(...param),
+			LINEStruct.getE2EEGroupSharedKey_args(param),
 			"getE2EEGroupSharedKey",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getLastE2EEGroupSharedKey(
-		...param: Parameters<typeof LINEStruct.getLastE2EEGroupSharedKey_args>
+		param: Parameters<typeof LINEStruct.getLastE2EEGroupSharedKey_args>[0] = {} as Parameters<
+			typeof LINEStruct.getLastE2EEGroupSharedKey_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getLastE2EEGroupSharedKey_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getLastE2EEGroupSharedKey_args(...param),
+			LINEStruct.getLastE2EEGroupSharedKey_args(param),
 			"getLastE2EEGroupSharedKey",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getLastE2EEPublicKeys(
-		...param: Parameters<typeof LINEStruct.getLastE2EEPublicKeys_args>
+		param: Parameters<typeof LINEStruct.getLastE2EEPublicKeys_args>[0] = {} as Parameters<
+			typeof LINEStruct.getLastE2EEPublicKeys_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getLastE2EEPublicKeys_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getLastE2EEPublicKeys_args(...param),
+			LINEStruct.getLastE2EEPublicKeys_args(param),
 			"getLastE2EEPublicKeys",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async negotiateE2EEPublicKey(
-		...param: Parameters<typeof LINEStruct.negotiateE2EEPublicKey_args>
+		param: Parameters<typeof LINEStruct.negotiateE2EEPublicKey_args>[0] = {} as Parameters<
+			typeof LINEStruct.negotiateE2EEPublicKey_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.negotiateE2EEPublicKey_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.negotiateE2EEPublicKey_args(...param),
+			LINEStruct.negotiateE2EEPublicKey_args(param),
 			"negotiateE2EEPublicKey",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -863,702 +1113,1082 @@ export class TalkService implements BaseService {
 	}
 
 	async createChat(
-		...param: Parameters<typeof LINEStruct.createChat_args>
+		param: Parameters<typeof LINEStruct.createChat_args>[0] = {} as Parameters<
+			typeof LINEStruct.createChat_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.createChat_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.createChat_args(...param),
+			LINEStruct.createChat_args(param),
 			"createChat",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async setChatHiddenStatus(
-		...param: Parameters<typeof LINEStruct.setChatHiddenStatus_args>
+		param: Parameters<typeof LINEStruct.setChatHiddenStatus_args>[0] = {} as Parameters<
+			typeof LINEStruct.setChatHiddenStatus_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.setChatHiddenStatus_args(...param),
+			LINEStruct.setChatHiddenStatus_args(param),
 			"setChatHiddenStatus",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getFollowers(
-		...param: Parameters<typeof LINEStruct.getFollowers_args>
+		param: Parameters<typeof LINEStruct.getFollowers_args>[0] = {} as Parameters<
+			typeof LINEStruct.getFollowers_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getFollowers_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getFollowers_args(...param),
+			LINEStruct.getFollowers_args(param),
 			"getFollowers",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getFollowings(
-		...param: Parameters<typeof LINEStruct.getFollowings_args>
+		param: Parameters<typeof LINEStruct.getFollowings_args>[0] = {} as Parameters<
+			typeof LINEStruct.getFollowings_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getFollowings_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getFollowings_args(...param),
+			LINEStruct.getFollowings_args(param),
 			"getFollowings",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async removeFollower(...param: Parameters<typeof LINEStruct.removeFollower_args>): Promise<void> {
+	async removeFollower(
+		param: Parameters<typeof LINEStruct.removeFollower_args>[0] = {} as Parameters<
+			typeof LINEStruct.removeFollower_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.removeFollower_args(...param),
+			LINEStruct.removeFollower_args(param),
 			"removeFollower",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async follow(...param: Parameters<typeof LINEStruct.follow_args>): Promise<void> {
+	async follow(
+		param: Parameters<typeof LINEStruct.follow_args>[0] = {} as Parameters<
+			typeof LINEStruct.follow_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.follow_args(...param),
+			LINEStruct.follow_args(param),
 			"follow",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async unfollow(...param: Parameters<typeof LINEStruct.unfollow_args>): Promise<void> {
+	async unfollow(
+		param: Parameters<typeof LINEStruct.unfollow_args>[0] = {} as Parameters<
+			typeof LINEStruct.unfollow_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.unfollow_args(...param),
+			LINEStruct.unfollow_args(param),
 			"unfollow",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async bulkFollow(
-		...param: Parameters<typeof LINEStruct.bulkFollow_args>
+		param: Parameters<typeof LINEStruct.bulkFollow_args>[0] = {} as Parameters<
+			typeof LINEStruct.bulkFollow_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.bulkFollow_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.bulkFollow_args(...param),
+			LINEStruct.bulkFollow_args(param),
 			"bulkFollow",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async decryptFollowEMid(
-		...param: Parameters<typeof LINEStruct.decryptFollowEMid_args>
+		param: Parameters<typeof LINEStruct.decryptFollowEMid_args>[0] = {} as Parameters<
+			typeof LINEStruct.decryptFollowEMid_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.decryptFollowEMid_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.decryptFollowEMid_args(...param),
+			LINEStruct.decryptFollowEMid_args(param),
 			"decryptFollowEMid",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getMessageReadRange(
-		...param: Parameters<typeof LINEStruct.getMessageReadRange_args>
+		param: Parameters<typeof LINEStruct.getMessageReadRange_args>[0] = {} as Parameters<
+			typeof LINEStruct.getMessageReadRange_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getMessageReadRange_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getMessageReadRange_args(...param),
+			LINEStruct.getMessageReadRange_args(param),
 			"getMessageReadRange",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getChatRoomBGMs(
-		...param: Parameters<typeof LINEStruct.getChatRoomBGMs_args>
+		param: Parameters<typeof LINEStruct.getChatRoomBGMs_args>[0] = {} as Parameters<
+			typeof LINEStruct.getChatRoomBGMs_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getChatRoomBGMs_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getChatRoomBGMs_args(...param),
+			LINEStruct.getChatRoomBGMs_args(param),
 			"getChatRoomBGMs",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateChatRoomBGM(
-		...param: Parameters<typeof LINEStruct.updateChatRoomBGM_args>
+		param: Parameters<typeof LINEStruct.updateChatRoomBGM_args>[0] = {} as Parameters<
+			typeof LINEStruct.updateChatRoomBGM_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.updateChatRoomBGM_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.updateChatRoomBGM_args(...param),
+			LINEStruct.updateChatRoomBGM_args(param),
 			"updateChatRoomBGM",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async blockRecommendation(
-		...param: Parameters<typeof LINEStruct.blockRecommendation_args>
+		param: Parameters<typeof LINEStruct.blockRecommendation_args>[0] = {} as Parameters<
+			typeof LINEStruct.blockRecommendation_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.blockRecommendation_args(...param),
+			LINEStruct.blockRecommendation_args(param),
 			"blockRecommendation",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async unblockRecommendation(
-		...param: Parameters<typeof LINEStruct.unblockRecommendation_args>
+		param: Parameters<typeof LINEStruct.unblockRecommendation_args>[0] = {} as Parameters<
+			typeof LINEStruct.unblockRecommendation_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.unblockRecommendation_args(...param),
+			LINEStruct.unblockRecommendation_args(param),
 			"unblockRecommendation",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getRecommendationIds(
-		...param: Parameters<typeof LINEStruct.getRecommendationIds_args>
+		param: Parameters<typeof LINEStruct.getRecommendationIds_args>[0] = {} as Parameters<
+			typeof LINEStruct.getRecommendationIds_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getRecommendationIds_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getRecommendationIds_args(...param),
+			LINEStruct.getRecommendationIds_args(param),
 			"getRecommendationIds",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getExtendedProfile(
-		...param: Parameters<typeof LINEStruct.getExtendedProfile_args>
+		param: Parameters<typeof LINEStruct.getExtendedProfile_args>[0] = {} as Parameters<
+			typeof LINEStruct.getExtendedProfile_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getExtendedProfile_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getExtendedProfile_args(...param),
+			LINEStruct.getExtendedProfile_args(param),
 			"getExtendedProfile",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateExtendedProfileAttribute(
-		...param: Parameters<typeof LINEStruct.updateExtendedProfileAttribute_args>
+		param: Parameters<typeof LINEStruct.updateExtendedProfileAttribute_args>[0] = {} as Parameters<
+			typeof LINEStruct.updateExtendedProfileAttribute_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.updateExtendedProfileAttribute_args(...param),
+			LINEStruct.updateExtendedProfileAttribute_args(param),
 			"updateExtendedProfileAttribute",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async setNotificationsEnabled(
-		...param: Parameters<typeof LINEStruct.setNotificationsEnabled_args>
+		param: Parameters<typeof LINEStruct.setNotificationsEnabled_args>[0] = {} as Parameters<
+			typeof LINEStruct.setNotificationsEnabled_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.setNotificationsEnabled_args(...param),
+			LINEStruct.setNotificationsEnabled_args(param),
 			"setNotificationsEnabled",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async syncContacts(
-		...param: Parameters<typeof LINEStruct.syncContacts_args>
+		param: Parameters<typeof LINEStruct.syncContacts_args>[0] = {} as Parameters<
+			typeof LINEStruct.syncContacts_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.syncContacts_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.syncContacts_args(...param),
+			LINEStruct.syncContacts_args(param),
 			"syncContacts",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findContactsByPhone(
-		...param: Parameters<typeof LINEStruct.findContactsByPhone_args>
+		param: Parameters<typeof LINEStruct.findContactsByPhone_args>[0] = {} as Parameters<
+			typeof LINEStruct.findContactsByPhone_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.findContactsByPhone_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.findContactsByPhone_args(...param),
+			LINEStruct.findContactsByPhone_args(param),
 			"findContactsByPhone",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findContactByUserid(
-		...param: Parameters<typeof LINEStruct.findContactByUserid_args>
+		param: Parameters<typeof LINEStruct.findContactByUserid_args>[0] = {} as Parameters<
+			typeof LINEStruct.findContactByUserid_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.findContactByUserid_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.findContactByUserid_args(...param),
+			LINEStruct.findContactByUserid_args(param),
 			"findContactByUserid",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateContactSetting(
-		...param: Parameters<typeof LINEStruct.updateContactSetting_args>
+		param: Parameters<typeof LINEStruct.updateContactSetting_args>[0] = {} as Parameters<
+			typeof LINEStruct.updateContactSetting_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.updateContactSetting_args(...param),
+			LINEStruct.updateContactSetting_args(param),
 			"updateContactSetting",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async findContactByUserTicket(
-		...param: Parameters<typeof LINEStruct.findContactByUserTicket_args>
+		param: Parameters<typeof LINEStruct.findContactByUserTicket_args>[0] = {} as Parameters<
+			typeof LINEStruct.findContactByUserTicket_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.findContactByUserTicket_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.findContactByUserTicket_args(...param),
+			LINEStruct.findContactByUserTicket_args(param),
 			"findContactByUserTicket",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async verifyQrcode(
-		...param: Parameters<typeof LINEStruct.verifyQrcode_args>
+		param: Parameters<typeof LINEStruct.verifyQrcode_args>[0] = {} as Parameters<
+			typeof LINEStruct.verifyQrcode_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.verifyQrcode_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.verifyQrcode_args(...param),
+			LINEStruct.verifyQrcode_args(param),
 			"verifyQrcode",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportAbuseEx(
-		...param: Parameters<typeof LINEStruct.reportAbuseEx_args>
+		param: Parameters<typeof LINEStruct.reportAbuseEx_args>[0] = {} as Parameters<
+			typeof LINEStruct.reportAbuseEx_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.reportAbuseEx_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.reportAbuseEx_args(...param),
+			LINEStruct.reportAbuseEx_args(param),
 			"reportAbuseEx",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateProfileAttributes(
-		...param: Parameters<typeof LINEStruct.updateProfileAttributes_args>
+		param: Parameters<typeof LINEStruct.updateProfileAttributes_args>[0] = {} as Parameters<
+			typeof LINEStruct.updateProfileAttributes_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.updateProfileAttributes_args(...param),
+			LINEStruct.updateProfileAttributes_args(param),
 			"updateProfileAttributes",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async updateNotificationToken(
-		...param: Parameters<typeof LINEStruct.updateNotificationToken_args>
+		param: Parameters<typeof LINEStruct.updateNotificationToken_args>[0] = {} as Parameters<
+			typeof LINEStruct.updateNotificationToken_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.updateNotificationToken_args(...param),
+			LINEStruct.updateNotificationToken_args(param),
 			"updateNotificationToken",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async tryFriendRequest(
-		...param: Parameters<typeof LINEStruct.tryFriendRequest_args>
+		param: Parameters<typeof LINEStruct.tryFriendRequest_args>[0] = {} as Parameters<
+			typeof LINEStruct.tryFriendRequest_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.tryFriendRequest_args(...param),
+			LINEStruct.tryFriendRequest_args(param),
 			"tryFriendRequest",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async generateUserTicket(
-		...param: Parameters<typeof LINEStruct.generateUserTicket_args>
+		param: Parameters<typeof LINEStruct.generateUserTicket_args>[0] = {} as Parameters<
+			typeof LINEStruct.generateUserTicket_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.generateUserTicket_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.generateUserTicket_args(...param),
+			LINEStruct.generateUserTicket_args(param),
 			"generateUserTicket",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getRecentFriendRequests(
-		...param: Parameters<typeof LINEStruct.getRecentFriendRequests_args>
+		param: Parameters<typeof LINEStruct.getRecentFriendRequests_args>[0] = {} as Parameters<
+			typeof LINEStruct.getRecentFriendRequests_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getRecentFriendRequests_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getRecentFriendRequests_args(...param),
+			LINEStruct.getRecentFriendRequests_args(param),
 			"getRecentFriendRequests",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async resendPinCode(...param: Parameters<typeof LINEStruct.resendPinCode_args>): Promise<void> {
+	async resendPinCode(
+		param: Parameters<typeof LINEStruct.resendPinCode_args>[0] = {} as Parameters<
+			typeof LINEStruct.resendPinCode_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.resendPinCode_args(...param),
+			LINEStruct.resendPinCode_args(param),
 			"resendPinCode",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async notifyRegistrationComplete(
-		...param: Parameters<typeof LINEStruct.notifyRegistrationComplete_args>
+		param: Parameters<typeof LINEStruct.notifyRegistrationComplete_args>[0] = {} as Parameters<
+			typeof LINEStruct.notifyRegistrationComplete_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.notifyRegistrationComplete_args(...param),
+			LINEStruct.notifyRegistrationComplete_args(param),
 			"notifyRegistrationComplete",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getInstantNews(
-		...param: Parameters<typeof LINEStruct.getInstantNews_args>
+		param: Parameters<typeof LINEStruct.getInstantNews_args>[0] = {} as Parameters<
+			typeof LINEStruct.getInstantNews_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getInstantNews_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getInstantNews_args(...param),
+			LINEStruct.getInstantNews_args(param),
 			"getInstantNews",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async changeVerificationMethod(
-		...param: Parameters<typeof LINEStruct.changeVerificationMethod_args>
+		param: Parameters<typeof LINEStruct.changeVerificationMethod_args>[0] = {} as Parameters<
+			typeof LINEStruct.changeVerificationMethod_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.changeVerificationMethod_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.changeVerificationMethod_args(...param),
+			LINEStruct.changeVerificationMethod_args(param),
 			"changeVerificationMethod",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getChatEffectMetaList(
-		...param: Parameters<typeof LINEStruct.getChatEffectMetaList_args>
+		param: Parameters<typeof LINEStruct.getChatEffectMetaList_args>[0] = {} as Parameters<
+			typeof LINEStruct.getChatEffectMetaList_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getChatEffectMetaList_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getChatEffectMetaList_args(...param),
+			LINEStruct.getChatEffectMetaList_args(param),
 			"getChatEffectMetaList",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async notifyInstalled(
-		...param: Parameters<typeof LINEStruct.notifyInstalled_args>
+		param: Parameters<typeof LINEStruct.notifyInstalled_args>[0] = {} as Parameters<
+			typeof LINEStruct.notifyInstalled_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.notifyInstalled_args(...param),
+			LINEStruct.notifyInstalled_args(param),
 			"notifyInstalled",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async reportDeviceState(
-		...param: Parameters<typeof LINEStruct.reportDeviceState_args>
+		param: Parameters<typeof LINEStruct.reportDeviceState_args>[0] = {} as Parameters<
+			typeof LINEStruct.reportDeviceState_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.reportDeviceState_args(...param),
+			LINEStruct.reportDeviceState_args(param),
 			"reportDeviceState",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async sendChatRemoved(
-		...param: Parameters<typeof LINEStruct.sendChatRemoved_args>
+		param: Parameters<typeof LINEStruct.sendChatRemoved_args>[0] = {} as Parameters<
+			typeof LINEStruct.sendChatRemoved_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.sendChatRemoved_args(...param),
+			LINEStruct.sendChatRemoved_args(param),
 			"sendChatRemoved",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async startUpdateVerification(
-		...param: Parameters<typeof LINEStruct.startUpdateVerification_args>
+		param: Parameters<typeof LINEStruct.startUpdateVerification_args>[0] = {} as Parameters<
+			typeof LINEStruct.startUpdateVerification_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.startUpdateVerification_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.startUpdateVerification_args(...param),
+			LINEStruct.startUpdateVerification_args(param),
 			"startUpdateVerification",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async inviteIntoRoom(...param: Parameters<typeof LINEStruct.inviteIntoRoom_args>): Promise<void> {
+	async inviteIntoRoom(
+		param: Parameters<typeof LINEStruct.inviteIntoRoom_args>[0] = {} as Parameters<
+			typeof LINEStruct.inviteIntoRoom_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.inviteIntoRoom_args(...param),
+			LINEStruct.inviteIntoRoom_args(param),
 			"inviteIntoRoom",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async removeFriendRequest(
-		...param: Parameters<typeof LINEStruct.removeFriendRequest_args>
+		param: Parameters<typeof LINEStruct.removeFriendRequest_args>[0] = {} as Parameters<
+			typeof LINEStruct.removeFriendRequest_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.removeFriendRequest_args(...param),
+			LINEStruct.removeFriendRequest_args(param),
 			"removeFriendRequest",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async reportProfile(...param: Parameters<typeof LINEStruct.reportProfile_args>): Promise<void> {
+	async reportProfile(
+		param: Parameters<typeof LINEStruct.reportProfile_args>[0] = {} as Parameters<
+			typeof LINEStruct.reportProfile_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.reportProfile_args(...param),
+			LINEStruct.reportProfile_args(param),
 			"reportProfile",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async wakeUpLongPolling(
-		...param: Parameters<typeof LINEStruct.wakeUpLongPolling_args>
+		param: Parameters<typeof LINEStruct.wakeUpLongPolling_args>[0] = {} as Parameters<
+			typeof LINEStruct.wakeUpLongPolling_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.wakeUpLongPolling_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.wakeUpLongPolling_args(...param),
+			LINEStruct.wakeUpLongPolling_args(param),
 			"wakeUpLongPolling",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateAndGetNearby(
-		...param: Parameters<typeof LINEStruct.updateAndGetNearby_args>
+		param: Parameters<typeof LINEStruct.updateAndGetNearby_args>[0] = {} as Parameters<
+			typeof LINEStruct.updateAndGetNearby_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.updateAndGetNearby_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.updateAndGetNearby_args(...param),
+			LINEStruct.updateAndGetNearby_args(param),
 			"updateAndGetNearby",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async reportSettings(...param: Parameters<typeof LINEStruct.reportSettings_args>): Promise<void> {
+	async reportSettings(
+		param: Parameters<typeof LINEStruct.reportSettings_args>[0] = {} as Parameters<
+			typeof LINEStruct.reportSettings_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.reportSettings_args(...param),
+			LINEStruct.reportSettings_args(param),
 			"reportSettings",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async verifyPhoneNumber(
-		...param: Parameters<typeof LINEStruct.verifyPhoneNumber_args>
+		param: Parameters<typeof LINEStruct.verifyPhoneNumber_args>[0] = {} as Parameters<
+			typeof LINEStruct.verifyPhoneNumber_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.verifyPhoneNumber_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.verifyPhoneNumber_args(...param),
+			LINEStruct.verifyPhoneNumber_args(param),
 			"verifyPhoneNumber",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async isUseridAvailable(
-		...param: Parameters<typeof LINEStruct.isUseridAvailable_args>
+		param: Parameters<typeof LINEStruct.isUseridAvailable_args>[0] = {} as Parameters<
+			typeof LINEStruct.isUseridAvailable_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.isUseridAvailable_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.isUseridAvailable_args(...param),
+			LINEStruct.isUseridAvailable_args(param),
 			"isUseridAvailable",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async registerUserid(
-		...param: Parameters<typeof LINEStruct.registerUserid_args>
+		param: Parameters<typeof LINEStruct.registerUserid_args>[0] = {} as Parameters<
+			typeof LINEStruct.registerUserid_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.registerUserid_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.registerUserid_args(...param),
+			LINEStruct.registerUserid_args(param),
 			"registerUserid",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async finishUpdateVerification(
-		...param: Parameters<typeof LINEStruct.finishUpdateVerification_args>
+		param: Parameters<typeof LINEStruct.finishUpdateVerification_args>[0] = {} as Parameters<
+			typeof LINEStruct.finishUpdateVerification_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.finishUpdateVerification_args(...param),
+			LINEStruct.finishUpdateVerification_args(param),
 			"finishUpdateVerification",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async clearRingtone(...param: Parameters<typeof LINEStruct.clearRingtone_args>): Promise<void> {
+	async clearRingtone(
+		param: Parameters<typeof LINEStruct.clearRingtone_args>[0] = {} as Parameters<
+			typeof LINEStruct.clearRingtone_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.clearRingtone_args(...param),
+			LINEStruct.clearRingtone_args(param),
 			"clearRingtone",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async notifyUpdated(...param: Parameters<typeof LINEStruct.notifyUpdated_args>): Promise<void> {
+	async notifyUpdated(
+		param: Parameters<typeof LINEStruct.notifyUpdated_args>[0] = {} as Parameters<
+			typeof LINEStruct.notifyUpdated_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.notifyUpdated_args(...param),
+			LINEStruct.notifyUpdated_args(param),
 			"notifyUpdated",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async reportPushRecvReports(
-		...param: Parameters<typeof LINEStruct.reportPushRecvReports_args>
+		param: Parameters<typeof LINEStruct.reportPushRecvReports_args>[0] = {} as Parameters<
+			typeof LINEStruct.reportPushRecvReports_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.reportPushRecvReports_args(...param),
+			LINEStruct.reportPushRecvReports_args(param),
 			"reportPushRecvReports",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getFriendRequests(
-		...param: Parameters<typeof LINEStruct.getFriendRequests_args>
+		param: Parameters<typeof LINEStruct.getFriendRequests_args>[0] = {} as Parameters<
+			typeof LINEStruct.getFriendRequests_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getFriendRequests_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getFriendRequests_args(...param),
+			LINEStruct.getFriendRequests_args(param),
 			"getFriendRequests",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async addToFollowBlacklist(
-		...param: Parameters<typeof LINEStruct.addToFollowBlacklist_args>
+		param: Parameters<typeof LINEStruct.addToFollowBlacklist_args>[0] = {} as Parameters<
+			typeof LINEStruct.addToFollowBlacklist_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.addToFollowBlacklist_args(...param),
+			LINEStruct.addToFollowBlacklist_args(param),
 			"addToFollowBlacklist",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async removeFromFollowBlacklist(
-		...param: Parameters<typeof LINEStruct.removeFromFollowBlacklist_args>
+		param: Parameters<typeof LINEStruct.removeFromFollowBlacklist_args>[0] = {} as Parameters<
+			typeof LINEStruct.removeFromFollowBlacklist_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.removeFromFollowBlacklist_args(...param),
+			LINEStruct.removeFromFollowBlacklist_args(param),
 			"removeFromFollowBlacklist",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getFollowBlacklist(
-		...param: Parameters<typeof LINEStruct.getFollowBlacklist_args>
+		param: Parameters<typeof LINEStruct.getFollowBlacklist_args>[0] = {} as Parameters<
+			typeof LINEStruct.getFollowBlacklist_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getFollowBlacklist_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getFollowBlacklist_args(...param),
+			LINEStruct.getFollowBlacklist_args(param),
 			"getFollowBlacklist",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async determineMediaMessageFlow(
-		...param: Parameters<typeof LINEStruct.determineMediaMessageFlow_args>
+		param: Parameters<typeof LINEStruct.determineMediaMessageFlow_args>[0] = {} as Parameters<
+			typeof LINEStruct.determineMediaMessageFlow_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.determineMediaMessageFlow_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.determineMediaMessageFlow_args(...param),
+			LINEStruct.determineMediaMessageFlow_args(param),
 			"determineMediaMessageFlow",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async createSession(
-		...param: Parameters<typeof LINEStruct.createSession_args>
+		param: Parameters<typeof LINEStruct.createSession_args>[0] = {} as Parameters<
+			typeof LINEStruct.createSession_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.createSession_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.createSession_args(...param),
+			LINEStruct.createSession_args(param),
 			"createSession",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async cancelReaction(...param: Parameters<typeof LINEStruct.cancelReaction_args>): Promise<void> {
+	async cancelReaction(
+		param: Parameters<typeof LINEStruct.cancelReaction_args>[0] = {} as Parameters<
+			typeof LINEStruct.cancelReaction_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
-			LINEStruct.cancelReaction_args(...param),
+			LINEStruct.cancelReaction_args(param),
 			"cancelReaction",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getNotificationSettings(
-		...param: Parameters<typeof LINEStruct.getNotificationSettings_args>
+		param: Parameters<typeof LINEStruct.getNotificationSettings_args>[0] = {} as Parameters<
+			typeof LINEStruct.getNotificationSettings_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getNotificationSettings_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getNotificationSettings_args(...param),
+			LINEStruct.getNotificationSettings_args(param),
 			"getNotificationSettings",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -1570,9 +2200,9 @@ export class TalkService implements BaseService {
 		return await this.client.request.request(
 			LINEStruct.getChats_args({
 				request: {
-					withInvitees: true,
-					withMembers: true,
 					...options,
+					withInvitees: options.withInvitees ?? true,
+					withMembers: options.withMembers ?? true,
 				},
 				syncReason: "INTERNAL",
 			}),
@@ -1587,7 +2217,7 @@ export class TalkService implements BaseService {
 		chatMid: string;
 		withInvitees?: boolean;
 		withMembers?: boolean;
-	}): Promise<LINETypes.Chat> {
+	}): Promise<LINETypes.Chat | undefined> {
 		const res = await this.getChats({
 			chatMids: [options.chatMid],
 			withInvitees: options.withInvitees,
@@ -1597,26 +2227,38 @@ export class TalkService implements BaseService {
 	}
 
 	async getAllChatMids(
-		...param: Parameters<typeof LINEStruct.getAllChatMids_args>
+		param: Parameters<typeof LINEStruct.getAllChatMids_args>[0] = {} as Parameters<
+			typeof LINEStruct.getAllChatMids_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getAllChatMids_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getAllChatMids_args(...param),
+			LINEStruct.getAllChatMids_args(param),
 			"getAllChatMids",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getPreviousMessagesV2WithRequest(
-		...param: Parameters<typeof LINEStruct.getPreviousMessagesV2WithRequest_args>
+		param: Parameters<
+			typeof LINEStruct.getPreviousMessagesV2WithRequest_args
+		>[0] = {} as Parameters<typeof LINEStruct.getPreviousMessagesV2WithRequest_args>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getPreviousMessagesV2WithRequest_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getPreviousMessagesV2WithRequest_args(...param),
+			LINEStruct.getPreviousMessagesV2WithRequest_args(param),
 			"getPreviousMessagesV2WithRequest",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -1629,14 +2271,20 @@ export class TalkService implements BaseService {
 	 * initial-fetch tools.
 	 */
 	async getRecentMessagesV2(
-		...param: Parameters<typeof LINEStruct.getRecentMessagesV2_args>
+		param: Parameters<typeof LINEStruct.getRecentMessagesV2_args>[0] = {} as Parameters<
+			typeof LINEStruct.getRecentMessagesV2_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getRecentMessagesV2_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getRecentMessagesV2_args(...param),
+			LINEStruct.getRecentMessagesV2_args(param),
 			"getRecentMessagesV2",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 

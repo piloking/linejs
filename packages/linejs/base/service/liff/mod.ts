@@ -3,7 +3,7 @@ import { LINEStruct, type NestedArray, type ProtocolKey } from "../../thrift/mod
 import type * as LINETypes from "@evex-dev/linejs-types";
 import { InternalError } from "../../core/utils/error.ts";
 import type { BaseClient } from "../../core/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 import type { LooseType } from "../../types.ts";
 
 export class LiffService implements BaseService {
@@ -13,7 +13,6 @@ export class LiffService implements BaseService {
 	liffTokenCache: { [key: string]: string } = {};
 	requestPath = "/LIFF1";
 	protocolType: ProtocolKey = 4;
-	errorName = "LiffServiceError";
 	liffId = "2006747340-AoraPvdD";
 	csrfRegExp = /<input type="hidden" name="__csrf" id="__csrf" value="(.*?)">/;
 
@@ -73,26 +72,38 @@ export class LiffService implements BaseService {
 		);
 	}
 	async getLiffViewWithoutUserContext(
-		...param: Parameters<typeof LINEStruct.getLiffViewWithoutUserContext_args>
+		param: Parameters<typeof LINEStruct.getLiffViewWithoutUserContext_args>[0] = {} as Parameters<
+			typeof LINEStruct.getLiffViewWithoutUserContext_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getLiffViewWithoutUserContext_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getLiffViewWithoutUserContext_args(...param),
+			LINEStruct.getLiffViewWithoutUserContext_args(param),
 			"getLiffViewWithoutUserContext",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async issueSubLiffView(
-		...param: Parameters<typeof LINEStruct.issueSubLiffView_args>
+		param: Parameters<typeof LINEStruct.issueSubLiffView_args>[0] = {} as Parameters<
+			typeof LINEStruct.issueSubLiffView_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.issueSubLiffView_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.issueSubLiffView_args(...param),
+			LINEStruct.issueSubLiffView_args(param),
 			"issueSubLiffView",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 	/**
@@ -114,7 +125,7 @@ export class LiffService implements BaseService {
 				lang,
 			});
 			if (typeof liff.accessToken !== "string" || !liff.accessToken) {
-				throw new InternalError(this.errorName, "issueLiffView returned no accessToken");
+				throw new InternalError("LiffServiceError", "issueLiffView returned no accessToken");
 			}
 			return liff.accessToken;
 		} catch (e) {
@@ -143,7 +154,7 @@ export class LiffService implements BaseService {
 				}
 			}
 			throw new InternalError(
-				this.errorName,
+				"LiffServiceError",
 				`Failed to get LiffToken: ${liffId}${chatMid ? "@" + chatMid : ""}: ${
 					e instanceof Error ? e.message : String(e)
 				}`,
@@ -204,7 +215,7 @@ export class LiffService implements BaseService {
 			// call re-issues instead of failing forever.
 			delete this.liffTokenCache[to];
 			throw new InternalError(
-				this.errorName,
+				"LiffServiceError",
 				`Failed to send Liff message: HTTP ${response.status} ${response.statusText}`,
 				responseBody ?? { status: response.status },
 			);

@@ -253,7 +253,7 @@ function extractCode(error: unknown, depth = 0): string | undefined {
 	const direct = codeOf(record);
 	if (direct) return direct;
 	const candidates: unknown[] = [record.data, record.e];
-	for (const key of Object.keys(record)) candidates.push(record[key]);
+	for (const key of Object.keys(record)) candidates.push((record as Record<string, unknown>)[key]);
 	for (const key of [
 		"liffException",
 		"talkException",
