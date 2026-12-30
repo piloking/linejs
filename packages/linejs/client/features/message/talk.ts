@@ -1,20 +1,25 @@
-import type { ContentType, Location, Message, MessageReactionType } from "@evex-dev/linejs-types";
+import type { ContentType, Location, MessageReactionType } from "@evex-dev/linejs-types";
+import type { MessageStruct, ReactionStruct } from "@evex-dev/linejs-types/struct_types";
+import type { ThriftMap } from "../../../base/thrift/mod.ts";
+import {
+	createRaw,
+	diffProps,
+	emptyContentMetadata,
+	hasFieldBeyond,
+	mergeStructFields,
+	replaceStruct,
+	snapshotProps,
+} from "../../struct-utils.ts";
 import type { Client } from "../../client.ts";
 
-import type {
-	ContactMeta,
-	EmojiMeta,
-	FlexMeta,
-	MentionMeta,
-	StickerMetadata,
-} from "./internal-types.ts";
+import type { ContactMeta, EmojiMeta, FlexMeta, MentionMeta } from "./internal-types.ts";
 import type { DecorationsData, MentionTarget, Mid } from "./types.ts";
 import { InternalError } from "../../../base/core/mod.ts";
 
 export interface TalkMessageInit {
 	client: Client;
 	/** Full (or partial-field) raw struct. Omit for an ID-only partial. */
-	raw?: Message;
+	raw?: MessageStruct;
 	/** Message id. Required when `raw` is omitted; defaults to `raw.id`. */
 	id?: string;
 	/** Force the partial flag. Defaults to `true` iff `raw` is omitted. */
@@ -51,55 +56,11 @@ const TALK_MESSAGE_PROPS = [
 	"updatedTime",
 ] as const;
 
-function snapshotProps(obj: object, props: readonly string[]): Map<string, unknown> {
-	const out = new Map<string, unknown>();
-	for (const prop of props) {
-		out.set(prop, (obj as Record<string, unknown>)[prop]);
-	}
-	return out;
-}
-
-function diffProps(before: Map<string, unknown>, after: Map<string, unknown>): Set<string> {
-	const changed = new Set<string>();
-	for (const [prop, value] of after) {
-		const old = before.get(prop);
-		if (Object.is(old, value)) continue;
-		const encode = (v: unknown) =>
-			JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `bigint:${x}` : x));
-		if (encode(old) !== encode(value)) changed.add(prop);
-	}
-	return changed;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-	const proto: unknown = Object.getPrototypeOf(value);
-	return proto === Object.prototype || proto === null;
-}
-
-/**
- * Field-merge `next` into `old`: absent/`undefined` fields keep old
- * values, nested structs merge recursively (bounded depth, so map
- * fields like `memberMids` still replace wholesale), arrays replace.
- */
-function mergeFields<T extends object>(old: T, next: Partial<T>, levels = 3): T {
-	const merged: Record<string, unknown> = { ...(old as Record<string, unknown>) };
-	for (const [key, value] of Object.entries(next)) {
-		if (value === undefined) continue;
-		const oldValue = merged[key];
-		merged[key] =
-			levels > 1 && isPlainObject(oldValue) && isPlainObject(value)
-				? mergeFields(oldValue, value, levels - 1)
-				: value;
-	}
-	return merged as unknown as T;
-}
-
 const hasContents = ["IMAGE", "VIDEO", "AUDIO", "FILE"];
 
 export class TalkMessage {
 	#client: Client;
-	raw: Message;
+	raw: MessageStruct;
 	#partial: boolean;
 
 	readonly isSquare = false;
@@ -107,7 +68,7 @@ export class TalkMessage {
 
 	constructor(init: TalkMessageInit) {
 		this.#client = init.client;
-		this.raw = init.raw ?? ({ id: init.id ?? "" } as Message);
+		this.raw = init.raw ?? createRaw<MessageStruct>("Message", { id: init.id ?? "" });
 		this.#partial = init.partial ?? init.raw === undefined;
 	}
 
@@ -136,16 +97,12 @@ export class TalkMessage {
 	 * and returns the set of utilization-type property names whose
 	 * values changed.
 	 */
-	_patch(raw: Partial<Message>, options: TalkMessagePatchOptions = {}): Set<string> {
+	_patch(raw: MessageStruct, options: TalkMessagePatchOptions = {}): Set<string> {
 		const before = snapshotProps(this, TALK_MESSAGE_PROPS);
-		if (options.merge) {
-			this.raw = mergeFields(this.raw, raw);
-		} else {
-			this.raw = { ...raw } as Message;
-		}
+		this.raw = options.merge ? mergeStructFields(this.raw, raw) : replaceStruct(raw);
 		if (options.partial !== undefined) {
 			this.#partial = options.partial;
-		} else if (Object.keys(raw).some((key) => key !== "id")) {
+		} else if (hasFieldBeyond(raw, "id")) {
 			this.#partial = false;
 		}
 		return diffProps(before, snapshotProps(this, TALK_MESSAGE_PROPS));
@@ -175,7 +132,7 @@ export class TalkMessage {
 			text: input.text,
 			contentType: input.contentType,
 			contentMetadata: input.contentMetadata,
-			relatedMessageId: this.raw.id,
+			relatedMessageId: this.id,
 			e2ee: this.#e2ee(input.e2ee),
 		});
 	}
@@ -238,7 +195,7 @@ export class TalkMessage {
 	 */
 	async react(type: MessageReactionType): Promise<void> {
 		await this.#client.base.talk.react({
-			id: BigInt(this.raw.id),
+			id: BigInt(this.id),
 			reaction: type,
 		});
 	}
@@ -251,7 +208,7 @@ export class TalkMessage {
 		// sender's USER mid, not the chat, so mark the chat itself read.
 		await this.#client.base.talk.sendChatChecked({
 			chatMid: this.#chatMid,
-			lastMessageId: this.raw.id,
+			lastMessageId: this.id,
 			seq: await this.#client.base.getReqseq(),
 		});
 	}
@@ -271,7 +228,7 @@ export class TalkMessage {
 			type: "MESSAGE",
 			contents: {
 				text: this.raw.text,
-				link: `line://nv/chatMsg?chatId=${this.to.id}&messageId=${this.raw.id}`,
+				link: `line://nv/chatMsg?chatId=${this.to.id}&messageId=${this.id}`,
 			},
 		});
 	}
@@ -284,7 +241,7 @@ export class TalkMessage {
 			throw new TypeError("Cannot unsend the message which is not yours.");
 		}
 		await this.#client.base.talk.unsendMessage({
-			messageId: this.raw.id,
+			messageId: this.id,
 		});
 	}
 
@@ -296,11 +253,11 @@ export class TalkMessage {
 		if (this.raw.contentType !== "STICKER") {
 			throw new TypeError("The message is not sticker.");
 		}
-		const stickerMetadata = this.raw.contentMetadata as unknown as StickerMetadata;
-		if (stickerMetadata.STKOPT === "A") {
-			return `https://stickershop.line-scdn.net/stickershop/v1/sticker/${stickerMetadata.STKID}/android/sticker_animation.png`;
+		const stickerMetadata = this.raw.contentMetadata;
+		if (stickerMetadata?.get("STKOPT") === "A") {
+			return `https://stickershop.line-scdn.net/stickershop/v1/sticker/${stickerMetadata.get("STKID")}/android/sticker_animation.png`;
 		} else {
-			return `https://stickershop.line-scdn.net/stickershop/v1/sticker/${stickerMetadata.STKID}/android/sticker.png`;
+			return `https://stickershop.line-scdn.net/stickershop/v1/sticker/${stickerMetadata?.get("STKID")}/android/sticker.png`;
 		}
 	}
 
@@ -314,8 +271,8 @@ export class TalkMessage {
 		}
 		const emojiUrls: string[] = [];
 		const emojiData = this.raw.contentMetadata;
-		const replace = emojiData?.REPLACE
-			? (JSON.parse(emojiData?.REPLACE) as EmojiMeta["REPLACE"])
+		const replace = emojiData?.get("REPLACE")
+			? (JSON.parse(emojiData.get("REPLACE")!) as EmojiMeta["REPLACE"])
 			: undefined;
 		const emojiResources = replace?.sticon?.resources ?? [];
 		for (const emoji of emojiResources) {
@@ -336,8 +293,8 @@ export class TalkMessage {
 		}
 		const mentionees: MentionTarget[] = [];
 		const mentionData = content.metadata;
-		const mention = mentionData?.MENTION
-			? (JSON.parse(mentionData.MENTION) as MentionMeta["MENTION"])
+		const mention = mentionData?.get("MENTION")
+			? (JSON.parse(mentionData.get("MENTION")!) as MentionMeta["MENTION"])
 			: undefined;
 		const mentions = mention?.MENTIONEES ?? [];
 		for (const mention of mentions) {
@@ -373,8 +330,8 @@ export class TalkMessage {
 		}[] = [];
 		const mentionData = content.metadata;
 		const emojiData = content.metadata;
-		const mention = mentionData?.MENTION
-			? (JSON.parse(mentionData.MENTION) as MentionMeta["MENTION"])
+		const mention = mentionData?.get("MENTION")
+			? (JSON.parse(mentionData.get("MENTION")!) as MentionMeta["MENTION"])
 			: undefined;
 		const mentions = mention?.MENTIONEES ?? [];
 		mentions.forEach((e, i) => {
@@ -411,8 +368,8 @@ export class TalkMessage {
 						url,
 					};
 				} else if (typeof e.mention === "number") {
-					const _mention = mentionData?.MENTION
-						? (JSON.parse(mentionData.MENTION) as MentionMeta["MENTION"])
+					const _mention = mentionData?.get("MENTION")
+						? (JSON.parse(mentionData.get("MENTION")!) as MentionMeta["MENTION"])
 						: undefined;
 					const mentions = _mention?.MENTIONEES ?? [];
 					const mention = mentions[e.mention];
@@ -434,8 +391,11 @@ export class TalkMessage {
 		if (this.#content.type !== "CONTACT") {
 			throw new TypeError("The message does not share contact infomation.");
 		}
-		const contactData = this.#content.metadata as unknown as ContactMeta;
-		return { mid: contactData.mid, displayName: contactData.displayName };
+		const contactData = this.#content.metadata;
+		return {
+			mid: contactData?.get("mid") ?? "",
+			displayName: contactData?.get("displayName") ?? "",
+		} as ContactMeta;
 	}
 
 	/**
@@ -451,12 +411,12 @@ export class TalkMessage {
 		if (content.type !== "FLEX") {
 			throw new TypeError("The message has no flex items.");
 		}
-		const flexData = content.metadata as unknown as FlexMeta;
+		const flexData = content.metadata;
 		return {
-			flexJson: flexData.FLEX_JSON,
-			altText: flexData.ALT_TEXT,
-			ver: flexData.FLEX_VER,
-			tag: flexData.EFFECT_TAG,
+			flexJson: flexData?.get("FLEX_JSON") as unknown as FlexMeta["FLEX_JSON"],
+			altText: flexData?.get("ALT_TEXT") ?? "",
+			ver: flexData?.get("FLEX_VER") ?? "",
+			tag: flexData?.get("EFFECT_TAG"),
 		};
 	}
 
@@ -481,12 +441,12 @@ export class TalkMessage {
 		if (!hasContents.includes(this.#content.type as string)) {
 			throw new TypeError("message have no contents");
 		}
-		if (this.raw.contentMetadata?.DOWNLOAD_URL) {
+		if (this.raw.contentMetadata?.get("DOWNLOAD_URL")) {
 			if (preview) {
-				const r = await this.#client.base.fetch(this.raw.contentMetadata?.PREVIEW_URL);
+				const r = await this.#client.base.fetch(this.raw.contentMetadata.get("PREVIEW_URL")!);
 				return await r.blob();
 			} else {
-				const r = await this.#client.base.fetch(this.raw.contentMetadata?.DOWNLOAD_URL);
+				const r = await this.#client.base.fetch(this.raw.contentMetadata.get("DOWNLOAD_URL")!);
 				return await r.blob();
 			}
 		}
@@ -498,7 +458,7 @@ export class TalkMessage {
 			return file;
 		} else {
 			return await this.#client.base.obs.downloadMessageData({
-				messageId: this.raw.id,
+				messageId: this.id,
 				isPreview: preview,
 				isSquare: false,
 			});
@@ -511,7 +471,7 @@ export class TalkMessage {
 	get to(): Mid {
 		const message = this.raw;
 		return {
-			type: message.toType,
+			type: message.toType ?? "USER",
 			id: message.to ?? "",
 		};
 	}
@@ -549,14 +509,14 @@ export class TalkMessage {
 	get deliveredTime(): number | bigint {
 		return this.raw.deliveredTime ?? 0;
 	}
-	get contentMetadata(): Record<string, string> {
-		return this.raw.contentMetadata ?? {};
+	get contentMetadata(): ThriftMap<string, string> {
+		return this.raw.contentMetadata ?? emptyContentMetadata();
 	}
 	/** Reply-target message id, `""` when not a reply or unknown. */
 	get relatedMessageId(): string {
 		return this.raw.relatedMessageId ?? "";
 	}
-	get reactions(): Message["reactions"] {
+	get reactions(): ReactionStruct[] {
 		return this.raw.reactions ?? [];
 	}
 	/**
@@ -569,14 +529,14 @@ export class TalkMessage {
 		// message box carry only `UPDATED_TIME`. The `updatedTime` field is
 		// kept as a fallback. Any edit time means the message was edited, so
 		// defer to `updatedTime` rather than repeating its lookup here.
-		return this.raw.contentMetadata?.EDITED === "true" || this.updatedTime !== null;
+		return this.raw.contentMetadata?.get("EDITED") === "true" || this.updatedTime !== null;
 	}
 	/**
 	 * Time the message was last edited, or `null` when it has never been
 	 * edited.
 	 */
 	get updatedTime(): number | bigint | null {
-		const fromMetadata = this.raw.contentMetadata?.UPDATED_TIME;
+		const fromMetadata = this.raw.contentMetadata?.get("UPDATED_TIME");
 		if (fromMetadata) {
 			const parsed = Number(fromMetadata);
 			if (!Number.isNaN(parsed)) return parsed;
@@ -591,8 +551,8 @@ export class TalkMessage {
 		return this.fromRawTalk(source.event.message, client);
 	}
 	*/
-	static async fromRawTalk(raw: Message, client: Client): Promise<TalkMessage> {
-		if (raw.contentMetadata?.e2eeVersion) {
+	static async fromRawTalk(raw: MessageStruct, client: Client): Promise<TalkMessage> {
+		if (raw.contentMetadata?.get("e2eeVersion")) {
 			raw = await client.base.e2ee.decryptE2EEMessage(raw);
 		}
 		return new TalkMessage({

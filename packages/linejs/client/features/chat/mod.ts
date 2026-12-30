@@ -1,5 +1,21 @@
 import type { Client } from "../../mod.ts";
 import type * as line from "@evex-dev/linejs-types";
+import type {
+	ChatRoomBGMStruct,
+	ChatStruct,
+	MessageStruct,
+	Pb1_J5Struct,
+	Pb1_M3Struct,
+	Pb1_ZcStruct,
+} from "@evex-dev/linejs-types/struct_types";
+import {
+	createRaw,
+	diffProps,
+	hasFieldBeyond,
+	mergeStructFields,
+	replaceStruct,
+	snapshotProps,
+} from "../../struct-utils.ts";
 import { TalkMessage } from "../message/talk.ts";
 import { createMessageFetcher, type MessageFetcher } from "./fetcher.ts";
 import type {
@@ -10,7 +26,7 @@ import type {
 export interface ChatInit {
 	client: Client;
 	/** Full (or partial-field) raw struct. Omit for an ID-only partial. */
-	raw?: line.Chat;
+	raw?: ChatStruct;
 	/** Chat mid. Required when `raw` is omitted; defaults to `raw.chatMid`. */
 	mid?: string;
 	/** Force the partial flag. Defaults to `true` iff `raw` is omitted. */
@@ -19,7 +35,7 @@ export interface ChatInit {
 
 export interface ChatPatchOptions {
 	/**
-	 * Field-merge into the current raw (fields absent/`undefined` in the
+	 * Field-merge into the current raw (fields absent in the
 	 * new raw keep their old values) instead of replacing it wholesale.
 	 * Chat raws differ in completeness by fetch path (e.g. `getChats`
 	 * may omit the member list), so merging is the default.
@@ -48,57 +64,12 @@ const CHAT_PROPS = [
 	"unreadCount",
 ] as const;
 
-function snapshotProps(obj: object, props: readonly string[]): Map<string, unknown> {
-	const out = new Map<string, unknown>();
-	for (const prop of props) {
-		out.set(prop, (obj as Record<string, unknown>)[prop]);
-	}
-	return out;
-}
-
-function diffProps(before: Map<string, unknown>, after: Map<string, unknown>): Set<string> {
-	const changed = new Set<string>();
-	for (const [prop, value] of after) {
-		const old = before.get(prop);
-		if (Object.is(old, value)) continue;
-		// Arrays/objects (memberMids etc.) compare by value, bigint-safe.
-		const encode = (v: unknown) =>
-			JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `bigint:${x}` : x));
-		if (encode(old) !== encode(value)) changed.add(prop);
-	}
-	return changed;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-	const proto: unknown = Object.getPrototypeOf(value);
-	return proto === Object.prototype || proto === null;
-}
-
-/**
- * Field-merge `next` into `old`: absent/`undefined` fields keep old
- * values, nested structs merge recursively (bounded depth, so map
- * fields like `memberMids` still replace wholesale), arrays replace.
- */
-function mergeFields<T extends object>(old: T, next: Partial<T>, levels = 3): T {
-	const merged: Record<string, unknown> = { ...(old as Record<string, unknown>) };
-	for (const [key, value] of Object.entries(next)) {
-		if (value === undefined) continue;
-		const oldValue = merged[key];
-		merged[key] =
-			levels > 1 && isPlainObject(oldValue) && isPlainObject(value)
-				? mergeFields(oldValue, value, levels - 1)
-				: value;
-	}
-	return merged as unknown as T;
-}
-
 /**
  * Talk chat(group) class (not a OpenChat)
  */
 export class Chat {
 	#client: Client;
-	raw: line.Chat;
+	raw: ChatStruct;
 	readonly mid: string;
 	#partial: boolean;
 	#lastMessageAt = 0;
@@ -106,7 +77,7 @@ export class Chat {
 	constructor(init: ChatInit) {
 		this.#client = init.client;
 		this.mid = init.mid ?? init.raw?.chatMid ?? "";
-		this.raw = init.raw ?? ({ chatMid: this.mid } as line.Chat);
+		this.raw = init.raw ?? createRaw<ChatStruct>("Chat", { chatMid: this.mid });
 		this.#partial = init.partial ?? init.raw === undefined;
 	}
 
@@ -150,12 +121,12 @@ export class Chat {
 
 	/** Group member mids, `[]` when the raw carries no member list. */
 	get memberMids(): string[] {
-		return Object.keys(this.raw.extra?.groupExtra?.memberMids ?? {});
+		return [...(this.raw.extra?.groupExtra?.memberMids?.keys() ?? [])];
 	}
 
 	/** Invited (not yet joined) mids, `[]` when unknown. */
 	get inviteeMids(): string[] {
-		return Object.keys(this.raw.extra?.groupExtra?.inviteeMids ?? {});
+		return [...(this.raw.extra?.groupExtra?.inviteeMids?.keys() ?? [])];
 	}
 
 	get creatorMid(): string {
@@ -186,16 +157,12 @@ export class Chat {
 	 * preserved for cache Managers) and returns the set of
 	 * utilization-type property names whose values changed.
 	 */
-	_patch(raw: Partial<line.Chat>, options: ChatPatchOptions = {}): Set<string> {
+	_patch(raw: ChatStruct, options: ChatPatchOptions = {}): Set<string> {
 		const before = snapshotProps(this, CHAT_PROPS);
-		if (options.merge === false) {
-			this.raw = { ...raw } as line.Chat;
-		} else {
-			this.raw = mergeFields(this.raw, raw);
-		}
+		this.raw = options.merge === false ? replaceStruct(raw) : mergeStructFields(this.raw, raw);
 		if (options.partial !== undefined) {
 			this.#partial = options.partial;
-		} else if (Object.keys(raw).some((key) => key !== "chatMid")) {
+		} else if (hasFieldBeyond(raw, "chatMid")) {
 			this.#partial = false;
 		}
 		return diffProps(before, snapshotProps(this, CHAT_PROPS));
@@ -252,13 +219,9 @@ export class Chat {
 			relatedMessageId: input.relatedMessageId,
 			location: input.location,
 		});
-		return TalkMessage.fromRawTalk(
-			{
-				...sent,
-				to: this.mid,
-			},
-			this.#client,
-		);
+		const raw = replaceStruct(sent as MessageStruct);
+		raw.to = this.mid;
+		return TalkMessage.fromRawTalk(raw, this.#client);
 	}
 
 	/**
@@ -285,7 +248,7 @@ export class Chat {
 	async updateChat(options: {
 		chat: Partial<line.Chat>;
 		updatedAttribute: line.Pb1_O2;
-	}): Promise<line.Pb1_Zc> {
+	}): Promise<Pb1_ZcStruct> {
 		return await this.#client.base.talk.updateChat({
 			request: {
 				updatedAttribute: options.updatedAttribute,
@@ -298,7 +261,7 @@ export class Chat {
 	/**
 	 * @description Update chat(group) name.
 	 */
-	public async updateName(name: string): Promise<line.Pb1_Zc> {
+	public async updateName(name: string): Promise<Pb1_ZcStruct> {
 		return await this.updateChat({
 			chat: { chatName: name },
 			updatedAttribute: "NAME",
@@ -308,7 +271,7 @@ export class Chat {
 	/**
 	 * @description Invite user.
 	 */
-	public async invite(mids: string[]): Promise<line.Pb1_J5> {
+	public async invite(mids: string[]): Promise<Pb1_J5Struct> {
 		return await this.#client.base.talk.inviteIntoChat({
 			targetUserMids: mids,
 			chatMid: this.mid,
@@ -318,7 +281,7 @@ export class Chat {
 	/**
 	 * @description Kickout user.
 	 */
-	public kick(mid: string): Promise<line.Pb1_M3> {
+	public kick(mid: string): Promise<Pb1_M3Struct> {
 		return this.#client.base.talk.deleteOtherFromChat({
 			request: {
 				targetUserMids: [mid],
@@ -329,7 +292,7 @@ export class Chat {
 	/**
 	 * @description Leave chat.
 	 */
-	public leave(): Promise<line.Pb1_M3> {
+	public leave(): Promise<Pb1_M3Struct> {
 		return this.#client.base.talk.deleteSelfFromChat({
 			request: {
 				chatMid: this.mid,
@@ -347,7 +310,7 @@ export class Chat {
 		const boxes = await this.#client.base.talk.getMessageBoxes({
 			messageBoxListRequest: {},
 		});
-		const box = boxes.messageBoxes.find((box) => box.id === this.mid);
+		const box = boxes.messageBoxes?.find((box) => box.id === this.mid);
 		if (!box) {
 			throw new Error("Message box not found.");
 		}
@@ -355,8 +318,8 @@ export class Chat {
 			request: {
 				messageBoxId: box.id,
 				endMessageId: {
-					messageId: box.lastDeliveredMessageId.messageId,
-					deliveredTime: box.lastDeliveredMessageId.deliveredTime,
+					messageId: box.lastDeliveredMessageId?.messageId,
+					deliveredTime: box.lastDeliveredMessageId?.deliveredTime,
 				},
 				messagesCount: limit,
 			},
@@ -378,11 +341,11 @@ export class Chat {
 	 * Backed by `Talk.getChatRoomBGMs`, which is a batch RPC; this is the
 	 * single-chat convenience.
 	 */
-	async getBgm(): Promise<line.ChatRoomBGM | undefined> {
+	async getBgm(): Promise<ChatRoomBGMStruct | undefined> {
 		const res = await this.#client.base.talk.getChatRoomBGMs({
 			chatRoomMids: [this.mid],
 		});
-		return res?.[this.mid];
+		return res?.get(this.mid);
 	}
 
 	/**
@@ -391,7 +354,7 @@ export class Chat {
 	 * id etc.) is opaque to linejs and is round-tripped to the server as-
 	 * is.
 	 */
-	async setBgm(bgmInfo: string | null): Promise<line.ChatRoomBGM> {
+	async setBgm(bgmInfo: string | null): Promise<ChatRoomBGMStruct> {
 		return await this.#client.base.talk.updateChatRoomBGM({
 			reqSeq: await this.#client.base.getReqseq(),
 			chatRoomMid: this.mid,

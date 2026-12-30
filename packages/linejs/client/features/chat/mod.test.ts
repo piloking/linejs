@@ -1,5 +1,8 @@
 import { assert, test } from "vite-plus/test";
+import { createStruct } from "../../../base/thrift/mod.ts";
 import { Chat } from "./mod.ts";
+
+const chatRaw = (init: Record<string, unknown>) => createStruct("Chat", init) as never;
 
 function chatClient(getChat?: (opts: unknown) => Promise<unknown>) {
 	const calls: unknown[] = [];
@@ -37,18 +40,18 @@ test("Chat._patch — field merge keeps absent fields, reports changed props", (
 	const { client } = chatClient();
 	const chat = new Chat({
 		client,
-		raw: {
+		raw: chatRaw({
 			chatMid: "c1",
 			chatName: "old",
 			picturePath: "/p",
 			extra: { groupExtra: { memberMids: { u1: 1, u2: 2 }, creator: "u1" } },
-		} as never,
+		}),
 	});
 	assert.strictEqual(chat.partial, false);
 	assert.deepEqual(chat.memberMids, ["u1", "u2"]);
 
 	// getChats-style raw without member list must not drop members.
-	const changed = chat._patch({ chatMid: "c1", chatName: "new" });
+	const changed = chat._patch(chatRaw({ chatMid: "c1", chatName: "new" }));
 	assert.deepEqual([...changed].sort(), ["name"]);
 	assert.strictEqual(chat.name, "new");
 	assert.strictEqual(chat.picturePath, "/p");
@@ -57,36 +60,38 @@ test("Chat._patch — field merge keeps absent fields, reports changed props", (
 
 	// Nested struct merge: memberMids map replaces wholesale (departed
 	// members do not linger), creator survives.
-	const changedMembers = chat._patch({
-		chatMid: "c1",
-		extra: { groupExtra: { memberMids: { u2: 2, u3: 3 } } },
-	} as never);
+	const changedMembers = chat._patch(
+		chatRaw({
+			chatMid: "c1",
+			extra: { groupExtra: { memberMids: { u2: 2, u3: 3 } } },
+		}),
+	);
 	assert.deepEqual([...changedMembers], ["memberMids"]);
 	assert.deepEqual(chat.memberMids, ["u2", "u3"]);
 	assert.strictEqual(chat.creatorMid, "u1");
 
 	// Same values again: nothing changed.
-	assert.deepEqual([...chat._patch({ chatMid: "c1", chatName: "new" })], []);
+	assert.deepEqual([...chat._patch(chatRaw({ chatMid: "c1", chatName: "new" }))], []);
 });
 
 test("Chat._patch — completes a partial, merge:false replaces", () => {
 	const { client } = chatClient();
 	const chat = Chat.partial(client, "c1");
-	const changed = chat._patch({ chatMid: "c1", chatName: "room" });
+	const changed = chat._patch(chatRaw({ chatMid: "c1", chatName: "room" }));
 	assert.strictEqual(chat.partial, false);
 	assert.deepEqual([...changed].sort(), ["name", "partial"]);
 
-	chat._patch({ chatMid: "c1" }, { merge: false });
+	chat._patch(chatRaw({ chatMid: "c1" }), { merge: false });
 	assert.strictEqual(chat.name, "");
 	// ID-only patch does not re-mark partial unless forced.
 	assert.strictEqual(chat.partial, false);
-	chat._patch({ chatMid: "c1" }, { partial: true });
+	chat._patch(chatRaw({ chatMid: "c1" }), { partial: true });
 	assert.strictEqual(chat.partial, true);
 });
 
 test("Chat.fetch — patches the same instance via getChat", async () => {
 	const { client, calls } = chatClient(() =>
-		Promise.resolve({ chatMid: "c1", chatName: "fetched" }),
+		Promise.resolve(chatRaw({ chatMid: "c1", chatName: "fetched" })),
 	);
 	const chat = Chat.partial(client, "c1");
 	const out = await chat.fetch();
@@ -98,7 +103,7 @@ test("Chat.fetch — patches the same instance via getChat", async () => {
 
 test("Chat name setter writes through to raw (compat)", () => {
 	const { client } = chatClient();
-	const chat = new Chat({ client, raw: { chatMid: "c1", chatName: "a" } as never });
+	const chat = new Chat({ client, raw: chatRaw({ chatMid: "c1", chatName: "a" }) });
 	chat.name = "b";
 	assert.strictEqual(chat.name, "b");
 	assert.strictEqual(chat.raw.chatName, "b");

@@ -1,6 +1,6 @@
 // CallSession — control plane is real, transport is pluggable.
 import type { Client } from "../../mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type { CallRouteStruct } from "@evex-dev/linejs-types/struct_types";
 import type {
 	AudioDecoder,
 	AudioEncoder,
@@ -33,7 +33,7 @@ export interface CallSessionOpts {
 }
 
 export interface CallTransport {
-	connect(opts: { route: LINETypes.CallRoute }): Promise<void>;
+	connect(opts: { route: CallRouteStruct }): Promise<void>;
 	close(): Promise<void>;
 	send(packet: Uint8Array): void | Promise<void>;
 	receive(): AsyncIterable<Uint8Array>;
@@ -62,7 +62,7 @@ export const stubTransport: CallTransport = {
 
 export type CallSessionEvents = {
 	state: (newState: CallSessionState, prev: CallSessionState) => void;
-	connected: (route: LINETypes.CallRoute) => void;
+	connected: (route: CallRouteStruct) => void;
 	ended: (reason: string) => void;
 	error: (err: Error) => void;
 };
@@ -71,7 +71,7 @@ export class CallSession extends TypedEventEmitter<CallSessionEvents> {
 	#client: Client;
 	#opts: CallSessionOpts;
 	#state: CallSessionState = "idle";
-	#route?: LINETypes.CallRoute;
+	#route?: CallRouteStruct;
 	#transport: CallTransport;
 	#codecs: CodecFactory;
 	#encoder?: AudioEncoder;
@@ -90,7 +90,7 @@ export class CallSession extends TypedEventEmitter<CallSessionEvents> {
 	get state(): CallSessionState {
 		return this.#state;
 	}
-	get route(): LINETypes.CallRoute | undefined {
+	get route(): CallRouteStruct | undefined {
 		return this.#route;
 	}
 	get peer(): string {
@@ -107,7 +107,7 @@ export class CallSession extends TypedEventEmitter<CallSessionEvents> {
 		this.emit("state", s, prev);
 	}
 
-	async start(): Promise<LINETypes.CallRoute> {
+	async start(): Promise<CallRouteStruct> {
 		if (this.#route) return this.#route;
 		this.#setState("acquiring");
 		try {

@@ -3,24 +3,33 @@ import {
 	enums,
 	type Location,
 	type MessageReactionType,
-	type SquareEvent,
-	type SquareMessage as Message,
+	type SquareMessageState,
 } from "@evex-dev/linejs-types";
-import type { Client } from "../../client.ts";
 import type {
-	EmojiMeta,
-	FileMeta,
-	FlexMeta,
-	MentionMeta,
-	StickerMetadata,
-} from "./internal-types.ts";
+	MessageStruct,
+	ReactionStruct,
+	SquareEventStruct,
+	SquareMessageStruct,
+} from "@evex-dev/linejs-types/struct_types";
+import type { ThriftMap } from "../../../base/thrift/mod.ts";
+import {
+	createRaw,
+	diffProps,
+	emptyContentMetadata,
+	hasFieldBeyond,
+	mergeStructFields,
+	replaceStruct,
+	snapshotProps,
+} from "../../struct-utils.ts";
+import type { Client } from "../../client.ts";
+import type { EmojiMeta, FlexMeta, MentionMeta } from "./internal-types.ts";
 import type { DecorationsData, MentionTarget, Mid } from "./types.ts";
 
 const hasContents = ["IMAGE", "VIDEO", "AUDIO", "FILE"];
 export interface SquareThreadMessageInit {
 	client: Client;
 	/** Full (or partial-field) raw struct. Omit for an ID-only partial. */
-	raw?: Message;
+	raw?: SquareMessageStruct;
 	/** Message id. Required when `raw` is omitted; defaults to `raw.message.id`. */
 	id?: string;
 	/** Force the partial flag. Defaults to `true` iff `raw` is omitted. */
@@ -30,7 +39,7 @@ export interface SquareThreadMessageInit {
 export interface SquareMessageInit {
 	client: Client;
 	/** Full (or partial-field) raw struct. Omit for an ID-only partial. */
-	raw?: Message;
+	raw?: SquareMessageStruct;
 	/** Message id. Required when `raw` is omitted; defaults to `raw.message.id`. */
 	id?: string;
 	/** Force the partial flag. Defaults to `true` iff `raw` is omitted. */
@@ -65,56 +74,12 @@ const SQUARE_MESSAGE_PROPS = [
 	"revision",
 ] as const;
 
-function snapshotProps(obj: object, props: readonly string[]): Map<string, unknown> {
-	const out = new Map<string, unknown>();
-	for (const prop of props) {
-		out.set(prop, (obj as Record<string, unknown>)[prop]);
-	}
-	return out;
-}
-
-function diffProps(before: Map<string, unknown>, after: Map<string, unknown>): Set<string> {
-	const changed = new Set<string>();
-	for (const [prop, value] of after) {
-		const old = before.get(prop);
-		if (Object.is(old, value)) continue;
-		const encode = (v: unknown) =>
-			JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `bigint:${x}` : x));
-		if (encode(old) !== encode(value)) changed.add(prop);
-	}
-	return changed;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-	const proto: unknown = Object.getPrototypeOf(value);
-	return proto === Object.prototype || proto === null;
-}
-
-/**
- * Field-merge `next` into `old`: absent/`undefined` fields keep old
- * values, nested structs merge recursively (bounded depth, so map
- * fields like `memberMids` still replace wholesale), arrays replace.
- */
-function mergeFields<T extends object>(old: T, next: Partial<T>, levels = 3): T {
-	const merged: Record<string, unknown> = { ...(old as Record<string, unknown>) };
-	for (const [key, value] of Object.entries(next)) {
-		if (value === undefined) continue;
-		const oldValue = merged[key];
-		merged[key] =
-			levels > 1 && isPlainObject(oldValue) && isPlainObject(value)
-				? mergeFields(oldValue, value, levels - 1)
-				: value;
-	}
-	return merged as unknown as T;
-}
-
 /**
  * A message for OpenChat.
  */
 export class SquareMessage {
 	#client: Client;
-	raw: Message;
+	raw: SquareMessageStruct;
 	#partial: boolean;
 
 	readonly isSquare = true;
@@ -123,7 +88,9 @@ export class SquareMessage {
 
 	constructor(init: SquareMessageInit) {
 		this.#client = init.client;
-		this.raw = init.raw ?? ({ message: { id: init.id ?? "" } } as Message);
+		this.raw =
+			init.raw ??
+			createRaw<SquareMessageStruct>("SquareMessage", { message: { id: init.id ?? "" } });
 		this.#partial = init.partial ?? init.raw === undefined;
 	}
 
@@ -146,25 +113,26 @@ export class SquareMessage {
 		return this.raw.message?.id ?? "";
 	}
 
+	/** Inner message struct, an empty struct when absent (partial). */
+	get #message(): MessageStruct {
+		return this.raw.message ?? createRaw<MessageStruct>("Message");
+	}
+
 	/**
 	 * Applies a new raw struct to this instance in place (identity is
 	 * preserved for cache Managers; wholesale replacement by default)
 	 * and returns the set of utilization-type property names whose
 	 * values changed.
 	 */
-	_patch(raw: Partial<Message>, options: SquareMessagePatchOptions = {}): Set<string> {
+	_patch(raw: SquareMessageStruct, options: SquareMessagePatchOptions = {}): Set<string> {
 		const before = snapshotProps(this, SQUARE_MESSAGE_PROPS);
-		if (options.merge) {
-			this.raw = mergeFields(this.raw, raw);
-		} else {
-			this.raw = { ...raw } as Message;
-		}
+		this.raw = options.merge ? mergeStructFields(this.raw, raw) : replaceStruct(raw);
 		this.#authorIsMe = undefined;
 		if (options.partial !== undefined) {
 			this.#partial = options.partial;
 		} else if (
-			Object.keys(raw).some((key) => key !== "message") ||
-			Object.keys(raw.message ?? {}).some((key) => key !== "id")
+			hasFieldBeyond(raw, "message") ||
+			(raw.message !== undefined && hasFieldBeyond(raw.message, "id"))
 		) {
 			this.#partial = false;
 		}
@@ -191,8 +159,8 @@ export class SquareMessage {
 
 		await this.#client.base.square.sendMessage({
 			...input,
-			relatedMessageId: this.raw.message.id,
-			squareChatMid: this.raw.message.to,
+			relatedMessageId: this.#message.id,
+			squareChatMid: this.#message.to,
 		});
 	}
 
@@ -220,7 +188,7 @@ export class SquareMessage {
 
 		await this.#client.base.square.sendMessage({
 			...input,
-			squareChatMid: this.raw.message.to,
+			squareChatMid: this.#message.to,
 		});
 	}
 	/**
@@ -235,7 +203,7 @@ export class SquareMessage {
 			request: {
 				reqSeq: 0,
 				reactionType: type,
-				messageId: this.raw.message.id,
+				messageId: this.#message.id,
 				squareChatMid: this.to.id,
 			},
 		});
@@ -247,7 +215,7 @@ export class SquareMessage {
 	async read(): Promise<void> {
 		await this.#client.base.square.markAsRead({
 			request: {
-				messageId: this.raw.message.id,
+				messageId: this.#message.id,
 				squareChatMid: this.to.id,
 			},
 		});
@@ -257,15 +225,15 @@ export class SquareMessage {
 	 * Pins the message.
 	 */
 	async announce(): Promise<void> {
-		if (!this.raw.message.text) {
+		if (!this.#message.text) {
 			throw new TypeError("The message is not text message.");
 		}
 		await this.#client.base.square.createSquareChatAnnouncement({
 			squareChatMid: this.to.id,
 			senderMid: this.from.id,
-			messageId: this.raw.message.id,
-			text: this.raw.message.text,
-			createdAt: this.raw.message.createdTime,
+			messageId: this.#message.id,
+			text: this.#message.text,
+			createdAt: this.#message.createdTime,
 		});
 	}
 
@@ -277,7 +245,7 @@ export class SquareMessage {
 			throw new TypeError("Cannot unsend the message which is not yours.");
 		}
 		await this.#client.base.square.unsendMessage({
-			messageId: this.raw.message.id,
+			messageId: this.#message.id,
 			squareChatMid: this.to.id,
 		});
 	}
@@ -287,7 +255,7 @@ export class SquareMessage {
 	 */
 	async delete(): Promise<void> {
 		await this.#client.base.square.destroyMessage({
-			messageId: this.raw.message.id,
+			messageId: this.#message.id,
 			squareChatMid: this.to.id,
 		});
 	}
@@ -297,14 +265,14 @@ export class SquareMessage {
 	 * @returns Stamp URL
 	 */
 	getStickerURL(): string {
-		if (this.raw.message.contentType !== "STICKER") {
+		if (this.#message.contentType !== "STICKER") {
 			throw new TypeError("The message is not sticker.");
 		}
-		const stickerMetadata = this.raw.message.contentMetadata as unknown as StickerMetadata;
-		if (stickerMetadata.STKOPT === "A") {
-			return `https://stickershop.line-scdn.net/stickershop/v1/sticker/${stickerMetadata.STKID}/android/sticker_animation.png`;
+		const stickerMetadata = this.#message.contentMetadata;
+		if (stickerMetadata?.get("STKOPT") === "A") {
+			return `https://stickershop.line-scdn.net/stickershop/v1/sticker/${stickerMetadata.get("STKID")}/android/sticker_animation.png`;
 		} else {
-			return `https://stickershop.line-scdn.net/stickershop/v1/sticker/${stickerMetadata.STKID}/android/sticker.png`;
+			return `https://stickershop.line-scdn.net/stickershop/v1/sticker/${stickerMetadata?.get("STKID")}/android/sticker.png`;
 		}
 	}
 
@@ -313,13 +281,13 @@ export class SquareMessage {
 	 * @returns URLs of emoji
 	 */
 	collectEmojiURLs(): string[] {
-		if (this.raw.message.contentType !== "NONE") {
+		if (this.#message.contentType !== "NONE") {
 			throw new TypeError("The message is not text message.");
 		}
 		const emojiUrls: string[] = [];
-		const emojiData = this.raw.message.contentMetadata;
-		const replace = emojiData?.REPLACE
-			? (JSON.parse(emojiData?.REPLACE) as EmojiMeta["REPLACE"])
+		const emojiData = this.#message.contentMetadata;
+		const replace = emojiData?.get("REPLACE")
+			? (JSON.parse(emojiData.get("REPLACE")!) as EmojiMeta["REPLACE"])
 			: undefined;
 		const emojiResources = replace?.sticon?.resources ?? [];
 		for (const emoji of emojiResources) {
@@ -340,8 +308,8 @@ export class SquareMessage {
 		}
 		const mentionees: MentionTarget[] = [];
 		const mentionData = content.metadata;
-		const mention = mentionData?.MENTION
-			? (JSON.parse(mentionData.MENTION) as MentionMeta["MENTION"])
+		const mention = mentionData?.get("MENTION")
+			? (JSON.parse(mentionData.get("MENTION")!) as MentionMeta["MENTION"])
 			: undefined;
 		const mentions = mention?.MENTIONEES ?? [];
 		for (const mention of mentions) {
@@ -377,8 +345,8 @@ export class SquareMessage {
 		}[] = [];
 		const mentionData = content.metadata;
 		const emojiData = content.metadata;
-		const mention = mentionData?.MENTION
-			? (JSON.parse(mentionData.MENTION) as MentionMeta["MENTION"])
+		const mention = mentionData?.get("MENTION")
+			? (JSON.parse(mentionData.get("MENTION")!) as MentionMeta["MENTION"])
 			: undefined;
 		const mentions = mention?.MENTIONEES ?? [];
 		mentions.forEach((e, i) => {
@@ -388,8 +356,8 @@ export class SquareMessage {
 				mention: i,
 			});
 		});
-		const replace = emojiData?.REPLACE
-			? (JSON.parse(emojiData?.REPLACE) as EmojiMeta["REPLACE"])
+		const replace = emojiData?.get("REPLACE")
+			? (JSON.parse(emojiData.get("REPLACE")!) as EmojiMeta["REPLACE"])
 			: undefined;
 		const emojiResources = replace?.sticon?.resources ?? [];
 		emojiResources.forEach((e, i) => {
@@ -401,11 +369,11 @@ export class SquareMessage {
 			.forEach((e) => {
 				if (lastSplit - e.start) {
 					texts.push({
-						text: this.raw.message.text?.substring(lastSplit, e.start) as string,
+						text: this.#message.text?.substring(lastSplit, e.start) as string,
 					});
 				}
 				const content: DecorationsData = {
-					text: this.raw.message.text?.substring(e.start, e.end),
+					text: this.#message.text?.substring(e.start, e.end),
 				};
 				if (typeof e.emoji === "number") {
 					const emoji = emojiResources[e.emoji];
@@ -415,8 +383,8 @@ export class SquareMessage {
 						url,
 					};
 				} else if (typeof e.mention === "number") {
-					const _mention = mentionData?.MENTION
-						? (JSON.parse(mentionData.MENTION) as MentionMeta["MENTION"])
+					const _mention = mentionData?.get("MENTION")
+						? (JSON.parse(mentionData.get("MENTION")!) as MentionMeta["MENTION"])
 						: undefined;
 					const mentions = _mention?.MENTIONEES ?? [];
 					const mention = mentions[e.mention];
@@ -426,7 +394,7 @@ export class SquareMessage {
 				lastSplit = e.end;
 			});
 		texts.push({
-			text: this.raw.message.text?.substring(lastSplit) as string,
+			text: this.#message.text?.substring(lastSplit) as string,
 		});
 		return texts;
 	}
@@ -444,12 +412,12 @@ export class SquareMessage {
 		if (content.type !== "FLEX") {
 			throw new TypeError("The message has no flex items.");
 		}
-		const flexData = content.metadata as unknown as FlexMeta;
+		const flexData = content.metadata;
 		return {
-			flexJson: flexData.FLEX_JSON,
-			altText: flexData.ALT_TEXT,
-			ver: flexData.FLEX_VER,
-			tag: flexData.EFFECT_TAG,
+			flexJson: flexData?.get("FLEX_JSON") as unknown as FlexMeta["FLEX_JSON"],
+			altText: flexData?.get("ALT_TEXT") ?? "",
+			ver: flexData?.get("FLEX_VER") ?? "",
+			tag: flexData?.get("EFFECT_TAG"),
 		};
 	}
 
@@ -459,11 +427,10 @@ export class SquareMessage {
 	 */
 	getReplyTarget(): UnresolvedMessage | null {
 		if (
-			this.raw.message.relatedMessageId &&
-			(this.raw.message.messageRelationType === 3 ||
-				this.raw.message.messageRelationType === "REPLY")
+			this.#message.relatedMessageId &&
+			(this.#message.messageRelationType === 3 || this.#message.messageRelationType === "REPLY")
 		) {
-			return new UnresolvedMessage(this.raw.message.relatedMessageId, this.#client);
+			return new UnresolvedMessage(this.#message.relatedMessageId, this.#client);
 		}
 		return null;
 	}
@@ -480,11 +447,11 @@ export class SquareMessage {
 		if (content.type !== "FILE") {
 			throw new TypeError("The message does not provide any files.");
 		}
-		const fileData = content.metadata as unknown as FileMeta;
+		const fileData = content.metadata;
 		return {
-			size: parseInt(fileData.FILE_SIZE),
-			expire: new Date(parseInt(fileData.FILE_EXPIRE_TIMESTAMP) * 1000),
-			name: fileData.FILE_NAME,
+			size: parseInt(fileData?.get("FILE_SIZE") ?? "0"),
+			expire: new Date(parseInt(fileData?.get("FILE_EXPIRE_TIMESTAMP") ?? "0") * 1000),
+			name: fileData?.get("FILE_NAME") ?? "",
 		};
 	}
 
@@ -492,20 +459,22 @@ export class SquareMessage {
 	 * @return {Blob} message data
 	 */
 	async getData(preview?: boolean): Promise<Blob> {
-		if (!hasContents.includes(this.raw.message.contentType as string)) {
+		if (!hasContents.includes(this.#message.contentType as string)) {
 			throw new TypeError("message have no contents");
 		}
-		if (this.raw.message.contentMetadata?.DOWNLOAD_URL) {
+		if (this.#message.contentMetadata?.get("DOWNLOAD_URL")) {
 			if (preview) {
-				const r = await this.#client.base.fetch(this.raw.message.contentMetadata?.PREVIEW_URL);
+				const r = await this.#client.base.fetch(this.#message.contentMetadata.get("PREVIEW_URL")!);
 				return await r.blob();
 			} else {
-				const r_1 = await this.#client.base.fetch(this.raw.message.contentMetadata?.DOWNLOAD_URL);
+				const r_1 = await this.#client.base.fetch(
+					this.#message.contentMetadata.get("DOWNLOAD_URL")!,
+				);
 				return await r_1.blob();
 			}
 		}
 		return this.#client.base.obs.downloadMessageData({
-			messageId: this.raw.message.id,
+			messageId: this.#message.id,
 			isPreview: preview,
 			isSquare: true,
 		});
@@ -521,22 +490,20 @@ export class SquareMessage {
 				await this.#client.base.square.getSquareChat({
 					squareChatMid: this.to.id,
 				})
-			).squareChatMember.squareMemberMid;
+			).squareChatMember?.squareMemberMid;
 		return this.#authorIsMe;
 	}
 
 	get to(): Mid {
-		const { message } = this.raw;
 		return {
-			type: message?.toType as Mid["type"],
-			id: message?.to ?? "",
+			type: this.#message.toType ?? "SQUARE_CHAT",
+			id: this.#message.to ?? "",
 		};
 	}
 	get from(): Mid {
-		const { message } = this.raw;
 		return {
-			type: this.raw.fromType,
-			id: message?.from ?? "",
+			type: this.raw.fromType ?? "SQUARE_MEMBER",
+			id: this.#message.from ?? "",
 		};
 	}
 	/** Sender (square member) mid, `""` when unknown. */
@@ -549,44 +516,44 @@ export class SquareMessage {
 	}
 	get #content() {
 		return {
-			type: this.raw.message?.contentType,
-			metadata: this.raw.message?.contentMetadata,
+			type: this.#message.contentType,
+			metadata: this.#message.contentMetadata,
 		};
 	}
 	/** Message text, `""` for non-text or unknown. */
 	get text(): string {
-		return this.raw.message?.text ?? "";
+		return this.#message.text ?? "";
 	}
 	get contentType(): ContentType {
-		return this.raw.message?.contentType ?? "NONE";
+		return this.#message.contentType ?? "NONE";
 	}
 	get createdTime(): number | bigint {
-		return this.raw.message?.createdTime ?? 0;
+		return this.#message.createdTime ?? 0;
 	}
-	get contentMetadata(): Record<string, string> {
-		return this.raw.message?.contentMetadata ?? {};
+	get contentMetadata(): ThriftMap<string, string> {
+		return this.#message.contentMetadata ?? emptyContentMetadata();
 	}
 	/** Reply-target message id, `""` when not a reply or unknown. */
 	get relatedMessageId(): string {
-		return this.raw.message?.relatedMessageId ?? "";
+		return this.#message.relatedMessageId ?? "";
 	}
-	get reactions(): Message["message"]["reactions"] {
-		return this.raw.message?.reactions ?? [];
+	get reactions(): ReactionStruct[] {
+		return this.#message.reactions ?? [];
 	}
-	get state(): Message["state"] {
+	get state(): SquareMessageState | undefined {
 		return this.raw.state;
 	}
 	get revision(): number | bigint {
 		return this.raw.squareMessageRevision ?? 0;
 	}
 
-	static fromSource(source: SquareEvent, client: Client): SquareMessage {
+	static fromSource(source: SquareEventStruct, client: Client): SquareMessage {
 		return new SquareMessage({
 			client,
-			raw: source.payload.notificationMessage.squareMessage,
+			raw: source.payload?.notificationMessage?.squareMessage,
 		});
 	}
-	static fromRawTalk(raw: Message, client: Client): SquareMessage {
+	static fromRawTalk(raw: SquareMessageStruct, client: Client): SquareMessage {
 		return new SquareMessage({
 			client,
 			raw,
@@ -620,7 +587,7 @@ export class SquareThreadMessage extends SquareMessage {
 
 		await this.#sendSquareThreadMessage({
 			...input,
-			relatedMessageId: this.raw.threadInfo.chatThreadMid,
+			relatedMessageId: this.raw.threadInfo?.chatThreadMid ?? "",
 		});
 	}
 
@@ -656,11 +623,11 @@ export class SquareThreadMessage extends SquareMessage {
 		await this.#client.base.square.sendSquareThreadMessage({
 			request: {
 				reqSeq: await this.#client.base.getReqseq("sq"),
-				chatMid: this.raw.message.to,
-				threadMid: this.raw.threadInfo.chatThreadMid,
+				chatMid: this.raw.message?.to ?? "",
+				threadMid: this.raw.threadInfo?.chatThreadMid ?? "",
 				threadMessage: {
 					message: {
-						to: this.raw.message.to,
+						to: this.raw.message?.to ?? "",
 						text: input.text,
 						contentType: "NONE",
 						toType: "SQUARE_THREAD",
@@ -689,9 +656,9 @@ export class SquareThreadMessage extends SquareMessage {
 			request: {
 				reqSeq: 0,
 				reactionType: type,
-				messageId: this.raw.message.id,
-				squareChatMid: this.raw.message.to,
-				threadMid: this.raw.threadInfo.chatThreadMid,
+				messageId: this.id,
+				squareChatMid: this.raw.message?.to ?? "",
+				threadMid: this.raw.threadInfo?.chatThreadMid ?? "",
 			},
 		});
 	}
@@ -702,9 +669,9 @@ export class SquareThreadMessage extends SquareMessage {
 	override async read(): Promise<void> {
 		await this.#client.base.square.markAsRead({
 			request: {
-				messageId: this.raw.message.id,
-				squareChatMid: this.raw.message.to,
-				threadMid: this.raw.threadInfo.chatThreadMid,
+				messageId: this.id,
+				squareChatMid: this.raw.message?.to ?? "",
+				threadMid: this.raw.threadInfo?.chatThreadMid ?? "",
 			},
 		});
 	}
@@ -735,9 +702,9 @@ export class SquareThreadMessage extends SquareMessage {
 			throw new TypeError("Cannot unsend the message which is not yours.");
 		}
 		await this.#client.base.square.unsendMessage({
-			messageId: this.raw.message.id,
-			squareChatMid: this.raw.message.to,
-			threadMid: this.raw.threadInfo.chatThreadMid,
+			messageId: this.id,
+			squareChatMid: this.raw.message?.to ?? "",
+			threadMid: this.raw.threadInfo?.chatThreadMid ?? "",
 		});
 	}
 
@@ -746,20 +713,20 @@ export class SquareThreadMessage extends SquareMessage {
 	 */
 	override async delete() {
 		await this.#client.base.square.destroyMessage({
-			messageId: this.raw.message.id,
-			squareChatMid: this.raw.message.to,
-			threadMid: this.raw.threadInfo.chatThreadMid,
+			messageId: this.id,
+			squareChatMid: this.raw.message?.to ?? "",
+			threadMid: this.raw.threadInfo?.chatThreadMid ?? "",
 		});
 	}
 
-	static override fromSource(source: SquareEvent, client: Client): SquareThreadMessage {
+	static override fromSource(source: SquareEventStruct, client: Client): SquareThreadMessage {
 		return new SquareThreadMessage({
 			client,
-			raw: source.payload.notificationThreadMessage.squareMessage,
+			raw: source.payload?.notificationThreadMessage?.squareMessage,
 		});
 	}
 
-	static override fromRawTalk(raw: Message, client: Client): SquareThreadMessage {
+	static override fromRawTalk(raw: SquareMessageStruct, client: Client): SquareThreadMessage {
 		return new SquareThreadMessage({
 			client,
 			raw,

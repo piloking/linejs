@@ -1,5 +1,9 @@
 import { assert, test } from "vite-plus/test";
+import { createStruct } from "../base/thrift/mod.ts";
 import { Client } from "./client.ts";
+
+const operation = (init: Record<string, unknown>) => createStruct("Pb1_C13154r6", init);
+const squareEvent = (init: Record<string, unknown>) => createStruct("SquareEvent", init);
 
 interface LogEntry {
 	type: string;
@@ -48,7 +52,7 @@ test("listen reports a talk stream failure instead of crashing", async () => {
 	const seen: unknown[] = [];
 	const stub = stubBase({
 		async *talk() {
-			yield { type: "NOTIFIED_READ_MESSAGE" };
+			yield operation({ type: "NOTIFIED_READ_MESSAGE" });
 			throw new TypeError("stream failed");
 		},
 	});
@@ -75,8 +79,8 @@ test("listen continues after one event handler failure", async () => {
 	const stub = stubBase({
 		async *talk() {
 			try {
-				yield { type: "NOTIFIED_READ_MESSAGE" };
-				yield { type: "NOTIFIED_READ_MESSAGE" };
+				yield operation({ type: "NOTIFIED_READ_MESSAGE" });
+				yield operation({ type: "NOTIFIED_READ_MESSAGE" });
 			} finally {
 				finished();
 			}
@@ -100,15 +104,15 @@ test("listen continues after a decrypt failure and leaves Square running", async
 	const stub = stubBase({
 		async *talk() {
 			try {
-				yield { type: "RECEIVE_MESSAGE", message: {} };
-				yield { type: "NOTIFIED_READ_MESSAGE" };
+				yield operation({ type: "RECEIVE_MESSAGE", message: {} });
+				yield operation({ type: "NOTIFIED_READ_MESSAGE" });
 			} finally {
 				finished();
 			}
 		},
 		async *square() {
 			try {
-				yield { type: "OTHER" };
+				yield squareEvent({ type: "OTHER" });
 			} finally {
 				squareFinished();
 			}
@@ -155,7 +159,7 @@ test("listen reports a square stream failure instead of crashing", async () => {
 test("listen reports a throwing event listener instead of crashing", async () => {
 	const stub = stubBase({
 		async *talk() {
-			yield { type: "NOTIFIED_READ_MESSAGE" };
+			yield operation({ type: "NOTIFIED_READ_MESSAGE" });
 		},
 	});
 	const client = new Client(stub.base as never);
@@ -206,8 +210,8 @@ test("Square continues after a handler failure even when its error logger throws
 	const stub = stubBase({
 		async *square() {
 			try {
-				yield { type: "OTHER" };
-				yield { type: "OTHER" };
+				yield squareEvent({ type: "OTHER" });
+				yield squareEvent({ type: "OTHER" });
 			} finally {
 				finished();
 			}

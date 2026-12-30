@@ -1,9 +1,9 @@
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type { CallRouteStruct } from "@evex-dev/linejs-types/struct_types";
 import { decodeMpKey, sha256 } from "./planet/crypto.ts";
 
 /** The route supplied by an authenticated incoming operation, not acquireRoute. */
 export type IncomingCallRoute = Pick<
-	LINETypes.CallRoute,
+	CallRouteStruct,
 	| "voipAddress"
 	| "voipAddress6"
 	| "voipUdpPort"

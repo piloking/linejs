@@ -1,11 +1,16 @@
 import { assert, test } from "vite-plus/test";
-import type { Message } from "@evex-dev/linejs-types";
+import { createStruct } from "../../../base/thrift/mod.ts";
 import type { Client } from "../../client.ts";
 import { TalkMessage } from "./talk.ts";
 
-function message(raw: Partial<Message>): TalkMessage {
-	return new TalkMessage({ client: {} as Client, raw: raw as Message });
+function message(raw: Record<string, unknown>): TalkMessage {
+	return new TalkMessage({
+		client: {} as Client,
+		raw: createStruct("Message", raw) as never,
+	});
 }
+
+const messageRaw = (init: Record<string, unknown>) => createStruct("Message", init) as never;
 
 test("TalkMessage.isEdited — never edited", () => {
 	assert.deepEqual(message({ text: "hi" }).isEdited, false);
@@ -28,7 +33,7 @@ test("TalkMessage.isEdited — edit operation metadata", () => {
 });
 
 test("TalkMessage.isEdited — updatedTime field", () => {
-	assert.deepEqual(message({ text: "hi", updatedTime: 1700000000000 }).isEdited, true);
+	assert.deepEqual(message({ text: "hi", updatedTime: 1700000000000n }).isEdited, true);
 	assert.deepEqual(message({ text: "hi", updatedTime: 1700000000000n }).isEdited, true);
 });
 
@@ -47,7 +52,10 @@ test("TalkMessage.isEdited — message box metadata (UPDATED_TIME only)", () => 
 test("TalkMessage.updatedTime", () => {
 	assert.deepEqual(message({ text: "hi" }).updatedTime, null);
 	assert.deepEqual(message({ text: "hi", updatedTime: 0 }).updatedTime, null);
-	assert.deepEqual(message({ text: "hi", updatedTime: 1700000000000 }).updatedTime, 1700000000000);
+	assert.deepEqual(
+		message({ text: "hi", updatedTime: 1700000000000n }).updatedTime,
+		1700000000000n,
+	);
 	assert.deepEqual(
 		message({
 			updatedTime: 1700000000000,
@@ -75,7 +83,7 @@ function makeClient() {
 }
 
 function makeRaw(opts: { to: string; from: string; toType: string; id?: string }) {
-	return {
+	return messageRaw({
 		id: opts.id ?? "msg-1",
 		to: opts.to,
 		from: opts.from,
@@ -83,7 +91,7 @@ function makeRaw(opts: { to: string; from: string; toType: string; id?: string }
 		contentType: "NONE",
 		contentMetadata: {},
 		text: "hi",
-	} as never;
+	});
 }
 
 test("read marks the group chat itself as read for received group messages", async () => {
@@ -129,10 +137,16 @@ function captureSend(raw: Record<string, unknown> = {}) {
 	} as never as Client;
 	const msg = new TalkMessage({
 		client,
-		raw: {
-			...(makeRaw({ to: "g-group", from: "u-them", toType: "GROUP" }) as object),
+		raw: messageRaw({
+			id: "msg-1",
+			to: "g-group",
+			from: "u-them",
+			toType: "GROUP",
+			contentType: "NONE",
+			contentMetadata: {},
+			text: "hi",
 			...raw,
-		} as never,
+		}),
 	});
 	return { msg, sent };
 }
@@ -218,7 +232,7 @@ test("TalkMessage partial — ID only, getters return defaults", () => {
 	assert.strictEqual(msg.contentType, "NONE");
 	assert.strictEqual(msg.createdTime, 0);
 	assert.strictEqual(msg.deliveredTime, 0);
-	assert.deepEqual(msg.contentMetadata, {});
+	assert.strictEqual(msg.contentMetadata.size, 0);
 	assert.strictEqual(msg.relatedMessageId, "");
 	assert.deepEqual(msg.reactions, []);
 	assert.strictEqual(msg.authorMid, "");
@@ -228,23 +242,25 @@ test("TalkMessage partial — ID only, getters return defaults", () => {
 
 test("TalkMessage._patch — wholesale replace, changed props, completes partial", () => {
 	const msg = TalkMessage.partial({} as Client, "msg-1");
-	const changed = msg._patch({
-		id: "msg-1",
-		text: "hi",
-		contentType: "NONE",
-		createdTime: 100,
-		contentMetadata: {},
-	} as Message);
+	const changed = msg._patch(
+		messageRaw({
+			id: "msg-1",
+			text: "hi",
+			contentType: "NONE",
+			createdTime: 100,
+			contentMetadata: {},
+		}),
+	);
 	assert.strictEqual(msg.partial, false);
 	assert.deepEqual([...changed].sort(), ["createdTime", "partial", "text"]);
 
 	// Replace: a newer copy omitting text clears it (no lingering).
-	const changed2 = msg._patch({ id: "msg-1", contentType: "NONE" } as Message);
+	const changed2 = msg._patch(messageRaw({ id: "msg-1", contentType: "NONE" }));
 	assert.deepEqual([...changed2].sort(), ["createdTime", "text"]);
 	assert.strictEqual(msg.text, "");
 
 	// Merge opt-in keeps absent fields.
-	msg._patch({ id: "msg-1", text: "again" } as Message, { merge: true });
-	msg._patch({ id: "msg-1" } as Message, { merge: true });
+	msg._patch(messageRaw({ id: "msg-1", text: "again" }), { merge: true });
+	msg._patch(messageRaw({ id: "msg-1" }), { merge: true });
 	assert.strictEqual(msg.text, "again");
 });

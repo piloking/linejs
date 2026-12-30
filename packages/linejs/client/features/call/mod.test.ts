@@ -1,3 +1,4 @@
+import { createStruct } from "../../../base/thrift/mod.ts";
 import { assert, test } from "vite-plus/test";
 import {
 	createCallClient,
@@ -101,34 +102,40 @@ test("call.getGroupCall + URL CRUD route to right base methods", async () => {
 });
 
 test("parseIncomingCall pulls callMid/from/kind out of Operation params", () => {
-	const e = parseIncomingCall({
-		param1: "ccall-1",
-		param2: "u-caller",
-		param3: "VIDEO",
-		type: "NOTIFIED_RECEIVED_CALL",
-	} as never);
+	const e = parseIncomingCall(
+		createStruct("Pb1_C13154r6", {
+			param1: "ccall-1",
+			param2: "u-caller",
+			param3: "VIDEO",
+			type: "NOTIFIED_RECEIVED_CALL",
+		}) as never,
+	);
 	assert.deepEqual(e.callMid, "ccall-1");
 	assert.deepEqual(e.from, "u-caller");
 	assert.deepEqual(e.kind, "VIDEO");
 });
 
 test("parseCancelCall pulls fields out of CANCEL_CALL op", () => {
-	const e = parseCancelCall({
-		param1: "ccall-1",
-		param2: "u-caller",
-		param3: "DECLINED",
-		type: "CANCEL_CALL",
-	} as never);
+	const e = parseCancelCall(
+		createStruct("Pb1_C13154r6", {
+			param1: "ccall-1",
+			param2: "u-caller",
+			param3: "DECLINED",
+			type: "CANCEL_CALL",
+		}) as never,
+	);
 	assert.deepEqual(e.callMid, "ccall-1");
 	assert.deepEqual(e.from, "u-caller");
 	assert.deepEqual(e.reason, "DECLINED");
 });
 
 test("parseIncomingCall handles missing param2/param3", () => {
-	const e = parseIncomingCall({
-		param1: "ccall-1",
-		type: "NOTIFIED_RECEIVED_CALL",
-	} as never);
+	const e = parseIncomingCall(
+		createStruct("Pb1_C13154r6", {
+			param1: "ccall-1",
+			type: "NOTIFIED_RECEIVED_CALL",
+		}) as never,
+	);
 	assert.deepEqual(e.callMid, "ccall-1");
 	assert.deepEqual(e.from, "");
 	assert.deepEqual(e.kind, undefined);

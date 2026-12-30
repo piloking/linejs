@@ -1,6 +1,7 @@
 // Call control-plane wrappers + CallSession glue.
 import type { Client } from "../../mod.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
+import type { CallRouteStruct, Pb1_C13154r6Struct } from "@evex-dev/linejs-types/struct_types";
 import type { DeviceDetails } from "../../../base/mod.ts";
 import type { CodecFactory } from "./audio.ts";
 import { defaultCodecFactory } from "./audio.ts";
@@ -176,7 +177,7 @@ export interface CallClient {
 		to: string;
 		callType?: CallType;
 		fromEnvInfo?: Record<string, string>;
-	}): Promise<LINETypes.CallRoute>;
+	}): Promise<CallRouteStruct>;
 
 	acquireGroupRoute(
 		...args: Parameters<
@@ -366,32 +367,32 @@ export interface IncomingCallEvent {
 	callMid: string;
 	from: string;
 	kind?: string;
-	raw: LINETypes.Operation;
+	raw: Pb1_C13154r6Struct;
 }
 
 export interface CancelCallEvent {
 	callMid: string;
 	from: string;
 	reason?: string;
-	raw: LINETypes.Operation;
+	raw: Pb1_C13154r6Struct;
 }
 
-export function parseIncomingCall(op: LINETypes.Operation, localMid = ""): IncomingCallEvent {
+export function parseIncomingCall(op: Pb1_C13154r6Struct, localMid = ""): IncomingCallEvent {
 	const audio = parseIncomingAudioCall(op, localMid);
 	return {
 		audio,
-		callMid: audio?.callId ?? (op as { param1?: string }).param1 ?? "",
-		from: audio?.callerMid ?? (op as { param2?: string }).param2 ?? "",
-		kind: audio ? "AUDIO" : (op as { param3?: string }).param3,
+		callMid: audio?.callId ?? op.param1 ?? "",
+		from: audio?.callerMid ?? op.param2 ?? "",
+		kind: audio ? "AUDIO" : op.param3,
 		raw: op,
 	};
 }
 
-export function parseCancelCall(op: LINETypes.Operation): CancelCallEvent {
+export function parseCancelCall(op: Pb1_C13154r6Struct): CancelCallEvent {
 	return {
-		callMid: (op as { param1?: string }).param1 ?? "",
-		from: (op as { param2?: string }).param2 ?? "",
-		reason: (op as { param3?: string }).param3,
+		callMid: op.param1 ?? "",
+		from: op.param2 ?? "",
+		reason: op.param3,
 		raw: op,
 	};
 }

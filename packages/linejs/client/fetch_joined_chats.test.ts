@@ -1,4 +1,5 @@
 import { assert, test } from "vite-plus/test";
+import { createStruct } from "../base/thrift/mod.ts";
 import { Client } from "./client.ts";
 
 function buildClient(chatMids: string[]) {
@@ -10,7 +11,9 @@ function buildClient(chatMids: string[]) {
 			getChats: ({ chatMids: mids }: { chatMids: string[] }) => {
 				if (mids.length > 100) throw new Error("INVALID_LENGTH");
 				calls.push(mids);
-				return Promise.resolve({ chats: mids.map((chatMid) => ({ chatMid })) });
+				return Promise.resolve({
+					chats: mids.map((chatMid) => createStruct("Chat", { chatMid })),
+				});
 			},
 		},
 	};
