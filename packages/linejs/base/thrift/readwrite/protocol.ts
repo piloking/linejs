@@ -147,6 +147,16 @@ export abstract class TProtocol {
 		return textDecoder.decode(this.readBinary());
 	}
 
+	/** Raw bytes of a fixed-length value (e.g. UUID, unknown ttypes). */
+	readRawBytes(length: number): Uint8Array {
+		return Uint8Array.from(this.input.readBytes(length));
+	}
+
+	/** Emit raw bytes verbatim (counterpart of readRawBytes). */
+	writeRawBytes(bytes: Uint8Array): void {
+		this.writer.writeBytes(bytes);
+	}
+
 	// End markers carry no wire data in either protocol.
 	readMessageEnd(): void {}
 	readStructEnd(): void {}
@@ -402,7 +412,9 @@ const CT = {
 	SET: 10,
 	MAP: 11,
 	STRUCT: 12,
-	UUID: 16,
+	// Compact type ids fit in a nibble; UUID is 13 in the Apache
+	// compact protocol (16 would overflow into the delta nibble).
+	UUID: 13,
 } as const;
 
 const TTYPE_TO_CTYPE: Record<number, number> = {

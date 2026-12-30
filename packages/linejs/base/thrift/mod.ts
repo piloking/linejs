@@ -12,6 +12,29 @@ export {
 	type TField,
 	type TMessage,
 } from "./readwrite/protocol.ts";
+export {
+	createStruct,
+	decodeMessage,
+	decodeStruct,
+	encodeMessage,
+	encodeStruct,
+	fromEnvelope,
+	fromPlain,
+	isEnumSchema,
+	isStructSchema,
+	type MessageStruct,
+	type ProfileStruct,
+	type RawField,
+	Struct,
+	structClass,
+	type ThriftEnvelope,
+	type ThriftFieldInfo,
+	ThriftList,
+	ThriftMap,
+	ThriftStruct,
+	type ThriftStructBase,
+	type ThriftStructRegistry,
+} from "./object/mod.ts";
 import { ThriftRenameParser } from "./rename/parser.ts";
 import { readThrift, readThriftStruct } from "./readwrite/read.ts";
 import { writeThrift } from "./readwrite/write.ts";

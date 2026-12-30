@@ -146,8 +146,12 @@ function writeValue(output: TProtocol, ftype: number, fid: number, val: WriteVal
 				return;
 			}
 			output.writeFieldBegin("", ThriftType.MAP, fid);
-			const obj = mapVal[2] as Record<string, LooseType>;
-			const keys = Object.keys(obj);
+			// A Map keeps entry order and typed keys (thrift-object
+			// layer); a plain record keeps the legacy behavior.
+			const mapEntries: [string | number | bigint, LooseType][] =
+				mapVal[2] instanceof Map
+					? [...(mapVal[2] as Map<string | number | bigint, LooseType>).entries()]
+					: Object.entries(mapVal[2] as Record<string, LooseType>);
 			const keyType = mapVal[0];
 			// JS object keys are always strings, but the wire format
 			// needs the declared key type (often I32/I64).  Coerce
@@ -166,11 +170,9 @@ function writeValue(output: TProtocol, ftype: number, fid: number, val: WriteVal
 						return k;
 				}
 			};
-			output.writeMapBegin(keyType, mapVal[1], keys.length);
-			for (let i = 0; i < keys.length; i++) {
-				const kiter = keys[i];
-				const viter = obj[kiter];
-				writeValue_(output, keyType, coerceKey(kiter));
+			output.writeMapBegin(keyType, mapVal[1], mapEntries.length);
+			for (const [kiter, viter] of mapEntries) {
+				writeValue_(output, keyType, typeof kiter === "string" ? coerceKey(kiter) : kiter);
 				writeValue_(output, mapVal[1], viter);
 			}
 			output.writeMapEnd();
@@ -208,6 +210,16 @@ function writeValue(output: TProtocol, ftype: number, fid: number, val: WriteVal
 			break;
 		}
 		default:
+			// Unknown ttype with raw bytes (thrift-object layer keeps
+			// e.g. UUID fields verbatim). Anything else is a bug in
+			// the caller; do not silently drop the field.
+			if (val instanceof Uint8Array) {
+				output.writeFieldBegin("", ftype, fid);
+				output.writeRawBytes(val);
+				output.writeFieldEnd();
+			} else {
+				throw new TypeError(`ftype=${ftype}: unknown thrift type`);
+			}
 			break;
 	}
 }
@@ -282,23 +294,28 @@ function writeValue_(output: TProtocol, ftype: number, val: WriteVal): void {
 			if (!mapVal[2]) {
 				return;
 			}
-			const obj = mapVal[2] as Record<string, LooseType>;
-			const keys = Object.keys(obj);
-			output.writeMapBegin(mapVal[0], mapVal[1], keys.length);
-			for (const kiter of keys) {
+			const mapEntries: [string | number | bigint, LooseType][] =
+				mapVal[2] instanceof Map
+					? [...(mapVal[2] as Map<string | number | bigint, LooseType>).entries()]
+					: Object.entries(mapVal[2] as Record<string, LooseType>);
+			output.writeMapBegin(mapVal[0], mapVal[1], mapEntries.length);
+			for (const [kiter, viter] of mapEntries) {
 				// Same numeric-key coercion as the top-level MAP
 				// case in writeValue: object keys are strings, the
-				// wire needs the declared key type.
+				// wire needs the declared key type. Map keys are
+				// already typed and keep their order.
 				const key =
-					mapVal[0] === ThriftType.I64
-						? BigInt(kiter)
-						: (
-									[ThriftType.I32, ThriftType.DOUBLE, ThriftType.BYTE, ThriftType.I16] as number[]
-							  ).includes(mapVal[0])
-							? Number(kiter)
-							: kiter;
+					typeof kiter !== "string"
+						? kiter
+						: mapVal[0] === ThriftType.I64
+							? BigInt(kiter)
+							: (
+										[ThriftType.I32, ThriftType.DOUBLE, ThriftType.BYTE, ThriftType.I16] as number[]
+								  ).includes(mapVal[0])
+								? Number(kiter)
+								: kiter;
 				writeValue_(output, mapVal[0], key);
-				writeValue_(output, mapVal[1], obj[kiter]);
+				writeValue_(output, mapVal[1], viter);
 			}
 			output.writeMapEnd();
 			break;
@@ -321,6 +338,11 @@ function writeValue_(output: TProtocol, ftype: number, val: WriteVal): void {
 		}
 
 		default:
+			if (val instanceof Uint8Array) {
+				output.writeRawBytes(val);
+			} else {
+				throw new TypeError(`ftype=${ftype}: unknown thrift type`);
+			}
 			break;
 	}
 }

@@ -1,4 +1,11 @@
-import { type NestedArray, type ParsedThrift, type ProtocolKey, Protocols } from "../thrift/mod.ts";
+import {
+	decodeMessage,
+	type NestedArray,
+	type ParsedThrift,
+	type ProtocolKey,
+	Protocols,
+	ThriftStruct,
+} from "../thrift/mod.ts";
 import { type BaseClient, InternalError } from "../core/mod.ts";
 import { abortReason, combineAbortSignals, throwIfAborted } from "../core/utils/abort.ts";
 import { formatUserAgent, formatXLineApplication } from "../core/utils/devices.ts";
@@ -40,6 +47,13 @@ export interface RequestOptions {
 	 * as an endpoint failure.
 	 */
 	signal?: AbortSignal;
+	/**
+	 * v4 thrift-object prototype opt-in: decode the result as a
+	 * `ThriftStruct` (fname/fid access, ttype and unknown fields
+	 * retained) instead of a plain object. Default off; the plain
+	 * path is unchanged.
+	 */
+	struct?: boolean;
 }
 
 /**
@@ -168,7 +182,7 @@ export class RequestClient {
 	 * @returns The response.
 	 */
 	public async request<T = unknown>(
-		value: NestedArray,
+		value: NestedArray | ThriftStruct,
 		methodName: string,
 		protocolType: ProtocolKey = 3,
 		parse: boolean | string = true,
@@ -184,10 +198,11 @@ export class RequestClient {
 				"Request aborted: client has been disabled (logged out)",
 			);
 		}
+		const nested = value instanceof ThriftStruct ? value.$toNestedArray() : value;
 		const run = () =>
 			this.requestCore(
 				path,
-				value,
+				nested,
 				methodName,
 				protocolType,
 				headers,
@@ -196,6 +211,7 @@ export class RequestClient {
 				undefined,
 				timeout,
 				options.signal,
+				options.struct ?? false,
 			);
 		// Retry only idempotent operations by default: repeating a send
 		// could deliver it twice, which is worse than failing once. A
@@ -241,6 +257,7 @@ export class RequestClient {
 		isReRequest: boolean = false,
 		timeout: number = this.client.config.timeout,
 		signal?: AbortSignal,
+		structMode: boolean = false,
 	): Promise<ParsedThrift> {
 		throwIfAborted(signal);
 		const protocol = Protocols[protocolType];
@@ -342,8 +359,16 @@ export class RequestClient {
 		});
 		let res: ParsedThrift;
 		let hasError = false;
+		let structResult: ThriftStruct | undefined;
 		try {
-			res = this.client.thrift.readThrift(parsedBody, protocol);
+			if (structMode) {
+				const resultName = (square.includes(path) ? "SquareService_" : "") + methodName + "_result";
+				const decoded = decodeMessage(parsedBody, resultName, protocol);
+				structResult = decoded.data;
+				res = { _info: decoded._info, data: {} };
+			} else {
+				res = this.client.thrift.readThrift(parsedBody, protocol);
+			}
 		} catch {
 			// Callers log and print this message, so it names no response
 			// headers (x-line-next-access carries the next access token), no
@@ -363,10 +388,11 @@ export class RequestClient {
 		// declared exception fields (e.g. issueLiffView none-context
 		// PROTOCOL_ERROR showed as liffException/talkException).
 		if (res._info?.mtype === 3) {
+			const rawField = (fid: number) => (structResult ? structResult.$get(fid) : res.data[fid]);
 			const appError = {
 				name: "TApplicationException",
-				message: typeof res.data[1] === "string" ? res.data[1] : undefined,
-				type: typeof res.data[2] === "number" ? res.data[2] : undefined,
+				message: typeof rawField(1) === "string" ? rawField(1) : undefined,
+				type: typeof rawField(2) === "number" ? rawField(2) : undefined,
 			};
 			throw attachHttpInfo(
 				new InternalError(
@@ -382,10 +408,17 @@ export class RequestClient {
 		// Field 0 is the result. A result of false, 0 or "" is still a result,
 		// so only a missing field 0 next to other fields (an exception) is an
 		// error; a void method replies with no fields at all.
-		if (res.data[0] === undefined && Object.keys(res.data).length) {
+		if (structResult) {
+			const success = structResult.$get(0);
+			const exception = structResult.$fields().find((f) => f.fid !== 0)?.value;
+			hasError = success === undefined && structResult.$fields().length > 0;
+			res.data = { success, e: exception };
+		} else if (res.data[0] === undefined && Object.keys(res.data).length) {
 			hasError = true;
 		}
-		if (parse === true) {
+		if (structResult) {
+			// Already decoded as ThriftStruct; no rename step.
+		} else if (parse === true) {
 			this.client.thrift.rename_data(res, square.includes(path));
 		} else if (typeof parse === "string") {
 			res.data.success = this.client.thrift.rename_thrift(parse, res.data[0]);
@@ -464,6 +497,7 @@ export class RequestClient {
 				true,
 				timeout,
 				signal,
+				structMode,
 			);
 		}
 		return res;
