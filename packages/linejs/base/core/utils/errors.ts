@@ -187,15 +187,25 @@ function build(
 
 /** Classify a server error code name (thrift `ErrorCode` or chrome_gw name). */
 export function classifyServerErrorCode(code: string): ClassifiedError {
-	return build(categoryForCode(code), { code });
+	const normalized = typeof code === "string" ? code.trim().toUpperCase() : "";
+	return build(categoryForCode(normalized), { code: normalized });
 }
 
 /** Classify an HTTP status from a non-thrift (gateway/error page) reply. */
 export function classifyHttpStatus(status: number, retryAfterMs?: number): ClassifiedError {
-	const extra = { status, ...(retryAfterMs === undefined ? {} : { retryAfterMs }) };
-	if (status === 401 || status === 403) return build("auth", extra);
+	if (!Number.isInteger(status) || status < 100 || status > 599) {
+		return build("unknown");
+	}
+	const extra = {
+		status,
+		...(retryAfterMs === undefined || !Number.isFinite(retryAfterMs) || retryAfterMs < 0
+			? {}
+			: { retryAfterMs }),
+	};
+	if (status === 401) return build("auth", extra);
+	if (status === 403) return build("permission", extra);
 	if (status === 404) return build("not-found", extra);
-	if (status === 408) return build("network", extra);
+	if (status === 408) return build("retryable", extra);
 	if (status === 429) return build("rate-limit", extra);
 	if (status === 502 || status === 503 || status === 504) return build("retryable", extra);
 	if (status >= 500) return build("retryable", extra);
@@ -218,21 +228,51 @@ function asRecord(value: unknown): ErrorLike | null {
 	return typeof value === "object" && value !== null ? (value as ErrorLike) : null;
 }
 
-function extractCode(error: unknown): string | undefined {
+function codeOf(record: ErrorLike): string | undefined {
+	for (const value of [record.code, record.errorCode]) {
+		if (typeof value === "string" && value.trim()) return value.trim().toUpperCase();
+	}
+	return undefined;
+}
+
+/**
+ * Find a string error code in the shapes the request layer produces:
+ * the exception struct itself in `data`, a whole `_result` struct in
+ * `data` whose exception field is not named `e` (e.g.
+ * `data.liffException.code`), or plain nested objects. Struct fields
+ * are non-enumerable accessors, so known exception field names are
+ * probed directly as well as enumerable keys. Depth-bounded.
+ */
+function extractCode(error: unknown, depth = 0): string | undefined {
 	if (typeof error === "string") {
-		return /^[A-Z][A-Z0-9_]+$/.test(error) ? error : undefined;
+		const normalized = error.trim().toUpperCase();
+		return /^[A-Z][A-Z0-9_]+$/.test(normalized) ? normalized : undefined;
 	}
 	const record = asRecord(error);
-	if (!record) return undefined;
-	if (typeof record.code === "string") return record.code;
-	if (typeof record.errorCode === "string") return record.errorCode;
-	// InternalError carries the thrift exception struct in `data`.
-	const data = asRecord(record.data);
-	if (data) {
-		if (typeof data.code === "string") return data.code;
-		if (typeof data.errorCode === "string") return data.errorCode;
-		const nested = asRecord(data.e);
-		if (nested && typeof nested.code === "string") return nested.code;
+	if (!record || depth > 4) return undefined;
+	const direct = codeOf(record);
+	if (direct) return direct;
+	const candidates: unknown[] = [record.data, record.e];
+	for (const key of Object.keys(record)) candidates.push((record as Record<string, unknown>)[key]);
+	for (const key of [
+		"liffException",
+		"talkException",
+		"squareException",
+		"channelException",
+		"exception",
+	]) {
+		try {
+			candidates.push((record as Record<string, unknown>)[key]);
+		} catch {
+			// A throwing accessor must not break classification.
+		}
+	}
+	for (const candidate of candidates) {
+		if (candidate === error) continue;
+		const nested = asRecord(candidate);
+		if (!nested) continue;
+		const code = codeOf(nested) ?? extractCode(nested, depth + 1);
+		if (code) return code;
 	}
 	return undefined;
 }
@@ -247,8 +287,19 @@ function extractCode(error: unknown): string | undefined {
 export function classifyError(error: unknown): ClassifiedError {
 	const code = extractCode(error);
 	const record = asRecord(error);
-	const status = typeof record?.status === "number" ? record.status : undefined;
-	const retryAfterMs = typeof record?.retryAfterMs === "number" ? record.retryAfterMs : undefined;
+	const status =
+		typeof record?.status === "number" &&
+		Number.isInteger(record.status) &&
+		record.status >= 100 &&
+		record.status <= 599
+			? record.status
+			: undefined;
+	const retryAfterMs =
+		typeof record?.retryAfterMs === "number" &&
+		Number.isFinite(record.retryAfterMs) &&
+		record.retryAfterMs >= 0
+			? record.retryAfterMs
+			: undefined;
 	if (code !== undefined) {
 		const classified = classifyServerErrorCode(code);
 		if (status !== undefined) classified.status = status;

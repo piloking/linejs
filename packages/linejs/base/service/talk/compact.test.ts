@@ -64,6 +64,7 @@ test("decodeCompactMessageResponse reads success body", () => {
 		sequenceId: 7,
 		messageId: 1234567890123n,
 		createdTime: 1710000000,
+		createdTimeMs: 1710000000000n,
 	});
 });
 

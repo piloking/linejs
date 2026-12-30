@@ -3,7 +3,7 @@ import { LINEStruct, type NestedArray, type ProtocolKey } from "../../thrift/mod
 import type * as LINETypes from "@evex-dev/linejs-types";
 import { InternalError } from "../../core/utils/error.ts";
 import type { BaseClient } from "../../core/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 import type { LooseType } from "../../types.ts";
 
 export class LiffService implements BaseService {
@@ -13,7 +13,6 @@ export class LiffService implements BaseService {
 	liffTokenCache: { [key: string]: string } = {};
 	requestPath = "/LIFF1";
 	protocolType: ProtocolKey = 4;
-	errorName = "LiffServiceError";
 	liffId = "2006747340-AoraPvdD";
 	csrfRegExp = /<input type="hidden" name="__csrf" id="__csrf" value="(.*?)">/;
 
@@ -31,10 +30,8 @@ export class LiffService implements BaseService {
 		liffId: string;
 		lang?: string;
 	}): Promise<LINETypes.LiffViewResponse> {
-		const { chatMid, liffId, lang } = {
-			lang: "ja_JP",
-			...options,
-		};
+		const { chatMid, liffId } = options;
+		const lang = options.lang ?? "ja_JP";
 
 		// LiffContext union fid 1 is LiffNoneContext (empty struct).
 		// The writer omits empty struct fields, so [12, 1, []] would
@@ -75,26 +72,38 @@ export class LiffService implements BaseService {
 		);
 	}
 	async getLiffViewWithoutUserContext(
-		...param: Parameters<typeof LINEStruct.getLiffViewWithoutUserContext_args>
+		param: Parameters<typeof LINEStruct.getLiffViewWithoutUserContext_args>[0] = {} as Parameters<
+			typeof LINEStruct.getLiffViewWithoutUserContext_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.getLiffViewWithoutUserContext_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.getLiffViewWithoutUserContext_args(...param),
+			LINEStruct.getLiffViewWithoutUserContext_args(param),
 			"getLiffViewWithoutUserContext",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async issueSubLiffView(
-		...param: Parameters<typeof LINEStruct.issueSubLiffView_args>
+		param: Parameters<typeof LINEStruct.issueSubLiffView_args>[0] = {} as Parameters<
+			typeof LINEStruct.issueSubLiffView_args
+		>[0],
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<LINETypes.issueSubLiffView_result["success"]> {
 		return await this.client.request.request(
-			LINEStruct.issueSubLiffView_args(...param),
+			LINEStruct.issueSubLiffView_args(param),
 			"issueSubLiffView",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 	/**
@@ -106,20 +115,21 @@ export class LiffService implements BaseService {
 		lang?: string;
 		tryConsent?: boolean;
 	}): Promise<string> {
-		const { chatMid, liffId, lang, tryConsent } = {
-			lang: "ja_JP",
-			tryConsent: true,
-			...options,
-		};
+		const { chatMid, liffId } = options;
+		const lang = options.lang ?? "ja_JP";
+		const tryConsent = options.tryConsent ?? true;
 		try {
 			const liff = await this.issueLiffView({
 				liffId,
 				chatMid,
 				lang,
 			});
+			if (typeof liff.accessToken !== "string" || !liff.accessToken) {
+				throw new InternalError("LiffServiceError", "issueLiffView returned no accessToken");
+			}
 			return liff.accessToken;
 		} catch (e) {
-			if ((e as InternalError).data) {
+			if (e instanceof InternalError && e.data && Object.keys(e.data).length) {
 				const error = e as InternalError;
 
 				this.client.log("liff-error", { ...error.data });
@@ -144,8 +154,12 @@ export class LiffService implements BaseService {
 				}
 			}
 			throw new InternalError(
-				this.errorName,
-				`Failed to get LiffToken: ${liffId}${chatMid ? "@" + chatMid : ""}`,
+				"LiffServiceError",
+				`Failed to get LiffToken: ${liffId}${chatMid ? "@" + chatMid : ""}: ${
+					e instanceof Error ? e.message : String(e)
+				}`,
+				e instanceof InternalError ? e.data : {},
+				{ cause: e },
 			);
 		}
 	}
@@ -160,11 +174,9 @@ export class LiffService implements BaseService {
 		forceIssue?: boolean;
 	}): Promise<LooseType> {
 		let token: string;
-		const { to, messages, tryConsent, forceIssue } = {
-			tryConsent: true,
-			forceIssue: false,
-			...options,
-		};
+		const { to, messages } = options;
+		const tryConsent = options.tryConsent ?? true;
+		const forceIssue = options.forceIssue ?? false;
 		if (!this.liffTokenCache[to] || forceIssue) {
 			token = await this.getLiffToken({
 				chatMid: to,
@@ -189,14 +201,23 @@ export class LiffService implements BaseService {
 			method: "POST",
 			body: payload,
 			headers: liffHeaders,
+			signal: AbortSignal.timeout(this.client.config.timeout),
 		});
 
-		const responseBody = await response.json();
+		let responseBody: LooseType;
+		try {
+			responseBody = await response.json();
+		} catch {
+			responseBody = undefined;
+		}
 		if (!response.ok) {
+			// A cached token may have expired; drop it so the next
+			// call re-issues instead of failing forever.
+			delete this.liffTokenCache[to];
 			throw new InternalError(
-				this.errorName,
-				`Failed to send Liff message: ${response.statusText}`,
-				responseBody,
+				"LiffServiceError",
+				`Failed to send Liff message: HTTP ${response.status} ${response.statusText}`,
+				responseBody ?? { status: response.status },
 			);
 		}
 		return responseBody;
@@ -219,6 +240,7 @@ export class LiffService implements BaseService {
 			method: "POST",
 			body: payload,
 			headers,
+			signal: AbortSignal.timeout(this.client.config.timeout),
 		});
 		return response.ok;
 	}
@@ -235,9 +257,23 @@ export class LiffService implements BaseService {
 			"X-Line-Application": this.client.request.systemType as string,
 		};
 
+		// consentUrl is server-supplied and the request carries the
+		// auth token: only send it to LINE's own hosts over https.
+		let consentHost: string;
+		try {
+			const url = new URL(consentUrl);
+			if (url.protocol !== "https:") return false;
+			consentHost = url.hostname;
+		} catch {
+			return false;
+		}
+		if (!/(^|\.)line\.me$/.test(consentHost) && !/(^|\.)line-apps\.com$/.test(consentHost)) {
+			return false;
+		}
 		const response = await this.client.fetch(consentUrl, {
 			method: "GET",
 			headers,
+			signal: AbortSignal.timeout(this.client.config.timeout),
 		});
 
 		if (response.ok) {
@@ -255,6 +291,7 @@ export class LiffService implements BaseService {
 				headers["referer"] = consentUrl;
 				const authResponse = await this.client.fetch(LiffService.AUTH_CONSENT_URL, {
 					method: "POST",
+					signal: AbortSignal.timeout(this.client.config.timeout),
 					body: `${allPermission.map((e) => "allPermission=" + e).join("&")}&${approvedPermission
 						.map((e) => "approvedPermission=" + e)
 						.join("&")}&__WLS=&channelId=${channelId}&__csrf=${csrfToken}&allow=true`,

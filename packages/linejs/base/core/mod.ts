@@ -288,7 +288,13 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 	}
 
 	log(type: string, data: Record<string, LooseType>) {
-		this.emit("log", { type, data });
+		// A throwing log listener must never break the operation
+		// being logged (request/push/polling all rely on this).
+		try {
+			this.emit("log", { type, data });
+		} catch {
+			// Logging is best-effort.
+		}
 	}
 	getToType(mid: string): number | null {
 		const typeMapping: { [key: string]: number } = {
@@ -301,7 +307,7 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 			v: 6,
 			t: 7,
 		};
-		return typeMapping[mid[0]] ?? null;
+		return mid ? (typeMapping[mid[0]] ?? null) : null;
 	}
 	reqseqs?: Record<string, number>;
 	#reqseqQueue: Promise<void> = Promise.resolve();
@@ -316,7 +322,12 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 						? (stored as Record<string, number>)
 						: {};
 			}
-			if (!this.reqseqs[name]) {
+			const storedSeq = this.reqseqs[name];
+			if (
+				typeof storedSeq !== "number" ||
+				!Number.isSafeInteger(storedSeq) ||
+				storedSeq < 0
+			) {
 				this.reqseqs[name] = 0;
 			}
 			const seq = this.reqseqs[name];
@@ -353,7 +364,9 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 	};
 
 	/**
-	 * returns polling client.
+	 * Returns the shared polling client (the same instance as
+	 * `this.poll`; despite the name nothing new is created).
+	 * @deprecated Use `client.poll` directly.
 	 */
 	createPolling(): Polling {
 		return this.poll;
@@ -367,18 +380,29 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 	 * ```
 	 */
 	static jsonReplacer(k: LooseType, v: LooseType): LooseType {
+		const SECRET_KEYS = new Set([
+			"x-line-access",
+			"x-lt",
+			"x-lcs",
+			"x-line-next-access",
+			"authtoken",
+			"accesstoken",
+			"refreshtoken",
+			"channelaccesstoken",
+			"authorization",
+		]);
+		if (typeof k === "string" && SECRET_KEYS.has(k.toLowerCase()) && v != null) {
+			return "[AuthToken]";
+		}
+		if (v === null || v === undefined) return v;
 		if (typeof v === "bigint") {
 			//@ts-expect-error https://developer.mozilla.org/ja/docs/Web/JavaScript/Reference/Global_Objects/JSON/rawJSON
 			return JSON.rawJSON(v.toString());
 		}
 		if (typeof v === "string") {
-			const midType = v.match(/([ucrpmst])[0123456789abcdef]{32}/);
-			if (midType && midType[1]) {
-				return `[${midType[1].toUpperCase()} mid]`;
-			}
-			if (k === "x-line-access" || k === "x-lt" || k === "x-lcs") {
-				return `[AuthToken]`;
-			}
+			const midType = v.match(/^([ucrpmstv])[0123456789abcdef]{32}$/);
+			if (midType) return `[${midType[1].toUpperCase()} mid]`;
+			return v;
 		}
 		if (typeof v === "object") {
 			if (Array.isArray(v)) {
@@ -394,26 +418,39 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 					.map((e) => Number(e).toString(16).padStart(2, "0"))
 					.join(" ")}>`;
 			}
-			if (v instanceof Blob) {
+			if (typeof Blob !== "undefined" && v instanceof Blob) {
 				return `Blob[${v.size}]@${v.type}`;
 			}
-
+			if (v instanceof Map) {
+				const out: LooseType = {};
+				for (const [key, value] of v) {
+					const keyText = String(BaseClient.jsonReplacer("", String(key)));
+					out[keyText] = BaseClient.jsonReplacer(keyText, value);
+				}
+				return out;
+			}
+			if (v instanceof Set) {
+				return [...v].map((item) => BaseClient.jsonReplacer("", item));
+			}
+			// ThriftStruct (v4): log its plain view instead of {}.
+			if (typeof v.$toPlain === "function") {
+				return BaseClient.jsonReplacer("", v.$toPlain());
+			}
 			const newObj: LooseType = {};
 			let midCount = 0;
-			for (const key in v) {
-				if (Object.prototype.hasOwnProperty.call(v, key)) {
-					const value = v[key];
-					const midType = key.match(/(.)[0123456789abcdef]{32}/);
-					if (midType && midType[1]) {
-						midCount++;
-						newObj[`[${midType[1].toUpperCase()} mid ${midCount}]`] = value;
-					} else {
-						newObj[key] = value;
-					}
+			for (const key of Object.keys(v)) {
+				const value = v[key];
+				const midType = key.match(/^([ucrpmstv])[0123456789abcdef]{32}$/);
+				if (midType) {
+					midCount++;
+					newObj[`[${midType[1].toUpperCase()} mid ${midCount}]`] = value;
+				} else {
+					newObj[key] = value;
 				}
 			}
 			return newObj;
 		}
 		return v;
 	}
+
 }

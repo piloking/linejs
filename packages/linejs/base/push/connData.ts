@@ -50,7 +50,7 @@ export class LegyH2PingFrame extends LegyH2Frame {
 		this.pingId = pingId;
 	}
 	ackPacket(): Uint8Array {
-		if (this.pingId === undefined) throw new Error("push frame: ping ack without pingId");
+		if (this.pingId === undefined) throw new Error("Missing pingId");
 		if (!Number.isInteger(this.pingId) || this.pingId < 0 || this.pingId > 0xffff) {
 			throw new RangeError(`push frame: pingId out of range: ${this.pingId}`);
 		}

@@ -32,7 +32,27 @@ export const DEFAULT_RETRY_POLICY: RetryPolicy = {
 
 export function resolveRetryPolicy(policy?: Partial<RetryPolicy> | false): RetryPolicy | null {
 	if (policy === false) return null;
-	return { ...DEFAULT_RETRY_POLICY, ...policy };
+	const resolved = { ...DEFAULT_RETRY_POLICY, ...policy };
+	validateRetryPolicy(resolved);
+	return resolved;
+}
+
+/** Reject policies that would loop forever or sleep nonsensically. */
+export function validateRetryPolicy(policy: RetryPolicy): void {
+	if (!Number.isInteger(policy.maxAttempts) || policy.maxAttempts < 1) {
+		throw new RangeError("retry maxAttempts must be a positive integer");
+	}
+	for (const [name, value] of [
+		["baseDelayMs", policy.baseDelayMs],
+		["maxDelayMs", policy.maxDelayMs],
+	] as const) {
+		if (!Number.isFinite(value) || value < 0) {
+			throw new RangeError(`retry ${name} must be a finite non-negative number`);
+		}
+	}
+	if (policy.jitter !== "full" && policy.jitter !== "none") {
+		throw new RangeError('retry jitter must be "full" or "none"');
+	}
 }
 
 /**
@@ -44,9 +64,8 @@ export function parseRetryAfter(
 	now: number = Date.now(),
 ): number | undefined {
 	if (!value) return undefined;
-	const seconds = Number(value);
-	if (Number.isFinite(seconds)) {
-		return Math.max(0, seconds * 1000);
+	if (/^\d+$/.test(value.trim())) {
+		return Number(value.trim()) * 1000;
 	}
 	const date = Date.parse(value);
 	if (!Number.isNaN(date)) {
@@ -67,9 +86,14 @@ export function computeRetryDelay(
 	retryAfterMs?: number,
 	random: () => number = Math.random,
 ): number {
-	const backoff = Math.min(policy.maxDelayMs, policy.baseDelayMs * 2 ** Math.max(0, attempt - 1));
+	validateRetryPolicy(policy);
+	const safeAttempt = Number.isFinite(attempt) ? Math.max(1, Math.trunc(attempt)) : 1;
+	const backoff = Math.min(
+		policy.maxDelayMs,
+		policy.baseDelayMs * 2 ** Math.max(0, safeAttempt - 1),
+	);
 	const jittered = policy.jitter === "full" ? backoff * random() : backoff;
-	if (retryAfterMs !== undefined) {
+	if (retryAfterMs !== undefined && Number.isFinite(retryAfterMs) && retryAfterMs >= 0) {
 		return Math.min(policy.maxDelayMs, Math.max(jittered, retryAfterMs));
 	}
 	return jittered;
@@ -109,7 +133,7 @@ export function isIdempotentMethodName(methodName: string): boolean {
 			methodName === prefix ||
 			(methodName.startsWith(prefix) &&
 				methodName.length > prefix.length &&
-				methodName[prefix.length] === methodName[prefix.length].toUpperCase()),
+				/^[A-Z]$/.test(methodName[prefix.length])),
 	);
 }
 
@@ -167,6 +191,7 @@ export async function withRetry<T>(
 	options: WithRetryOptions,
 ): Promise<T> {
 	const { policy } = options;
+	validateRetryPolicy(policy);
 	const shouldRetry = options.shouldRetry ?? defaultShouldRetry;
 	const sleep =
 		options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
