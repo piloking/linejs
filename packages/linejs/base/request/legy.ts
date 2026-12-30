@@ -91,9 +91,14 @@ export class LegyEncryptedTransport {
 		let decrypted = await this.#decrypt(responseBody);
 		if ((leInt & 4) === 4) decrypted = decrypted.subarray(1);
 		const decoded = decodeLegyHeaders(decrypted);
+		const parsedStatus = Number.parseInt(decoded.headers["x-lc"] ?? "", 10);
 		const status =
-			decoded.headers["x-lc"] && decoded.headers["x-lc"] !== "200"
-				? Number.parseInt(decoded.headers["x-lc"], 10)
+			decoded.headers["x-lc"] &&
+			decoded.headers["x-lc"] !== "200" &&
+			Number.isInteger(parsedStatus) &&
+			parsedStatus >= 200 &&
+			parsedStatus <= 599
+				? parsedStatus
 				: response.status;
 		const headers = new Headers(response.headers);
 		for (const [key, value] of Object.entries(decoded.headers)) {
@@ -101,7 +106,7 @@ export class LegyEncryptedTransport {
 		}
 		headers.set("content-type", "application/x-thrift");
 		return new Response(decoded.data.slice().buffer, {
-			status: Number.isFinite(status) ? status : response.status,
+			status,
 			headers,
 		});
 	}
@@ -167,21 +172,35 @@ export function decodeLegyHeaders(data: Uint8Array): {
 } {
 	let offset = 0;
 	const readU16 = () => {
+		if (offset + 2 > data.length) throw new Error("legy headers are truncated");
 		const value = (data[offset] << 8) | data[offset + 1];
 		offset += 2;
 		return value;
 	};
+	const readBytes = (length: number) => {
+		if (offset + length > data.length) throw new Error("legy headers are truncated");
+		const value = data.subarray(offset, offset + length);
+		offset += length;
+		return value;
+	};
 	const dataLength = readU16() + 2;
+	if (dataLength > data.length) throw new Error("legy header length exceeds the payload");
 	const count = readU16();
 	const headers: Record<string, string> = {};
 	for (let i = 0; i < count; i++) {
-		const keyLength = readU16();
-		const key = utf8Decode(data.subarray(offset, offset + keyLength));
-		offset += keyLength;
-		const valueLength = readU16();
-		const value = utf8Decode(data.subarray(offset, offset + valueLength));
-		offset += valueLength;
-		headers[key] = value;
+		const key = utf8Decode(readBytes(readU16()));
+		const value = utf8Decode(readBytes(readU16()));
+		// defineProperty so a "__proto__" header is stored, not swallowed
+		// by the prototype setter.
+		Object.defineProperty(headers, key, {
+			value,
+			enumerable: true,
+			writable: true,
+			configurable: true,
+		});
+	}
+	if (offset !== dataLength) {
+		throw new Error("legy header length does not match the decoded headers");
 	}
 	return { headers, data: data.subarray(dataLength) };
 }
@@ -274,9 +293,18 @@ function pkcs7Pad(buf: Uint8Array, blockSize: number): Uint8Array {
 
 function pkcs7Unpad(buf: Uint8Array): Uint8Array {
 	const size = buf[buf.length - 1];
-	return size > 0 && size <= 16 ? buf.subarray(0, buf.length - size) : buf;
+	if (!size || size > 16 || size > buf.length) {
+		throw new Error("invalid PKCS#7 padding in legy response");
+	}
+	for (let i = buf.length - size; i < buf.length; i++) {
+		if (buf[i] !== size) throw new Error("invalid PKCS#7 padding in legy response");
+	}
+	return buf.subarray(0, buf.length - size);
 }
 
 function u16be(value: number): Uint8Array {
+	if (!Number.isInteger(value) || value < 0 || value > 0xffff) {
+		throw new RangeError(`legy header field length ${value} does not fit in u16`);
+	}
 	return Uint8Array.of((value >> 8) & 0xff, value & 0xff);
 }

@@ -532,6 +532,7 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 			withInvitees: true,
 			withMembers: true,
 		});
+		if (!raw) throw new Error(`chat not found: ${chatMid}`);
 		return new Chat({ client: this, raw });
 	}
 

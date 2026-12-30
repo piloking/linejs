@@ -48,6 +48,8 @@ export class Conn {
 		error(err: LooseType): void;
 		renew(): void;
 	} {
+		// Single ordered queue: enqueue never overtakes queued chunks,
+		// and close flushes what is queued before ending the stream.
 		let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
 		let stream: ReadableStream<Uint8Array>;
 		let closed = false;
@@ -264,28 +266,33 @@ export class Conn {
 	}
 
 	onDataReceived(data: Uint8Array): void {
-		if (this.isNotFinished) {
-			const concat = new Uint8Array(this.cacheData.length + data.length);
-			concat.set(this.cacheData);
-			concat.set(data, this.cacheData.length);
-			data = concat;
-			this.isNotFinished = false;
+		// Frames may split anywhere, including inside the 3-byte
+		// header: buffer until a whole frame is present (audit #4).
+		let buffer = data;
+		if (this.cacheData.length) {
+			buffer = new Uint8Array(this.cacheData.length + data.length);
+			buffer.set(this.cacheData);
+			buffer.set(data, this.cacheData.length);
 			this.cacheData = new Uint8Array(0);
 		}
-		this.manager.log(`[H2][PUSH] receives packet. raw:${bytesToHex(data)}`, true);
-		// A chunk may end inside the 3-byte header or the payload;
-		// buffer the remainder instead of reading undefined bytes and
-		// killing the connection (audit #4).
-		while (data.length > 0) {
-			if (data.length < 3) break;
-			const { dt, dd, dl } = this.readPacketHeader(data);
-			if (dl > dd.length) break;
+		this.manager.log(`[H2][PUSH] receives packet. raw:${bytesToHex(buffer)}`, true);
+		for (;;) {
+			if (buffer.length < 3) {
+				// Copy: a subarray would retain the whole chunk.
+				this.cacheData = Uint8Array.from(buffer);
+				this.isNotFinished = buffer.length > 0;
+				return;
+			}
+			const { dt, dd, dl } = this.readPacketHeader(buffer);
+			if (dl > dd.length) {
+				this.cacheData = Uint8Array.from(buffer);
+				this.isNotFinished = true;
+				return;
+			}
+			this.isNotFinished = false;
 			this.onPacketReceived(dt, dd.subarray(0, dl));
-			data = dd.subarray(dl);
-		}
-		if (data.length > 0) {
-			this.isNotFinished = true;
-			this.cacheData = Uint8Array.from(data);
+			buffer = dd.subarray(dl);
+			if (buffer.length === 0) return;
 		}
 	}
 
@@ -313,7 +320,10 @@ export class Conn {
 				sendAck(packet.ackPacket());
 				this.manager.log(`[PUSH] send ping ack. pingId:${pingId}`, debugOnly);
 				this.manager.onPingCallback(pingId);
-			} else if (packet.pingType !== LegyH2PingFrameType.ACK) {
+			} else if (
+				packet.pingType !== LegyH2PingFrameType.ACK &&
+				packet.pingType !== LegyH2PingFrameType.NONE
+			) {
 				drop(`unknown ping type ${pingType}`);
 			}
 		} else if (dt === 3) {

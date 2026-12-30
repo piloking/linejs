@@ -1,4 +1,5 @@
 import { assert, test } from "vite-plus/test";
+import { assertRejects } from "../../test/assert.ts";
 import {
 	detectRevisionGap,
 	loadSyncData,
@@ -25,7 +26,7 @@ test("sync data round-trips through serialization, bigint-safe", () => {
 	assert.deepEqual(parseSyncData(42), null);
 });
 
-test("load/save go through the storage adapter and tolerate failures", async () => {
+test("load/save go through the storage adapter; load failures propagate", async () => {
 	const data = new Map<string, unknown>();
 	const storage = {
 		get: (key: string) => Promise.resolve(data.get(key)),
@@ -43,7 +44,7 @@ test("load/save go through the storage adapter and tolerate failures", async () 
 		get: () => Promise.reject(new Error("nope")),
 		set: () => Promise.reject(new Error("nope")),
 	};
-	assert.deepEqual(await loadSyncData(broken), null);
+	await assertRejects(() => loadSyncData(broken), /nope/);
 });
 
 test("detectRevisionGap finds jumps and ignores contiguous batches", () => {

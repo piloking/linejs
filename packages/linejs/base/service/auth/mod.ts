@@ -1,4 +1,13 @@
 // For Auth (login, refresh, etc)
+//
+// NOTE (path drift, unverified against the real server): several
+// methods here duplicate generated services at different paths
+// (reportRefreshedAccessToken, connectEapAccount, disconnectEapAccount,
+// verifyEapLogin, openSession, updatePassword, establishE2EESession).
+// AuthService uses /AS4 (refresh alone uses the tokenrefresh path);
+// the generated counterparts use their manifest endpoints. Which path
+// the server accepts for each is not established — do not "fix" one
+// side from the other without measuring.
 
 import {
 	createStruct,
@@ -11,13 +20,13 @@ import {
 	ThriftStruct,
 } from "../../thrift/mod.ts";
 import { type BaseClient, InternalError } from "../../core/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 
 export class AuthService implements BaseService {
 	client: BaseClient;
 	protocolType: ProtocolKey = 4;
 	requestPath = "/AS4";
-	errorName = "AuthServiceError";
+	#refreshPromise: Promise<void> | null = null;
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
@@ -25,12 +34,25 @@ export class AuthService implements BaseService {
 	/**
 	 * @description Try to refresh token.
 	 */
-	public async tryRefreshToken() {
+	public async tryRefreshToken(): Promise<void> {
+		// Single-flight: concurrent MUST_REFRESH responses share one
+		// refresh; parallel refreshes with a rotating token can fail
+		// or overwrite the newer token with an older result.
+		this.#refreshPromise ??= this.#tryRefreshToken().finally(() => {
+			this.#refreshPromise = null;
+		});
+		return this.#refreshPromise;
+	}
+
+	async #tryRefreshToken(): Promise<void> {
 		const refreshToken = await this.client.storage.get("refreshToken");
 		if (typeof refreshToken === "string") {
 			const RATR = await this.refresh({ request: { refreshToken } });
-			this.client.authToken = RATR.accessToken as string;
-			this.client.emit("update:authtoken", RATR.accessToken as string);
+			if (typeof RATR.accessToken !== "string" || !RATR.accessToken) {
+				throw new InternalError("RefreshError", "refresh response has no accessToken");
+			}
+			this.client.authToken = RATR.accessToken;
+			this.client.emit("update:authtoken", RATR.accessToken);
 			// The server may rotate the refresh token; persisting it is
 			// required, otherwise the next refresh reuses a stale token and
 			// fails.
@@ -49,6 +71,7 @@ export class AuthService implements BaseService {
 
 	async refresh(
 		param: StructInit<StructOf<"refresh_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"refresh_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("refresh_args", param),
@@ -56,11 +79,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			"/EXT/auth/tokenrefresh/v1",
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportRefreshedAccessToken(
 		param: StructInit<StructOf<"reportRefreshedAccessToken_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"reportRefreshedAccessToken_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("reportRefreshedAccessToken_args", param),
@@ -68,11 +95,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 	//
 	async connectEapAccount(
 		param: StructInit<StructOf<"connectEapAccount_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"connectEapAccount_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("connectEapAccount_args", param),
@@ -80,11 +111,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async disconnectEapAccount(
 		param: StructInit<StructOf<"disconnectEapAccount_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"disconnectEapAccount_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("disconnectEapAccount_args", param),
@@ -92,11 +127,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async openSession(
 		param: StructInit<StructOf<"openSession_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"openSession_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("openSession_args", param),
@@ -104,11 +143,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async verifyEapLogin(
 		param: StructInit<StructOf<"verifyEapLogin_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"verifyEapLogin_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("verifyEapLogin_args", param),
@@ -116,11 +159,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 	//
 	async updatePassword(
 		param: StructInit<StructOf<"updatePassword_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"updatePassword_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("updatePassword_args", param),
@@ -128,11 +175,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async establishE2EESession(
 		param: StructInit<StructOf<"establishE2EESession_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"establishE2EESession_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("establishE2EESession_args", param),
@@ -140,11 +191,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async issueTokenForAccountMigrationSettings(
 		param: StructInit<StructOf<"issueTokenForAccountMigrationSettings_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"issueTokenForAccountMigrationSettings_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("issueTokenForAccountMigrationSettings_args", param),
@@ -152,11 +207,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async openAuthSession(
 		param: StructInit<StructOf<"openAuthSession_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"openAuthSession_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("openAuthSession_args", param),
@@ -164,11 +223,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getAuthRSAKey(
 		param: StructInit<StructOf<"getAuthRSAKey_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getAuthRSAKey_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getAuthRSAKey_args", param),
@@ -176,11 +239,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async setIdentifier(
 		param: StructInit<StructOf<"setIdentifier_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"setIdentifier_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("setIdentifier_args", param),
@@ -188,11 +255,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateIdentifier(
 		param: StructInit<StructOf<"updateIdentifier_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"updateIdentifier_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("updateIdentifier_args", param),
@@ -200,11 +271,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async resendIdentifierConfirmation(
 		param: StructInit<StructOf<"resendIdentifierConfirmation_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"resendIdentifierConfirmation_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("resendIdentifierConfirmation_args", param),
@@ -212,11 +287,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async confirmIdentifier(
 		param: StructInit<StructOf<"confirmIdentifier_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"confirmIdentifier_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("confirmIdentifier_args", param),
@@ -224,11 +303,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async removeIdentifier(
 		param: StructInit<StructOf<"removeIdentifier_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"removeIdentifier_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("removeIdentifier_args", param),
@@ -236,11 +319,15 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async issueV3TokenForPrimary(
 		param: StructInit<StructOf<"issueV3TokenForPrimary_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"issueV3TokenForPrimary_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("issueV3TokenForPrimary_args", param),
@@ -248,10 +335,13 @@ export class AuthService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async logoutZ(...param: any[]): Promise<any> {
+	async logoutZ(isReRequest = false): Promise<unknown> {
 		const payload = Uint8Array.from([
 			0x82, 0x21, 0x00, 0x07, 0x6c, 0x6f, 0x67, 0x6f, 0x75, 0x74, 0x5a, 0x00,
 		]);
@@ -261,6 +351,7 @@ export class AuthService implements BaseService {
 			method: "POST",
 			headers: reqClient.getHeader("POST"),
 			body: payload,
+			signal: AbortSignal.timeout(this.client.config.timeout),
 		});
 		const nextToken = response.headers.get("x-line-next-access");
 		if (nextToken) this.client.emit("update:authtoken", nextToken);
@@ -299,6 +390,17 @@ export class AuthService implements BaseService {
 				e,
 			);
 		}
+		if (isRefresh) {
+			if (isReRequest) {
+				throw new InternalError(
+					"RequestError",
+					"logoutZ -> MUST_REFRESH_V3_TOKEN after refresh",
+					e,
+				);
+			}
+			await this.tryRefreshToken();
+			return this.logoutZ(true);
+		}
 		const result = typeof success !== "undefined" ? success : true;
 		const base = this.client;
 		if (base) {
@@ -325,8 +427,9 @@ export class AuthService implements BaseService {
 				delete base.authToken;
 			} catch (_) {}
 		}
+		// Stop the reconnect/fallback loops, not just the streams.
 		try {
-			this.client = undefined as unknown as BaseClient;
+			base.poll?.stopLegyPusher?.();
 		} catch (_) {}
 		return result;
 	}

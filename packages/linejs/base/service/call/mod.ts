@@ -7,18 +7,18 @@ import {
 	type ProtocolKey,
 } from "../../thrift/mod.ts";
 import type { BaseClient } from "../../core/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 
 export class CallService implements BaseService {
 	client: BaseClient;
 	protocolType: ProtocolKey = 4;
 	requestPath = "/V4";
-	errorName = "CallServiceError";
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
 	async acquireCallRoute(
 		param: StructInit<StructOf<"acquireCallRoute_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"acquireCallRoute_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("acquireCallRoute_args", param),
@@ -26,11 +26,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async acquireOACallRoute(
 		param: StructInit<StructOf<"acquireOACallRoute_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"acquireOACallRoute_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("acquireOACallRoute_args", param),
@@ -38,11 +42,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async lookupPaidCall(
 		param: StructInit<StructOf<"lookupPaidCall_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"lookupPaidCall_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("lookupPaidCall_args", param),
@@ -50,11 +58,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async acquirePaidCallRoute(
 		param: StructInit<StructOf<"acquirePaidCallRoute_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"acquirePaidCallRoute_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("acquirePaidCallRoute_args", param),
@@ -62,11 +74,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async acquireGroupCallRoute(
 		param: StructInit<StructOf<"acquireGroupCallRoute_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"acquireGroupCallRoute_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("acquireGroupCallRoute_args", param),
@@ -74,11 +90,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getGroupCall(
 		param: StructInit<StructOf<"getGroupCall_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getGroupCall_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getGroupCall_args", param),
@@ -86,11 +106,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async inviteIntoGroupCall(
 		param: StructInit<StructOf<"inviteIntoGroupCall_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("inviteIntoGroupCall_args", param),
@@ -98,11 +122,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getGroupCallUrls(
 		param: StructInit<StructOf<"getGroupCallUrls_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getGroupCallUrls_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getGroupCallUrls_args", param),
@@ -110,11 +138,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async createGroupCallUrl(
 		param: StructInit<StructOf<"createGroupCallUrl_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"createGroupCallUrl_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("createGroupCallUrl_args", param),
@@ -122,11 +154,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async deleteGroupCallUrl(
 		param: StructInit<StructOf<"deleteGroupCallUrl_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"deleteGroupCallUrl_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("deleteGroupCallUrl_args", param),
@@ -134,11 +170,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateGroupCallUrl(
 		param: StructInit<StructOf<"updateGroupCallUrl_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"updateGroupCallUrl_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("updateGroupCallUrl_args", param),
@@ -146,11 +186,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getGroupCallUrlInfo(
 		param: StructInit<StructOf<"getGroupCallUrlInfo_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getGroupCallUrlInfo_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getGroupCallUrlInfo_args", param),
@@ -158,11 +202,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async joinChatByCallUrl(
 		param: StructInit<StructOf<"joinChatByCallUrl_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"joinChatByCallUrl_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("joinChatByCallUrl_args", param),
@@ -170,11 +218,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async kickoutFromGroupCall(
 		param: StructInit<StructOf<"kickoutFromGroupCall_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"kickoutFromGroupCall_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("kickoutFromGroupCall_args", param),
@@ -182,11 +234,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async startPhotobooth(
 		param: StructInit<StructOf<"startPhotobooth_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"startPhotobooth_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("startPhotobooth_args", param),
@@ -194,11 +250,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async usePhotoboothTicket(
 		param: StructInit<StructOf<"usePhotoboothTicket_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"usePhotoboothTicket_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("usePhotoboothTicket_args", param),
@@ -206,11 +266,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getPhotoboothBalance(
 		param: StructInit<StructOf<"getPhotoboothBalance_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getPhotoboothBalance_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getPhotoboothBalance_args", param),
@@ -218,11 +282,15 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getCallStatus(
 		param: StructInit<StructOf<"getCallStatus_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getCallStatus_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getCallStatus_args", param),
@@ -230,6 +298,9 @@ export class CallService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 }

@@ -6,7 +6,7 @@ import {
 	type StructOf,
 	thriftEnumValue,
 } from "../../thrift/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
 import type { ContentType } from "@evex-dev/linejs-types/struct_types";
 import {
@@ -26,7 +26,6 @@ export class TalkService implements BaseService {
 	client: BaseClient;
 	protocolType: ProtocolKey = 4;
 	requestPath = "/S4";
-	errorName = "TalkServiceError";
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
@@ -51,14 +50,11 @@ export class TalkService implements BaseService {
 			timeout?: number;
 		} = {},
 	): Promise<NonNullable<StructOf<"sync_result">["success"]>> {
-		const { limit, revision, individualRev, globalRev, timeout } = {
-			limit: 100,
-			revision: 0,
-			globalRev: 0,
-			individualRev: 0,
-			timeout: this.client.config.longTimeout,
-			...options,
-		};
+		const limit = options.limit ?? 100;
+		const revision = options.revision ?? 0;
+		const globalRev = options.globalRev ?? 0;
+		const individualRev = options.individualRev ?? 0;
+		const timeout = options.timeout ?? this.client.config.longTimeout;
 		return await this.client.request.request(
 			createStruct("sync_args", {
 				request: {
@@ -177,8 +173,7 @@ export class TalkService implements BaseService {
 				String(error.data?.code ?? "").includes("E2EE") &&
 				typeof e2ee === "undefined"
 			) {
-				options.e2ee = true;
-				return this.sendMessage(options);
+				return this.sendMessage({ ...options, e2ee: true });
 			} else {
 				throw error;
 			}
@@ -294,6 +289,7 @@ export class TalkService implements BaseService {
 
 	async getProfile(
 		param: StructInit<StructOf<"getProfile_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getProfile_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getProfile_args", param),
@@ -301,11 +297,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSettings(
 		param: StructInit<StructOf<"getSettings_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getSettings_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getSettings_args", param),
@@ -313,31 +313,47 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async sendChatChecked(param: StructInit<StructOf<"sendChatChecked_args">> = {}): Promise<void> {
+	async sendChatChecked(
+		param: StructInit<StructOf<"sendChatChecked_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("sendChatChecked_args", param),
 			"sendChatChecked",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async unsendMessage(param: StructInit<StructOf<"unsendMessage_args">> = {}): Promise<void> {
+	async unsendMessage(
+		param: StructInit<StructOf<"unsendMessage_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("unsendMessage_args", param),
 			"unsendMessage",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async deleteOtherFromChat(
 		param: StructInit<StructOf<"deleteOtherFromChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"deleteOtherFromChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("deleteOtherFromChat_args", param),
@@ -345,6 +361,9 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -368,6 +387,7 @@ export class TalkService implements BaseService {
 
 	async cancelChatInvitation(
 		param: StructInit<StructOf<"cancelChatInvitation_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"cancelChatInvitation_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("cancelChatInvitation_args", param),
@@ -375,11 +395,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async deleteSelfFromChat(
 		param: StructInit<StructOf<"deleteSelfFromChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"deleteSelfFromChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("deleteSelfFromChat_args", param),
@@ -387,11 +411,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async acceptChatInvitation(
 		param: StructInit<StructOf<"acceptChatInvitation_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"acceptChatInvitation_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("acceptChatInvitation_args", param),
@@ -399,11 +427,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reissueChatTicket(
 		param: StructInit<StructOf<"reissueChatTicket_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"reissueChatTicket_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("reissueChatTicket_args", param),
@@ -411,11 +443,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findChatByTicket(
 		param: StructInit<StructOf<"findChatByTicket_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"findChatByTicket_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("findChatByTicket_args", param),
@@ -423,11 +459,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async acceptChatInvitationByTicket(
 		param: StructInit<StructOf<"acceptChatInvitationByTicket_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"acceptChatInvitationByTicket_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("acceptChatInvitationByTicket_args", param),
@@ -435,11 +475,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateChat(
 		param: StructInit<StructOf<"updateChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"updateChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("updateChat_args", param),
@@ -447,11 +491,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getAllContactIds(
 		param: StructInit<StructOf<"getAllContactIds_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getAllContactIds_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getAllContactIds_args", param),
@@ -459,11 +507,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getBlockedContactIds(
 		param: StructInit<StructOf<"getBlockedContactIds_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getBlockedContactIds_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getBlockedContactIds_args", param),
@@ -471,11 +523,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getBlockedRecommendationIds(
 		param: StructInit<StructOf<"getBlockedRecommendationIds_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getBlockedRecommendationIds_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getBlockedRecommendationIds_args", param),
@@ -483,21 +539,31 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async sendPostback(param: StructInit<StructOf<"sendPostback_args">> = {}): Promise<void> {
+	async sendPostback(
+		param: StructInit<StructOf<"sendPostback_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("sendPostback_args", param),
 			"sendPostback",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getMessageBoxes(
 		param: StructInit<StructOf<"getMessageBoxes_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getMessageBoxes_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getMessageBoxes_args", param),
@@ -505,11 +571,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getChatRoomAnnouncementsBulk(
 		param: StructInit<StructOf<"getChatRoomAnnouncementsBulk_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("getChatRoomAnnouncementsBulk_args", param),
@@ -517,11 +587,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getChatRoomAnnouncements(
 		param: StructInit<StructOf<"getChatRoomAnnouncements_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getChatRoomAnnouncements_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getChatRoomAnnouncements_args", param),
@@ -529,11 +603,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async removeChatRoomAnnouncement(
 		param: StructInit<StructOf<"removeChatRoomAnnouncement_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("removeChatRoomAnnouncement_args", param),
@@ -541,11 +619,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async createChatRoomAnnouncement(
 		param: StructInit<StructOf<"createChatRoomAnnouncement_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"createChatRoomAnnouncement_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("createChatRoomAnnouncement_args", param),
@@ -553,21 +635,31 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async leaveRoom(param: StructInit<StructOf<"leaveRoom_args">> = {}): Promise<void> {
+	async leaveRoom(
+		param: StructInit<StructOf<"leaveRoom_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("leaveRoom_args", param),
 			"leaveRoom",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getRoomsV2(
 		param: StructInit<StructOf<"getRoomsV2_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getRoomsV2_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getRoomsV2_args", param),
@@ -575,11 +667,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async createRoomV2(
 		param: StructInit<StructOf<"createRoomV2_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"createRoomV2_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("createRoomV2_args", param),
@@ -587,11 +683,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getCountries(
 		param: StructInit<StructOf<"getCountries_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getCountries_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getCountries_args", param),
@@ -599,11 +699,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async acquireEncryptedAccessToken(
 		param: StructInit<StructOf<"acquireEncryptedAccessToken_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"acquireEncryptedAccessToken_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("acquireEncryptedAccessToken_args", param),
@@ -611,31 +715,47 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async blockContact(param: StructInit<StructOf<"blockContact_args">> = {}): Promise<void> {
+	async blockContact(
+		param: StructInit<StructOf<"blockContact_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("blockContact_args", param),
 			"blockContact",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async unblockContact(param: StructInit<StructOf<"unblockContact_args">> = {}): Promise<void> {
+	async unblockContact(
+		param: StructInit<StructOf<"unblockContact_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("unblockContact_args", param),
 			"unblockContact",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getConfigurations(
 		param: StructInit<StructOf<"getConfigurations_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getConfigurations_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getConfigurations_args", param),
@@ -643,6 +763,9 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -667,14 +790,15 @@ export class TalkService implements BaseService {
 			revision: options.revision ?? 0,
 			syncReason: "INTERNAL",
 		});
-		const scheme = (configurations?.configMap as Record<string, string> | undefined)?.[
-			"function.square.left_square_members_webview.scheme"
-		];
+		const scheme = configurations?.configMap?.get(
+			"function.square.left_square_members_webview.scheme",
+		);
 		return scheme ? scheme : null;
 	}
 
 	async fetchOperations(
 		param: StructInit<StructOf<"fetchOperations_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"fetchOperations_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("fetchOperations_args", param),
@@ -682,11 +806,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getRepairElements(
 		param: StructInit<StructOf<"getRepairElements_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getRepairElements_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getRepairElements_args", param),
@@ -694,11 +822,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSettingsAttributes2(
 		param: StructInit<StructOf<"getSettingsAttributes2_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getSettingsAttributes2_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getSettingsAttributes2_args", param),
@@ -706,11 +838,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSettingsAttributes2(
 		param: StructInit<StructOf<"updateSettingsAttributes2_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"updateSettingsAttributes2_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("updateSettingsAttributes2_args", param),
@@ -718,11 +854,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async rejectChatInvitation(
 		param: StructInit<StructOf<"rejectChatInvitation_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"rejectChatInvitation_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("rejectChatInvitation_args", param),
@@ -730,11 +870,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getE2EEPublicKey(
 		param: StructInit<StructOf<"getE2EEPublicKey_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getE2EEPublicKey_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getE2EEPublicKey_args", param),
@@ -742,6 +886,9 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 	public async getE2EEPublicKeys(): Promise<
@@ -758,6 +905,7 @@ export class TalkService implements BaseService {
 
 	async registerE2EEPublicKey(
 		param: StructInit<StructOf<"registerE2EEPublicKey_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"registerE2EEPublicKey_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("registerE2EEPublicKey_args", param),
@@ -765,11 +913,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async registerE2EEGroupKey(
 		param: StructInit<StructOf<"registerE2EEGroupKey_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"registerE2EEGroupKey_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("registerE2EEGroupKey_args", param),
@@ -777,11 +929,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getE2EEGroupSharedKey(
 		param: StructInit<StructOf<"getE2EEGroupSharedKey_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getE2EEGroupSharedKey_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getE2EEGroupSharedKey_args", param),
@@ -789,11 +945,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getLastE2EEGroupSharedKey(
 		param: StructInit<StructOf<"getLastE2EEGroupSharedKey_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getLastE2EEGroupSharedKey_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getLastE2EEGroupSharedKey_args", param),
@@ -801,11 +961,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getLastE2EEPublicKeys(
 		param: StructInit<StructOf<"getLastE2EEPublicKeys_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getLastE2EEPublicKeys_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getLastE2EEPublicKeys_args", param),
@@ -813,11 +977,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async negotiateE2EEPublicKey(
 		param: StructInit<StructOf<"negotiateE2EEPublicKey_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"negotiateE2EEPublicKey_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("negotiateE2EEPublicKey_args", param),
@@ -825,6 +993,9 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -868,6 +1039,7 @@ export class TalkService implements BaseService {
 
 	async createChat(
 		param: StructInit<StructOf<"createChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"createChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("createChat_args", param),
@@ -875,11 +1047,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async setChatHiddenStatus(
 		param: StructInit<StructOf<"setChatHiddenStatus_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("setChatHiddenStatus_args", param),
@@ -887,11 +1063,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getFollowers(
 		param: StructInit<StructOf<"getFollowers_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getFollowers_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getFollowers_args", param),
@@ -899,11 +1079,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getFollowings(
 		param: StructInit<StructOf<"getFollowings_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getFollowings_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getFollowings_args", param),
@@ -911,41 +1095,63 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async removeFollower(param: StructInit<StructOf<"removeFollower_args">> = {}): Promise<void> {
+	async removeFollower(
+		param: StructInit<StructOf<"removeFollower_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("removeFollower_args", param),
 			"removeFollower",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async follow(param: StructInit<StructOf<"follow_args">> = {}): Promise<void> {
+	async follow(
+		param: StructInit<StructOf<"follow_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("follow_args", param),
 			"follow",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async unfollow(param: StructInit<StructOf<"unfollow_args">> = {}): Promise<void> {
+	async unfollow(
+		param: StructInit<StructOf<"unfollow_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("unfollow_args", param),
 			"unfollow",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async bulkFollow(
 		param: StructInit<StructOf<"bulkFollow_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"bulkFollow_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("bulkFollow_args", param),
@@ -953,11 +1159,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async decryptFollowEMid(
 		param: StructInit<StructOf<"decryptFollowEMid_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"decryptFollowEMid_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("decryptFollowEMid_args", param),
@@ -965,11 +1175,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getMessageReadRange(
 		param: StructInit<StructOf<"getMessageReadRange_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getMessageReadRange_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getMessageReadRange_args", param),
@@ -977,11 +1191,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getChatRoomBGMs(
 		param: StructInit<StructOf<"getChatRoomBGMs_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getChatRoomBGMs_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getChatRoomBGMs_args", param),
@@ -989,11 +1207,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateChatRoomBGM(
 		param: StructInit<StructOf<"updateChatRoomBGM_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"updateChatRoomBGM_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("updateChatRoomBGM_args", param),
@@ -1001,11 +1223,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async blockRecommendation(
 		param: StructInit<StructOf<"blockRecommendation_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("blockRecommendation_args", param),
@@ -1013,11 +1239,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async unblockRecommendation(
 		param: StructInit<StructOf<"unblockRecommendation_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("unblockRecommendation_args", param),
@@ -1025,11 +1255,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getRecommendationIds(
 		param: StructInit<StructOf<"getRecommendationIds_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getRecommendationIds_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getRecommendationIds_args", param),
@@ -1037,11 +1271,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getExtendedProfile(
 		param: StructInit<StructOf<"getExtendedProfile_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getExtendedProfile_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getExtendedProfile_args", param),
@@ -1049,11 +1287,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateExtendedProfileAttribute(
 		param: StructInit<StructOf<"updateExtendedProfileAttribute_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("updateExtendedProfileAttribute_args", param),
@@ -1061,11 +1303,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async setNotificationsEnabled(
 		param: StructInit<StructOf<"setNotificationsEnabled_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("setNotificationsEnabled_args", param),
@@ -1073,11 +1319,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async syncContacts(
 		param: StructInit<StructOf<"syncContacts_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"syncContacts_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("syncContacts_args", param),
@@ -1085,11 +1335,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findContactsByPhone(
 		param: StructInit<StructOf<"findContactsByPhone_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"findContactsByPhone_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("findContactsByPhone_args", param),
@@ -1097,11 +1351,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findContactByUserid(
 		param: StructInit<StructOf<"findContactByUserid_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"findContactByUserid_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("findContactByUserid_args", param),
@@ -1109,11 +1367,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateContactSetting(
 		param: StructInit<StructOf<"updateContactSetting_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("updateContactSetting_args", param),
@@ -1121,11 +1383,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async findContactByUserTicket(
 		param: StructInit<StructOf<"findContactByUserTicket_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"findContactByUserTicket_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("findContactByUserTicket_args", param),
@@ -1133,11 +1399,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async verifyQrcode(
 		param: StructInit<StructOf<"verifyQrcode_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"verifyQrcode_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("verifyQrcode_args", param),
@@ -1145,11 +1415,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportAbuseEx(
 		param: StructInit<StructOf<"reportAbuseEx_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"reportAbuseEx_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("reportAbuseEx_args", param),
@@ -1157,11 +1431,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateProfileAttributes(
 		param: StructInit<StructOf<"updateProfileAttributes_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("updateProfileAttributes_args", param),
@@ -1169,11 +1447,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async updateNotificationToken(
 		param: StructInit<StructOf<"updateNotificationToken_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("updateNotificationToken_args", param),
@@ -1181,21 +1463,31 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async tryFriendRequest(param: StructInit<StructOf<"tryFriendRequest_args">> = {}): Promise<void> {
+	async tryFriendRequest(
+		param: StructInit<StructOf<"tryFriendRequest_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("tryFriendRequest_args", param),
 			"tryFriendRequest",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async generateUserTicket(
 		param: StructInit<StructOf<"generateUserTicket_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"generateUserTicket_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("generateUserTicket_args", param),
@@ -1203,11 +1495,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getRecentFriendRequests(
 		param: StructInit<StructOf<"getRecentFriendRequests_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getRecentFriendRequests_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getRecentFriendRequests_args", param),
@@ -1215,21 +1511,31 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async resendPinCode(param: StructInit<StructOf<"resendPinCode_args">> = {}): Promise<void> {
+	async resendPinCode(
+		param: StructInit<StructOf<"resendPinCode_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("resendPinCode_args", param),
 			"resendPinCode",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async notifyRegistrationComplete(
 		param: StructInit<StructOf<"notifyRegistrationComplete_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("notifyRegistrationComplete_args", param),
@@ -1237,11 +1543,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getInstantNews(
 		param: StructInit<StructOf<"getInstantNews_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getInstantNews_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getInstantNews_args", param),
@@ -1249,11 +1559,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async changeVerificationMethod(
 		param: StructInit<StructOf<"changeVerificationMethod_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"changeVerificationMethod_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("changeVerificationMethod_args", param),
@@ -1261,11 +1575,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getChatEffectMetaList(
 		param: StructInit<StructOf<"getChatEffectMetaList_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getChatEffectMetaList_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getChatEffectMetaList_args", param),
@@ -1273,21 +1591,31 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async notifyInstalled(param: StructInit<StructOf<"notifyInstalled_args">> = {}): Promise<void> {
+	async notifyInstalled(
+		param: StructInit<StructOf<"notifyInstalled_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("notifyInstalled_args", param),
 			"notifyInstalled",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async reportDeviceState(
 		param: StructInit<StructOf<"reportDeviceState_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("reportDeviceState_args", param),
@@ -1295,21 +1623,31 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async sendChatRemoved(param: StructInit<StructOf<"sendChatRemoved_args">> = {}): Promise<void> {
+	async sendChatRemoved(
+		param: StructInit<StructOf<"sendChatRemoved_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("sendChatRemoved_args", param),
 			"sendChatRemoved",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async startUpdateVerification(
 		param: StructInit<StructOf<"startUpdateVerification_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"startUpdateVerification_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("startUpdateVerification_args", param),
@@ -1317,21 +1655,31 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async inviteIntoRoom(param: StructInit<StructOf<"inviteIntoRoom_args">> = {}): Promise<void> {
+	async inviteIntoRoom(
+		param: StructInit<StructOf<"inviteIntoRoom_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("inviteIntoRoom_args", param),
 			"inviteIntoRoom",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async removeFriendRequest(
 		param: StructInit<StructOf<"removeFriendRequest_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("removeFriendRequest_args", param),
@@ -1339,21 +1687,31 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async reportProfile(param: StructInit<StructOf<"reportProfile_args">> = {}): Promise<void> {
+	async reportProfile(
+		param: StructInit<StructOf<"reportProfile_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("reportProfile_args", param),
 			"reportProfile",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async wakeUpLongPolling(
 		param: StructInit<StructOf<"wakeUpLongPolling_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"wakeUpLongPolling_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("wakeUpLongPolling_args", param),
@@ -1361,11 +1719,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateAndGetNearby(
 		param: StructInit<StructOf<"updateAndGetNearby_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"updateAndGetNearby_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("updateAndGetNearby_args", param),
@@ -1373,21 +1735,31 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async reportSettings(param: StructInit<StructOf<"reportSettings_args">> = {}): Promise<void> {
+	async reportSettings(
+		param: StructInit<StructOf<"reportSettings_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("reportSettings_args", param),
 			"reportSettings",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async verifyPhoneNumber(
 		param: StructInit<StructOf<"verifyPhoneNumber_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"verifyPhoneNumber_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("verifyPhoneNumber_args", param),
@@ -1395,11 +1767,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async isUseridAvailable(
 		param: StructInit<StructOf<"isUseridAvailable_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"isUseridAvailable_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("isUseridAvailable_args", param),
@@ -1407,11 +1783,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async registerUserid(
 		param: StructInit<StructOf<"registerUserid_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"registerUserid_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("registerUserid_args", param),
@@ -1419,11 +1799,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async finishUpdateVerification(
 		param: StructInit<StructOf<"finishUpdateVerification_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("finishUpdateVerification_args", param),
@@ -1431,31 +1815,47 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async clearRingtone(param: StructInit<StructOf<"clearRingtone_args">> = {}): Promise<void> {
+	async clearRingtone(
+		param: StructInit<StructOf<"clearRingtone_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("clearRingtone_args", param),
 			"clearRingtone",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
-	async notifyUpdated(param: StructInit<StructOf<"notifyUpdated_args">> = {}): Promise<void> {
+	async notifyUpdated(
+		param: StructInit<StructOf<"notifyUpdated_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("notifyUpdated_args", param),
 			"notifyUpdated",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async reportPushRecvReports(
 		param: StructInit<StructOf<"reportPushRecvReports_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("reportPushRecvReports_args", param),
@@ -1463,11 +1863,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getFriendRequests(
 		param: StructInit<StructOf<"getFriendRequests_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getFriendRequests_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getFriendRequests_args", param),
@@ -1475,11 +1879,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async addToFollowBlacklist(
 		param: StructInit<StructOf<"addToFollowBlacklist_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("addToFollowBlacklist_args", param),
@@ -1487,11 +1895,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async removeFromFollowBlacklist(
 		param: StructInit<StructOf<"removeFromFollowBlacklist_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("removeFromFollowBlacklist_args", param),
@@ -1499,11 +1911,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getFollowBlacklist(
 		param: StructInit<StructOf<"getFollowBlacklist_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getFollowBlacklist_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getFollowBlacklist_args", param),
@@ -1511,11 +1927,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async determineMediaMessageFlow(
 		param: StructInit<StructOf<"determineMediaMessageFlow_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"determineMediaMessageFlow_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("determineMediaMessageFlow_args", param),
@@ -1523,11 +1943,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async createSession(
 		param: StructInit<StructOf<"createSession_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"createSession_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("createSession_args", param),
@@ -1535,21 +1959,31 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
-	async cancelReaction(param: StructInit<StructOf<"cancelReaction_args">> = {}): Promise<void> {
+	async cancelReaction(
+		param: StructInit<StructOf<"cancelReaction_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
+	): Promise<void> {
 		return await this.client.request.request(
 			createStruct("cancelReaction_args", param),
 			"cancelReaction",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: false },
 		);
 	}
 
 	async getNotificationSettings(
 		param: StructInit<StructOf<"getNotificationSettings_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getNotificationSettings_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getNotificationSettings_args", param),
@@ -1557,6 +1991,9 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -1568,9 +2005,9 @@ export class TalkService implements BaseService {
 		return await this.client.request.request(
 			createStruct("getChats_args", {
 				request: {
-					withInvitees: true,
-					withMembers: true,
 					...options,
+					withInvitees: options.withInvitees ?? true,
+					withMembers: options.withMembers ?? true,
 				},
 				syncReason: "INTERNAL",
 			}),
@@ -1585,17 +2022,18 @@ export class TalkService implements BaseService {
 		chatMid: string;
 		withInvitees?: boolean;
 		withMembers?: boolean;
-	}): Promise<StructOf<"Chat">> {
+	}): Promise<StructOf<"Chat"> | undefined> {
 		const res = await this.getChats({
 			chatMids: [options.chatMid],
 			withInvitees: options.withInvitees,
 			withMembers: options.withMembers,
 		});
-		return res.chats?.[0] as StructOf<"Chat">;
+		return res.chats?.[0];
 	}
 
 	async getAllChatMids(
 		param: StructInit<StructOf<"getAllChatMids_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getAllChatMids_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getAllChatMids_args", param),
@@ -1603,11 +2041,15 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getPreviousMessagesV2WithRequest(
 		param: StructInit<StructOf<"getPreviousMessagesV2WithRequest_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getPreviousMessagesV2WithRequest_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getPreviousMessagesV2WithRequest_args", param),
@@ -1615,6 +2057,9 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -1628,6 +2073,7 @@ export class TalkService implements BaseService {
 	 */
 	async getRecentMessagesV2(
 		param: StructInit<StructOf<"getRecentMessagesV2_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getRecentMessagesV2_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getRecentMessagesV2_args", param),
@@ -1635,6 +2081,9 @@ export class TalkService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 

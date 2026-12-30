@@ -156,6 +156,8 @@ export class Login {
 		if (!this.client.authToken) {
 			throw new InternalError("NotAuthorized", "try login first");
 		}
+		// A fresh login re-enables a client disabled by logoutZ.
+		this.client.disabled = false;
 		if (options.skipCheck) {
 			if (this.client.profile) this.client.emit("ready", this.client.profile);
 			return;

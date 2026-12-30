@@ -9,7 +9,7 @@ import {
 	type StructInit,
 	type StructOf,
 } from "../../thrift/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 
 /**
  * A Square bot (v-prefix mid). Its display name and
@@ -24,7 +24,6 @@ export class SquareBotService implements BaseService {
 	client: BaseClient;
 	protocolType: ProtocolKey = 4;
 	requestPath = "/BP1";
-	errorName = "SquareBotServiceError";
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
@@ -36,23 +35,35 @@ export class SquareBotService implements BaseService {
 	 * `{ req: { botMid } }` form is still accepted for compatibility
 	 * and produces the identical request.
 	 */
-	async getSquareBot(options: { botMid: string }): Promise<GetSquareBotResponse>;
+	async getSquareBot(
+		options: { botMid: string },
+		requestOptions?: ServiceRequestOptions,
+	): Promise<GetSquareBotResponse>;
 	async getSquareBot(
 		param: StructInit<StructOf<"getSquareBot_args">>,
+		requestOptions?: ServiceRequestOptions,
 	): Promise<GetSquareBotResponse>;
 	async getSquareBot(
 		options?: { botMid: string } | { req?: { botMid?: string } },
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<GetSquareBotResponse> {
 		const param =
 			options && "botMid" in options
 				? { req: { botMid: options.botMid } }
 				: (options as StructInit<StructOf<"getSquareBot_args">>);
+		const botMid = (param as { req?: { botMid?: unknown } } | undefined)?.req?.botMid;
+		if (typeof botMid !== "string" || !botMid) {
+			throw new Error("getSquareBot requires a nonempty botMid");
+		}
 		return await this.client.request.request(
 			createStruct("getSquareBot_args", param),
 			"getSquareBot",
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 }

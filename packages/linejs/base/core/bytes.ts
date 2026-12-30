@@ -60,6 +60,7 @@ export function bytesToHex(bytes: Uint8Array): string {
 
 /** Decode a hex string (`Buffer.from(str, "hex")`). Odd length is padded. */
 export function hexToBytes(hex: string): Uint8Array {
+	if (!/^[0-9a-fA-F]*$/.test(hex)) throw new TypeError("invalid hex string");
 	const clean = hex.length % 2 === 1 ? "0" + hex : hex;
 	const out = new Uint8Array(clean.length / 2);
 	for (let i = 0; i < out.length; i++) {
@@ -80,7 +81,11 @@ export function bytesToBase64(bytes: Uint8Array): string {
 
 /** Decode standard or URL-safe base64 (`Buffer.from(str, "base64")`). */
 export function base64ToBytes(base64: string): Uint8Array {
-	const normalized = base64.replace(/-/g, "+").replace(/_/g, "/");
+	const compact = base64.replace(/\s+/g, "");
+	if (!/^[A-Za-z0-9+/_-]*={0,2}$/.test(compact) || compact.length % 4 === 1) {
+		throw new TypeError("invalid base64 string");
+	}
+	const normalized = compact.replace(/-/g, "+").replace(/_/g, "/");
 	const padded = normalized.padEnd(normalized.length + ((4 - (normalized.length % 4)) % 4), "=");
 	const binary = atob(padded);
 	const out = new Uint8Array(binary.length);
@@ -130,6 +135,13 @@ export function bytesToBigInt(bytes: Uint8Array): bigint {
 
 /** Encode a non-negative bigint as big-endian bytes of the given length. */
 export function bigIntToBytes(value: bigint, length: number): Uint8Array {
+	if (!Number.isInteger(length) || length < 0) {
+		throw new RangeError("byte length must be a non-negative integer");
+	}
+	if (value < 0n) throw new RangeError("cannot encode a negative bigint as unsigned bytes");
+	if (value >= 1n << BigInt(length * 8)) {
+		throw new RangeError("bigint does not fit in the requested byte length");
+	}
 	const out = new Uint8Array(length);
 	let rest = value;
 	for (let i = length - 1; i >= 0; i--) {
