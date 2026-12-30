@@ -142,3 +142,52 @@ test("Conn.close aborts a still-pending connect fetch", async () => {
 	assert.isTrue(signal?.aborted);
 	await connecting;
 });
+
+// Audit #4: a chunk ending inside the 3-byte header used to produce
+// NaN lengths and kill the connection; unknown frame types threw.
+test("Conn.onDataReceived buffers header fragments and drops unknown frames", () => {
+	const pings: number[] = [];
+	const { manager } = stubManager(() => Promise.reject(new Error("unused")));
+	(manager as Record<string, unknown>).onPingCallback = (id: number) => pings.push(id);
+	(manager as Record<string, unknown>).onPushResponse = () => {};
+	(manager as Record<string, unknown>).onSignOnResponse = () => {};
+	const conn = new Conn(manager as never);
+	// ping frame: len 3, type 1, pingType ACK_REQUIRED(2), pingId 7
+	const frame = Uint8Array.from([0, 3, 1, 2, 0, 7]);
+	conn.onDataReceived(frame.subarray(0, 1));
+	conn.onDataReceived(frame.subarray(1, 4));
+	assert.deepEqual(pings, []);
+	conn.onDataReceived(frame.subarray(4));
+	assert.deepEqual(pings, [7]);
+	// Unknown frame type 99 and a short ping: dropped, not thrown,
+	// and the following valid frame still parses.
+	conn.onDataReceived(Uint8Array.from([0, 2, 99, 1, 2, 0, 1, 1, 2, 0, 3, 1, 2, 0, 8]));
+	assert.deepEqual(pings, [7, 8]);
+});
+
+// Audit #16: queued chunks must not be overtaken; close drains;
+// enqueue after close is dropped; renew replaces the stream.
+test("Conn.createAsyncReadableStream keeps order across backpressure and renew", async () => {
+	const { manager } = stubManager(() => Promise.reject(new Error("unused")));
+	const conn = new Conn(manager as never);
+	const writer = conn.createAsyncReadableStream();
+	for (let i = 0; i < 250; i++) writer.enqueue(Uint8Array.of(i % 256));
+	writer.close();
+	writer.enqueue(Uint8Array.of(99));
+	const reader = writer.stream.getReader();
+	const got: number[] = [];
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		got.push(...value);
+	}
+	assert.deepEqual(got, Array.from({ length: 250 }, (_, i) => i % 256));
+
+	const before = writer.stream;
+	writer.renew();
+	assert.notStrictEqual(writer.stream, before);
+	writer.enqueue(Uint8Array.of(42));
+	writer.close();
+	const renewed = await new Response(writer.stream).arrayBuffer();
+	assert.deepEqual([...new Uint8Array(renewed)], [42]);
+});

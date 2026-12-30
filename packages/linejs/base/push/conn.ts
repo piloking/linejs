@@ -1,3 +1,4 @@
+import { bytesToHex } from "../core/bytes.ts";
 import type { BaseClient } from "../core/mod.ts";
 import {
 	LegyH2PingFrame,
@@ -9,10 +10,12 @@ import {
 import type { ConnManager, ReadableStreamWriter } from "./connManager.ts";
 import type { LooseType } from "../types.ts";
 
+const MAX_NOT_FIN_BYTES = 16 * 1024 * 1024;
+const MAX_NOT_FIN_REQUESTS = 1024;
+
 export class Conn {
 	manager: ConnManager;
 
-	h2Headers: Array<[string, string]> = [];
 	isNotFinished = false;
 	cacheData: Uint8Array = new Uint8Array(0);
 	notFinPayloads: Record<number, Uint8Array> = {};
@@ -46,71 +49,77 @@ export class Conn {
 		renew(): void;
 	} {
 		let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
-
+		let stream: ReadableStream<Uint8Array>;
+		let closed = false;
+		let errored = false;
 		const chunks: Uint8Array[] = [];
 		const encoder = new TextEncoder();
-		const stream = new ReadableStream<Uint8Array>(
-			{
-				start(c) {
-					controller = c;
+
+		// Always go through the queue: direct enqueue while older
+		// chunks are queued would reorder the byte stream (audit #16).
+		const drain = (): void => {
+			if (!controller) return;
+			while (chunks.length && (controller.desiredSize ?? 0) > 0) {
+				controller.enqueue(chunks.shift()!);
+			}
+			if (closed && !chunks.length) {
+				controller.close();
+				controller = null;
+			}
+		};
+		const makeStream = (): ReadableStream<Uint8Array> =>
+			new ReadableStream<Uint8Array>(
+				{
+					start(c) {
+						controller = c;
+						drain();
+					},
+					pull() {
+						drain();
+					},
+					cancel() {
+						controller = null;
+						chunks.length = 0;
+					},
 				},
-				pull(c) {
-					if (chunks.length) {
-						c.enqueue(chunks.shift()!);
-					}
+				{
+					highWaterMark: 200,
+					size() {
+						return 1;
+					},
 				},
-				cancel() {
-					controller = null;
-				},
-			},
-			{
-				highWaterMark: 200,
-				size() {
-					return 1;
-				},
-			},
-		);
+			);
+		stream = makeStream();
 
 		return {
-			stream,
+			get stream() {
+				return stream;
+			},
 			enqueue(chunk: string | Uint8Array) {
-				const data = typeof chunk === "string" ? encoder.encode(chunk) : chunk;
-				if (controller && (controller.desiredSize ?? 0) > 0) {
-					controller.enqueue(data);
-				} else {
-					chunks.push(data);
-				}
+				// After close/error, drop instead of buffering forever.
+				if (closed || errored) return;
+				chunks.push(typeof chunk === "string" ? encoder.encode(chunk) : chunk);
+				drain();
 			},
 			close() {
-				controller?.close();
-				controller = null;
+				if (closed || errored) return;
+				closed = true;
+				drain();
 			},
 			error(err: LooseType) {
+				if (closed || errored) return;
+				errored = true;
+				chunks.length = 0;
 				controller?.error(err);
 				controller = null;
 			},
 			renew() {
-				new ReadableStream<Uint8Array>(
-					{
-						start(c) {
-							controller = c;
-						},
-						pull(c) {
-							if (chunks.length) {
-								c.enqueue(chunks.shift()!);
-							}
-						},
-						cancel() {
-							controller = null;
-						},
-					},
-					{
-						highWaterMark: 200,
-						size() {
-							return 1;
-						},
-					},
-				);
+				// Replace the stream (readers must re-read `.stream`);
+				// queued chunks carry over to the new stream.
+				closed = false;
+				errored = false;
+				controller = null;
+				stream = makeStream();
 			},
 		};
 	}
@@ -193,6 +202,7 @@ export class Conn {
 			}
 		}
 		this.manager.log("writeByte", data);
+		this._lastSendTime = Date.now() / 1000;
 		this.reqStream.enqueue(data);
 	}
 
@@ -259,40 +269,55 @@ export class Conn {
 			concat.set(this.cacheData);
 			concat.set(data, this.cacheData.length);
 			data = concat;
+			this.isNotFinished = false;
+			this.cacheData = new Uint8Array(0);
 		}
 		this.manager.log(`[H2][PUSH] receives packet. raw:${bytesToHex(data)}`, true);
-		const { dt, dd, dl } = this.readPacketHeader(data);
-		if (dl > dd.length) {
-			this.isNotFinished = true;
-			this.cacheData = data;
-			return;
-		} else {
-			this.isNotFinished = false;
-			if (dd.length > dl) {
-				this.onPacketReceived(dt, dd.subarray(0, dl));
-				const rest = dd.subarray(dl);
-				this.manager.log(`[PUSH] extra data ${bytesToHex(rest).slice(0, 50)}...`, true);
-				return this.onDataReceived(rest);
-			}
+		// A chunk may end inside the 3-byte header or the payload;
+		// buffer the remainder instead of reading undefined bytes and
+		// killing the connection (audit #4).
+		while (data.length > 0) {
+			if (data.length < 3) break;
+			const { dt, dd, dl } = this.readPacketHeader(data);
+			if (dl > dd.length) break;
+			this.onPacketReceived(dt, dd.subarray(0, dl));
+			data = dd.subarray(dl);
 		}
-		this.onPacketReceived(dt, dd);
+		if (data.length > 0) {
+			this.isNotFinished = true;
+			this.cacheData = Uint8Array.from(data);
+		}
 	}
 
 	onPacketReceived(dt: number, dd: Uint8Array) {
 		const debugOnly = true;
+		// Framing (length + type) is intact even for frame types this
+		// build does not know, so unknown/short frames are logged and
+		// dropped instead of tearing down the connection: a server
+		// adding a frame type must not break push (audit #4).
+		const drop = (why: string): void => {
+			this.manager.log(`[PUSH] dropping frame type:${dt} len:${dd.length}: ${why}`, debugOnly);
+		};
+		const sendAck = (packet: Uint8Array): void => {
+			this.writeByte(packet).catch((error) => {
+				this.manager.log(`[PUSH] ack failed: ${error}`, debugOnly);
+			});
+		};
 		if (dt === 1) {
+			if (dd.length < 3) return drop("short ping frame");
 			const pingType = dd[0];
 			const pingId = (dd[1] << 8) | dd[2];
 			const packet = new LegyH2PingFrame(pingType, pingId);
 			this.manager.log(`[PUSH] receives ping frame. pingId:${packet.pingId}`, debugOnly);
 			if (packet.pingType === LegyH2PingFrameType.ACK_REQUIRED) {
-				this.writeByte(packet.ackPacket());
+				sendAck(packet.ackPacket());
 				this.manager.log(`[PUSH] send ping ack. pingId:${pingId}`, debugOnly);
 				this.manager.onPingCallback(pingId);
-			} else {
-				throw new Error(`ping type not Implemented: ${pingType}`);
+			} else if (packet.pingType !== LegyH2PingFrameType.ACK) {
+				drop(`unknown ping type ${pingType}`);
 			}
 		} else if (dt === 3) {
+			if (dd.length < 2) return drop("short sign-on frame");
 			const req = (dd[0] << 8) | dd[1];
 			const requestId = req & 0x7fff;
 			const isFin = (req & 0x8000) !== 0;
@@ -313,16 +338,24 @@ export class Conn {
 					`[PUSH] receives long data. requestId: ${requestId}, req=${req}`,
 					debugOnly,
 				);
-				if (!this.notFinPayloads[requestId]) {
-					this.notFinPayloads[requestId] = new Uint8Array(0);
+				const prev = this.notFinPayloads[requestId] ?? new Uint8Array(0);
+				// Bound reassembly: a peer that never sends FIN must
+				// not grow memory without limit (audit #16).
+				if (
+					prev.length + responsePayload.length > MAX_NOT_FIN_BYTES ||
+					(this.notFinPayloads[requestId] === undefined &&
+						Object.keys(this.notFinPayloads).length >= MAX_NOT_FIN_REQUESTS)
+				) {
+					delete this.notFinPayloads[requestId];
+					return drop(`sign-on reassembly limit for requestId ${requestId}`);
 				}
-				const prev = this.notFinPayloads[requestId];
 				const combined = new Uint8Array(prev.length + responsePayload.length);
 				combined.set(prev);
 				combined.set(responsePayload, prev.length);
 				this.notFinPayloads[requestId] = combined;
 			}
 		} else if (dt === 4) {
+			if (dd.length < 6) return drop("short push frame");
 			const pushType = dd[0];
 			const serviceType = dd[1];
 			const pushId = (dd[2] << 24) | (dd[3] << 16) | (dd[4] << 8) | dd[5];
@@ -334,20 +367,15 @@ export class Conn {
 				packet.pushType === LegyH2PushFrameType.ACK_REQUIRED
 			) {
 				if (packet.pushType === LegyH2PushFrameType.ACK_REQUIRED) {
-					this.writeByte(packet.ackPacket());
+					sendAck(packet.ackPacket());
 					this.manager.log(`[PUSH] send push ack. service:${serviceType}`, debugOnly);
 				}
 				this.manager.onPushResponse(packet);
-			} else {
-				throw new Error(`push type not Implemented: ${pushType}`);
+			} else if (packet.pushType !== LegyH2PushFrameType.ACK) {
+				drop(`unknown push type ${pushType}`);
 			}
 		} else {
-			throw new Error(
-				`PUSH not Implemented: type:${dt}, payloads:${bytesToHex(dd).slice(
-					0,
-					30,
-				)}, len:${dd.length}`,
-			);
+			drop("unknown frame type");
 		}
 	}
 
@@ -378,9 +406,3 @@ export class Conn {
 	}
 }
 
-/* helpers */
-function bytesToHex(b: Uint8Array) {
-	return Array.from(b)
-		.map((x) => x.toString(16).padStart(2, "0"))
-		.join("");
-}
