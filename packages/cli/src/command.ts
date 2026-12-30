@@ -84,15 +84,3 @@ export function commandMetadata(command: CommandSpec, includeOptions = true): Co
 	};
 }
 
-export function groupNames(commands: readonly CommandSpec[]): string[] {
-	const groups = new Set<string>();
-	for (const command of commands) {
-		const first = command.name.split(" ")[0]!;
-		if (command.name.includes(" ")) groups.add(first);
-	}
-	return [...groups];
-}
-
-export function commandsInGroup(commands: readonly CommandSpec[], group: string): CommandSpec[] {
-	return commands.filter((command) => command.name.split(" ")[0] === group);
-}

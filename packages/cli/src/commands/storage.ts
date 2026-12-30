@@ -1,9 +1,10 @@
 import type { CommandSpec } from "../command.ts";
+import { requireConfirmation } from "../context.ts";
 import { UsageError } from "../errors.ts";
 import { writeBinaryFile } from "../files.ts";
 import { ProfileStore } from "../profile-store.ts";
 import { formatJson } from "../output.ts";
-import { outOption } from "./shared.ts";
+import { outOption, YES_OPTION } from "./shared.ts";
 
 async function openStore(context: import("../context.ts").CommandContext): Promise<ProfileStore> {
 	return await ProfileStore.open(context.settings.profile.path, {
@@ -110,13 +111,13 @@ const deleteCommand: CommandSpec = {
 	summary: "Delete one key from the profile's LINEJS storage.",
 	category: "Storage",
 	args: [{ name: "key", description: "Storage key.", required: true }],
-	options: [{ name: "yes", type: "boolean", description: "Confirm deletion." }],
+	options: [YES_OPTION],
 	examples: ["line storage delete myKey --yes"],
 	auth: false,
 	async run(context) {
 		const store = await openStore(context);
 		const key = context.requireArg(0, "key");
-		if (!context.getBool("yes")) throw new UsageError("Pass --yes to confirm deletion");
+		requireConfirmation(context, "Pass --yes to confirm deletion");
 		await store.deleteStorage(key);
 		await store.flush();
 		return { ok: true, key };
@@ -130,14 +131,12 @@ const clearCommand: CommandSpec = {
 	name: "storage clear",
 	summary: "Delete every key from the profile's LINEJS storage.",
 	category: "Storage",
-	options: [{ name: "yes", type: "boolean", description: "Confirm clearing storage." }],
+	options: [YES_OPTION],
 	examples: ["line storage clear --yes"],
 	auth: false,
 	async run(context) {
 		const store = await openStore(context);
-		if (!context.getBool("yes")) {
-			throw new UsageError("Pass --yes to confirm clearing storage (this deletes E2EE keys)");
-		}
+		requireConfirmation(context, "Pass --yes to confirm clearing storage (this deletes E2EE keys)");
 		await store.clearStorage();
 		await store.flush();
 		return { ok: true };

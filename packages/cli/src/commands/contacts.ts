@@ -11,7 +11,7 @@ function contactSummaryFromRaw(raw: unknown): Record<string, unknown> {
 	return {
 		mid: record.targetUserMid ?? record.mid,
 		displayName: profile.profileName ?? record.displayName,
-		statusMessage: status.value ?? record.statusMessage,
+		statusMessage: status.content ?? record.statusMessage,
 		picturePath: profile.picturePath ?? record.picturePath,
 		pictureStatus: profile.pictureStatus ?? record.pictureStatus,
 		musicProfile: profile.musicProfile ?? record.musicProfile,

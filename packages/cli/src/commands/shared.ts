@@ -1,4 +1,4 @@
-import type { MessageReactionType } from "@evex-dev/linejs-types";
+import { enums, type MessageReactionType } from "@evex-dev/linejs-types";
 import {
 	TalkMessage,
 	type Chat,
@@ -36,18 +36,6 @@ export function outOption(description = "Write the result to this file."): Optio
 		valueName: "path",
 		description,
 	};
-}
-
-export function pickString(record: unknown, key: string): string | undefined {
-	if (!record || typeof record !== "object") return undefined;
-	const value = (record as Record<string, unknown>)[key];
-	return typeof value === "string" ? value : undefined;
-}
-
-export function pickNumber(record: unknown, key: string): number | undefined {
-	if (!record || typeof record !== "object") return undefined;
-	const value = (record as Record<string, unknown>)[key];
-	return typeof value === "number" ? value : undefined;
 }
 
 export function asRecord(value: unknown): Record<string, unknown> {
@@ -120,13 +108,23 @@ export async function fetchTalkMessages(
 	return fetchUserTalkMessages(client, chatMid, limit);
 }
 
+/** Size of a plain record/array or a ThriftMap/ThriftList. */
+export function countOf(value: unknown): number | undefined {
+	if (Array.isArray(value)) return value.length;
+	if (value instanceof Map) return value.size;
+	if (value && typeof value === "object") return Object.keys(value).length;
+	return undefined;
+}
+
 export function chatSummary(chat: Chat, includeRaw = false): Record<string, unknown> {
 	const raw = asRecord(chat.raw);
+	const groupExtra = asRecord(asRecord(raw.extra).groupExtra);
 	return {
 		mid: chat.mid,
 		name: chat.name,
 		type: raw.type,
-		memberCount: raw.memberCount ?? raw.extra,
+		memberCount: countOf(groupExtra.memberMids),
+		inviteeCount: countOf(groupExtra.inviteeMids),
 		notificationDisabled: raw.notificationDisabled,
 		picturePath: raw.picturePath,
 		createdTime: raw.createdTime,
@@ -140,7 +138,7 @@ export function userSummary(user: User, includeRaw = false): Record<string, unkn
 	return {
 		mid: user.mid,
 		displayName: profile.profileName,
-		statusMessage: status.value,
+		statusMessage: status.content,
 		pictureStatus: profile.pictureStatus,
 		picturePath: profile.picturePath,
 		musicProfile: profile.musicProfile,
@@ -218,42 +216,22 @@ export function squareMessageSummary(
 
 export function resolveReaction(value: string): MessageReactionType {
 	const normalized = value.trim().toUpperCase();
-	if (/^[0-7]$/.test(normalized)) return Number(normalized) as MessageReactionType;
 	const allowed = ["ALL", "UNDO", "NICE", "LOVE", "FUN", "AMAZING", "SAD", "OMG"] as const;
+	// Numeric input stays accepted for compatibility but is normalized to
+	// the enum name the runtime uses.
+	if (/^[0-7]$/.test(normalized)) return allowed[Number(normalized)]!;
 	if ((allowed as readonly string[]).includes(normalized)) {
 		return normalized as MessageReactionType;
 	}
 	throw new UsageError(`Unknown reaction: ${value} (expected ${allowed.join(", ")})`);
 }
 
-const CONTENT_TYPES = [
-	"NONE",
-	"IMAGE",
-	"VIDEO",
-	"AUDIO",
-	"HTML",
-	"PDF",
-	"CALL",
-	"STICKER",
-	"PRESENCE",
-	"GIFT",
-	"GROUPBOARD",
-	"APPLINK",
-	"LINK",
-	"CONTACT",
-	"FILE",
-	"LOCATION",
-	"POSTNOTIFICATION",
-	"RICH",
-	"CHATEVENT",
-	"MUSIC",
-	"PAYMENT",
-] as const;
+const CONTENT_TYPES = Object.keys(enums.ContentType);
 
 export function resolveContentType(value: string | undefined): string | undefined {
 	if (value === undefined) return undefined;
 	const normalized = value.toUpperCase();
-	if (!(CONTENT_TYPES as readonly string[]).includes(normalized)) {
+	if (!CONTENT_TYPES.includes(normalized)) {
 		throw new UsageError(`Unknown content type: ${value}`);
 	}
 	return normalized;
@@ -282,15 +260,6 @@ export function requireStringRecord(
 		output[key] = entry;
 	}
 	return output;
-}
-
-export function joinOrEmpty(values: readonly string[] | undefined): string {
-	return values?.length ? values.join(", ") : "";
-}
-
-export function printOk(context: CommandContext, message: string): Record<string, unknown> {
-	if (!context.json) context.output.writeLine(message);
-	return { ok: true };
 }
 
 export function summaryLine(values: Record<string, unknown>): string {

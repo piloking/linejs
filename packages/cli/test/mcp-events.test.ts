@@ -426,7 +426,7 @@ test("listen NDJSON records map onto MCP events", () => {
 		from: "u1",
 		contentType: "TEXT",
 		text: "  hello\nworld  ",
-		createdTime: 1_700_000_000_000,
+		createdTime: "1700000000000",
 	});
 	assert.deepEqual(received, {
 		name: "line.message.received",
@@ -463,6 +463,9 @@ test("webhook URL and address validation blocks SSRF targets", () => {
 	assert.equal(isPublicAddress("fd00::1"), false);
 	assert.equal(isPublicAddress("fe80::1"), false);
 	assert.equal(isPublicAddress("2001:db8::1"), false);
+	assert.equal(isPublicAddress("2001:0db8::1"), false);
+	assert.equal(isPublicAddress("0100::1"), false);
+	assert.equal(isPublicAddress("100::1"), false);
 	assert.equal(isPublicAddress("::ffff:127.0.0.1"), false);
 	assert.equal(isPublicAddress("example.com"), false);
 
