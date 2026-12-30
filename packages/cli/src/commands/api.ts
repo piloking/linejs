@@ -7,7 +7,17 @@ import { outOption } from "./shared.ts";
 
 type AnyFunction = (...args: unknown[]) => unknown;
 
+/**
+ * Raw API bridge scope: `client`, `base`, or a public service object on
+ * base (talk/square/…). Private/internal members (names starting with
+ * `_` or `#`, and `constructor`) are not reachable. This is a local CLI
+ * acting on the user's own account; the restriction is about not
+ * depending on internals, not a security boundary.
+ */
 function resolveTarget(session: ConnectedSession, name: string): Record<string, unknown> {
+	if (name.startsWith("_") || name.startsWith("#") || name === "constructor") {
+		throw new CliError("NOT_FOUND", `Unknown service: ${name}`);
+	}
 	if (name === "client") return session.client as unknown as Record<string, unknown>;
 	if (name === "base") return session.base as unknown as Record<string, unknown>;
 	const base = session.base as unknown as Record<string, unknown>;
@@ -114,7 +124,7 @@ const callCommand: CommandSpec = {
 	name: "api call",
 	summary: "Call any LINEJS service method directly with JSON arguments.",
 	description:
-		"This is the escape hatch for APIs without a dedicated command. A JSON object is passed as one argument; a JSON array is spread as multiple arguments. No shell is involved.",
+		"This is the escape hatch for APIs without a dedicated command. A JSON object is passed as one argument; a JSON array is spread as multiple arguments. No shell is involved. i64 fields: pass a decimal string (JSON numbers lose precision past 2^53). Enum fields: pass the enum name string.",
 	category: "Advanced",
 	args: [
 		{ name: "service", description: "Service name.", required: true },
@@ -159,6 +169,9 @@ const callCommand: CommandSpec = {
 
 		return await withClient(context, async (session) => {
 			const target = resolveTarget(session, service);
+			if (method.startsWith("_") || method.startsWith("#") || method === "constructor") {
+				throw new CliError("NOT_FOUND", `Method not found: ${service}.${method}`);
+			}
 			const fn = target[method];
 			if (typeof fn !== "function") {
 				throw new CliError("NOT_FOUND", `Method not found: ${service}.${method}`, {

@@ -271,7 +271,11 @@ export async function login(context: CommandContext, options: LoginOptions): Pro
 			await base.loginProcess.login({ qr: true });
 		}
 	} catch (error) {
-		if (store && !existed) await store.delete().catch(() => {});
+		if (store && !existed) {
+			await store.delete().catch((deleteError) => {
+				console.error(`warning: could not remove failed-login profile: ${String(deleteError)}`);
+			});
+		}
 		throw authFailure(error);
 	}
 

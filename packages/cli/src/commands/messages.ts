@@ -190,27 +190,25 @@ const showCommand: CommandSpec = {
 		return await withClient(context, async ({ client }) => {
 			const message = await resolveTalkMessage(client, chatMid, messageId, limit);
 			const extra: Record<string, unknown> = {};
-			try {
-				extra.stickerUrl = message.getStickerURL();
-			} catch {}
-			try {
-				extra.emojiUrls = message.collectEmojiURLs();
-			} catch {}
-			try {
-				extra.mentions = message.getMentions();
-			} catch {}
-			try {
-				extra.decorations = message.getTextDecorations();
-			} catch {}
-			try {
-				extra.sharedContact = message.getSharedContact();
-			} catch {}
-			try {
-				extra.flex = message.getFlex();
-			} catch {}
-			try {
-				extra.replyTarget = message.getReplyTarget()?.id;
-			} catch {}
+			const warnings: string[] = [];
+			const collect = (name: string, fn: () => unknown) => {
+				try {
+					const value = fn();
+					if (value !== undefined) extra[name] = value;
+				} catch (error) {
+					warnings.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+				}
+			};
+			collect("stickerUrl", () => message.getStickerURL());
+			collect("emojiUrls", () => message.collectEmojiURLs());
+			collect("mentions", () => message.getMentions());
+			collect("decorations", () => message.getTextDecorations());
+			collect("sharedContact", () => message.getSharedContact());
+			collect("flex", () => message.getFlex());
+			collect("replyTarget", () => message.getReplyTarget()?.id);
+			if (warnings.length && context.settings.verbose) {
+				extra.warnings = warnings;
+			}
 			return {
 				...talkMessageSummary(message, context.json),
 				...extra,
