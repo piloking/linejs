@@ -1,6 +1,6 @@
 import type { Square as SquareRaw, SquareChat as SquareChatRaw } from "@evex-dev/linejs-types";
 import type * as LINETypes from "@evex-dev/linejs-types";
-import type { Client } from "../../mod.ts";
+import type { Client } from "../../client.ts";
 import { continueRequest } from "../../../base/mod.ts";
 import type { ObjType } from "../../../base/obs/mod.ts";
 import { SquareMessage } from "../message/mod.ts";
@@ -22,23 +22,32 @@ export class Square {
 		this.#client = init.client;
 	}
 	/** Updates square information */
+	/** @deprecated Use {@link fetch}. */
 	async update(): Promise<void> {
-		this.raw = (
+		await this.fetch();
+	}
+	async fetch(): Promise<this> {
+		const raw = (
 			await this.#client.base.square.getSquare({
 				squareMid: this.raw.mid,
 			})
 		).square;
+		if (!raw) throw new Error("Square.fetch: no square returned");
+		this.raw = raw;
+		return this;
 	}
 	async updateSquare(input: {
 		updatedAttrs: LINETypes.SquareAttribute[];
 		square: Partial<LINETypes.Square>;
 	}): Promise<LINETypes.UpdateSquareResponse> {
-		return await this.#client.base.square.updateSquare({
+		const res = await this.#client.base.square.updateSquare({
 			request: {
 				updatedAttrs: input.updatedAttrs,
 				square: { ...this.raw, ...input.square },
 			},
 		});
+		Object.assign(this.raw, input.square);
+		return res;
 	}
 	async updateName(name: string): Promise<LINETypes.UpdateSquareResponse> {
 		return await this.updateSquare({
@@ -82,12 +91,19 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 		this.#client = init.client;
 	}
 	/** Updates square information */
+	/** @deprecated Use {@link fetch}. */
 	async update() {
-		this.raw = (
+		await this.fetch();
+	}
+	async fetch(): Promise<this> {
+		const raw = (
 			await this.#client.base.square.getSquareChat({
 				squareChatMid: this.raw.squareChatMid,
 			})
 		).squareChat;
+		if (!raw) throw new Error("SquareChat.fetch: no square chat returned");
+		this.raw = raw;
+		return this;
 	}
 	async sendMessage(
 		input:
@@ -189,6 +205,7 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 		return res.squareChatMembers;
 	}
 	#isPolling: boolean = false;
+	syncToken?: string;
 	/**
 	 * @description start listen (fetchSquareChatEvents)
 	 */
@@ -203,45 +220,54 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 			throw new Error("Polling has already started");
 		}
 		this.#isPolling = true;
-		let syncToken = param.syncToken;
-		if (!syncToken) {
-			while (true) {
-				const noneEvent = await this.#client.base.square.fetchSquareChatEvents({
-					squareChatMid: this.raw.squareChatMid,
-					syncToken,
-				});
-				syncToken = noneEvent.syncToken;
-				if (noneEvent.events.length === 0) {
-					break;
-				}
-			}
-		}
-		this.emit("update:syncToken", syncToken);
-		while (!param.signal?.aborted && this.#client.base.authToken) {
-			try {
-				const response = await this.#client.base.square.fetchSquareChatEvents({
-					squareChatMid: this.raw.squareChatMid,
-					syncToken: syncToken,
-				});
-				if (syncToken !== response.syncToken) {
-					this.emit("update:syncToken", response.syncToken);
-					syncToken = response.syncToken;
-				}
-				for (const event of response.events) {
-					// syncToken has already moved past this batch, so an event that
-					// fails here is not fetched again. Report it and dispatch the rest
-					// of the batch instead of dropping them.
-					try {
-						this.#dispatchEvent(event);
-					} catch (e) {
-						if (param.onError) param.onError(e);
+		try {
+			let syncToken = param.syncToken ?? this.syncToken;
+			if (!syncToken) {
+				while (true) {
+					const noneEvent = await this.#client.base.square.fetchSquareChatEvents({
+						squareChatMid: this.raw.squareChatMid,
+						syncToken,
+					});
+					syncToken = noneEvent.syncToken;
+					if (noneEvent.events.length === 0) {
+						break;
 					}
 				}
-				await new Promise<void>((resolve) => setTimeout(resolve, 1000));
-			} catch (e) {
-				if (param.onError) param.onError(e);
-				await new Promise<void>((resolve) => setTimeout(resolve, 2000));
 			}
+			this.syncToken = syncToken;
+			this.emit("update:syncToken", syncToken);
+			while (!param.signal?.aborted) {
+				if (!this.#client.base.authToken) {
+					throw new Error("SquareChat.listen: authToken is not set");
+				}
+				try {
+					const response = await this.#client.base.square.fetchSquareChatEvents({
+						squareChatMid: this.raw.squareChatMid,
+						syncToken: syncToken,
+					});
+					for (const event of response.events) {
+						// syncToken has already moved past this batch, so an event that
+						// fails here is not fetched again. Report it and dispatch the rest
+						// of the batch instead of dropping them.
+						try {
+							this.#dispatchEvent(event);
+						} catch (e) {
+							if (param.onError) param.onError(e);
+						}
+					}
+					if (syncToken !== response.syncToken) {
+						syncToken = response.syncToken;
+						this.syncToken = syncToken;
+						this.emit("update:syncToken", syncToken);
+					}
+					await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+				} catch (e) {
+					if (param.onError) param.onError(e);
+					await new Promise<void>((resolve) => setTimeout(resolve, 2000));
+				}
+			}
+		} finally {
+			this.#isPolling = false;
 		}
 	}
 
@@ -265,7 +291,9 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 				message.raw.message.contentType === "NONE" &&
 				message
 					.getTextDecorations()
-					.some((e) => e.mention && e.mention.mid === this.#client.base.profile?.mid)
+					.some(
+						(e) => e.mention && (e.mention.all || e.mention.mid === this.#client.base.profile?.mid),
+					)
 			) {
 				this.emit("mention", message);
 			}

@@ -1,5 +1,5 @@
 import { assert, test } from "vite-plus/test";
-import { createVoomClient, VoomChannelId } from "./voom.ts";
+import { createVoomClient, voomRest, VoomChannelId } from "./voom.ts";
 
 function makeFake() {
 	const issued: string[] = [];
@@ -15,7 +15,7 @@ function makeFake() {
 			channel: {
 				issueChannelToken(opts: { channelId: string }) {
 					issued.push(opts.channelId);
-					return Promise.resolve({ token: `tok-${opts.channelId}` });
+					return Promise.resolve({ token: `tok-${opts.channelId}` } as never);
 				},
 			},
 			fetch(url: string, init: { headers: Record<string, string> }) {
@@ -100,4 +100,36 @@ test("VoomClient.call — routing prefix selects the right gateway path", async 
 	const vc = createVoomClient(client);
 	await vc.call("ALBUM", { routing: "ALBUM", path: "/api/v1.0/initialize" });
 	assert.deepEqual(new URL(fetched[0].url).pathname, "/ext/album/api/v1.0/initialize");
+});
+
+test("VoomClient.call — 401 re-mints the token and retries once", async () => {
+	const { client, issued, fetched } = makeFake();
+	let calls = 0;
+	(client as never as { base: { fetch: unknown } }).base.fetch = (
+		url: string,
+		init: { headers: Record<string, string> },
+	) => {
+		fetched.push({ url, headers: { ...init.headers } });
+		calls++;
+		return Promise.resolve(
+			new Response(JSON.stringify({ code: calls === 1 ? 401 : 200, result: null }), {
+				status: calls === 1 ? 401 : 200,
+			}),
+		);
+	};
+	const vc = createVoomClient(client);
+	const r = await vc.call("TIMELINE", { path: "/x" });
+	assert.equal(r.code, 200);
+	assert.equal(issued.length, 2);
+	assert.equal(fetched.length, 2);
+});
+
+test("voomRest — non-JSON response keeps HTTP status instead of throwing", async () => {
+	const { client } = makeFake();
+	(client as never as { base: { fetch: unknown } }).base.fetch = () =>
+		Promise.resolve(new Response("<html>bad gateway</html>", { status: 502 }));
+	const r = await voomRest(client, { path: "/x", channelToken: "t" });
+	assert.equal(r.code, 502);
+	assert.equal(r.status, 502);
+	assert.equal(r.result, null);
 });

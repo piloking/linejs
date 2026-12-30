@@ -1,5 +1,5 @@
 import type * as line from "@evex-dev/linejs-types";
-import type { Client } from "../mod.ts";
+import type { Client } from "../client.ts";
 
 /**
  * `ProfileAttribute` values from the Thrift schema (enum `Pb1_K6`).
@@ -19,6 +19,7 @@ export const ProfileAttribute = {
 	MUSIC_PROFILE: 256,
 	AVATAR_PROFILE: 512,
 	HIDDEN_FROM_LIST: 1024,
+	ALL: 2147483647,
 } as const;
 export type ProfileAttributeKey = keyof typeof ProfileAttribute;
 
@@ -119,6 +120,9 @@ export async function uploadMyProfileBackground(
 	client: Client,
 	data: Blob,
 ): Promise<{ objId: string; objHash: string }> {
+	if (!client.base.profile?.mid) {
+		throw new Error("uploadMyProfileBackground requires client to be logged in (no profile.mid)");
+	}
 	const result = await client.base.obs.uploadObjectForService({
 		data,
 		oType: "image",

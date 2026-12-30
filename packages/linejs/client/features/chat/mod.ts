@@ -1,4 +1,4 @@
-import type { Client } from "../../mod.ts";
+import type { Client } from "../../client.ts";
 import type * as line from "@evex-dev/linejs-types";
 import { TalkMessage } from "../message/talk.ts";
 import { createMessageFetcher, type MessageFetcher } from "./fetcher.ts";
@@ -20,6 +20,9 @@ export class Chat {
 	raw: line.Chat;
 	readonly mid: string;
 	name: string;
+	get type(): string {
+		return String(this.raw.type ?? "");
+	}
 	constructor(init: ChatInit) {
 		this.#client = init.client;
 		this.mid = init.raw.chatMid;
@@ -98,13 +101,18 @@ export class Chat {
 		chat: Partial<line.Chat>;
 		updatedAttribute: line.Pb1_O2;
 	}): Promise<line.Pb1_Zc> {
-		return await this.#client.base.talk.updateChat({
+		const res = await this.#client.base.talk.updateChat({
 			request: {
 				updatedAttribute: options.updatedAttribute,
 				chat: options.chat,
 				reqSeq: await this.#client.base.getReqseq(),
 			},
 		});
+		if (options.chat.chatName !== undefined) {
+			this.name = options.chat.chatName;
+			this.raw.chatName = options.chat.chatName;
+		}
+		return res;
 	}
 
 	/**

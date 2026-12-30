@@ -56,6 +56,7 @@ export type {
 	IncomingCallEvent,
 } from "./features/call/mod.ts";
 export { Chat, Square, SquareChat, SquareMessage, TalkMessage, User };
+export { buildTextDecorations, parseTextDecorations } from "./features/message/utils.ts";
 export { ProfileAttribute } from "./features/profile.ts";
 export type { MyProfileUpdate } from "./features/profile.ts";
 export interface ListenOptions {
@@ -67,7 +68,7 @@ export interface ListenOptions {
 
 	/**
 	 * A boolean of whether to enable receiving square (OpenChat) events.
-	 * @default false
+	 * @default true
 	 */
 	square?: boolean;
 
@@ -92,12 +93,28 @@ export type ClientEvents = {
 };
 
 function isApiNotCapable(e: unknown): boolean {
-	const msg = e instanceof Error ? e.message : String(e);
-	return /API method not capable/i.test(msg);
+	const seen = new Set<unknown>();
+	const texts: string[] = [];
+	const visit = (value: unknown, depth: number) => {
+		if (value === null || value === undefined || depth > 4 || seen.has(value)) return;
+		if (typeof value === "string") {
+			texts.push(value);
+			return;
+		}
+		if (typeof value !== "object") return;
+		seen.add(value);
+		if (value instanceof Error) texts.push(value.message);
+		for (const key of ["message", "code", "errorCode", "data", "cause", "e"]) {
+			visit((value as Record<string, unknown>)[key], depth + 1);
+		}
+	};
+	visit(e, 0);
+	return texts.some((text) => /API method not capable/i.test(text));
 }
 
 export class Client extends TypedEventEmitter<ClientEvents> {
 	readonly base: BaseClient;
+	#listening = false;
 	#birthdayBoard?: BirthdayBoardClient;
 	#liff?: LiffClient;
 	constructor(base: BaseClient) {
@@ -142,11 +159,18 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 * @param opts Options
 	 * @returns TypedEventEmitter
 	 */
-	listen(opts: ListenOptions = { talk: true, square: true }): void {
+	listen(opts: ListenOptions = {}): void {
+		if (this.#listening) {
+			throw new Error("listen: already listening");
+		}
+		this.#listening = true;
+		const talk = opts.talk ?? true;
+		const square = opts.square ?? true;
 		const polling = this.base.createPolling();
 		const signal = opts.signal;
 		signal &&
 			signal.addEventListener("abort", () => {
+				this.#listening = false;
 				this.base.push.opStream.close();
 				this.base.push.sqStream.close();
 				// The push connection and its reconnect loop otherwise keep the
@@ -167,7 +191,7 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 				// exists to prevent.
 			}
 		};
-		if (opts.talk) {
+		if (talk) {
 			(async () => {
 				for await (const event of polling.listenTalkEvents()) {
 					try {
@@ -230,8 +254,9 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 
 	/** Gets auth token for LINE. */
 	get authToken(): string {
-		// NOTE: client is constructed when logined, so authToken is not undefined.
-		return this.base.authToken as string;
+		const token = this.base.authToken;
+		if (!token) throw new Error("authToken is not set (not logged in)");
+		return token;
 	}
 
 	/**
@@ -327,7 +352,8 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 				const res = await this.base.relation.getContactsV3({ mids });
 				out.push(...res.responses.map((raw) => new User({ client: this, raw })));
 			}
-			return out;
+			if (out.length) return out;
+			// Empty V3 response without an error: fall through to V2.
 		} catch (e) {
 			if (!isApiNotCapable(e)) throw e;
 		}
@@ -345,7 +371,9 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 					);
 				}
 			}
-			if (out.length) return out;
+			// An empty V2 result is a result, not a reason to hammer the
+			// already-incapable V3 API once per friend.
+			return out;
 		} catch (e) {
 			if (!isApiNotCapable(e)) throw e;
 		}
@@ -374,19 +402,25 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 * Fetches all square chats the user joined.
 	 */
 	async fetchJoinedSquareChats(): Promise<SquareChat[]> {
-		const response = await this.base.square.fetchMyEvents({
-			limit: 200,
-		});
 		const squareChats: SquareChat[] = [];
-		for (const event of response.events) {
-			if (event.payload.notifiedCreateSquareChatMember) {
-				squareChats.push(
-					new SquareChat({
-						client: this,
-						raw: event.payload.notifiedCreateSquareChatMember.chat,
-					}),
-				);
+		const seen = new Set<string>();
+		const seenTokens = new Set<string>();
+		let continuationToken: string | undefined;
+		for (let page = 0; page < 100; page++) {
+			const response = await this.base.square.fetchMyEvents({
+				limit: 200,
+				continuationToken,
+			});
+			for (const event of response.events) {
+				const chat = event.payload.notifiedCreateSquareChatMember?.chat;
+				if (!chat?.squareChatMid || seen.has(chat.squareChatMid)) continue;
+				seen.add(chat.squareChatMid);
+				squareChats.push(new SquareChat({ client: this, raw: chat }));
 			}
+			const next = response.continuationToken || undefined;
+			if (!next || seenTokens.has(next) || !response.events.length) break;
+			seenTokens.add(next);
+			continuationToken = next;
 		}
 		return squareChats;
 	}
@@ -400,7 +434,8 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 		const res = await this.base.relation.getContactsV3({
 			mids: [mid],
 		});
-		const raw = res.responses[0];
+		const raw = res.responses.find((r) => r.targetUserMid === mid);
+		if (!raw) throw new Error(`getUser: no contact returned for ${mid}`);
 		return new User({
 			client: this,
 			raw,
@@ -418,6 +453,7 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 			withInvitees: true,
 			withMembers: true,
 		});
+		if (!raw?.chatMid) throw new Error(`getChat: no chat returned for ${chatMid}`);
 		return new Chat({ client: this, raw });
 	}
 
@@ -428,6 +464,7 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 */
 	async getSquare(squareMid: string): Promise<Square> {
 		const raw = await this.base.square.getSquare({ squareMid });
+		if (!raw.square) throw new Error(`getSquare: no square returned for ${squareMid}`);
 		return new Square({ client: this, raw: raw.square });
 	}
 
@@ -438,6 +475,9 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 */
 	async getSquareChat(squareChatMid: string): Promise<SquareChat> {
 		const raw = await this.base.square.getSquareChat({ squareChatMid });
+		if (!raw.squareChat) {
+			throw new Error(`getSquareChat: no square chat returned for ${squareChatMid}`);
+		}
 		return new SquareChat({ client: this, raw: raw.squareChat });
 	}
 }
