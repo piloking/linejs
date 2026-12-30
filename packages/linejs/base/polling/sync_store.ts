@@ -21,9 +21,11 @@ function revisionToString(value: number | bigint | undefined): string | undefine
 }
 
 function revisionFromString(value: unknown): bigint | undefined {
-	if (typeof value === "number" && Number.isFinite(value)) return BigInt(Math.trunc(value));
-	if (typeof value === "bigint") return value;
-	if (typeof value === "string" && /^-?\d+$/.test(value)) return BigInt(value);
+	if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+		return BigInt(value);
+	}
+	if (typeof value === "bigint" && value >= 0n) return value;
+	if (typeof value === "string" && /^\d+$/.test(value)) return BigInt(value);
 	return undefined;
 }
 
@@ -45,6 +47,7 @@ export function parseSyncData(raw: unknown): SyncData | null {
 	const value: unknown = raw;
 	if (typeof value !== "object" || value === null) return null;
 	const record = value as Record<string, unknown>;
+	if (record.v !== undefined && record.v !== 1) return null;
 	const talk =
 		typeof record.talk === "object" && record.talk !== null
 			? (record.talk as Record<string, unknown>)
@@ -63,11 +66,10 @@ export async function loadSyncData(
 	storage: SyncStorage,
 	key: string = DEFAULT_SYNC_DATA_KEY,
 ): Promise<SyncData | null> {
-	try {
-		return parseSyncData(await storage.get(key));
-	} catch {
-		return null;
-	}
+	// Storage failures propagate: silently treating them as "no
+	// cursors" would resync from zero and hide the outage. Callers
+	// decide whether to proceed without restored cursors.
+	return parseSyncData(await storage.get(key));
 }
 
 export async function saveSyncData(
@@ -100,10 +102,17 @@ export function detectRevisionGap(
 	previousRevision: number | bigint | undefined,
 	operations: ReadonlyArray<{ revision?: number | bigint }>,
 ): RevisionGap | null {
-	let previous = previousRevision === undefined ? undefined : BigInt(previousRevision);
+	const toRevision = (value: number | bigint | undefined): bigint | undefined => {
+		if (typeof value === "bigint") return value >= 0n ? value : undefined;
+		if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+			return BigInt(value);
+		}
+		return undefined;
+	};
+	let previous = toRevision(previousRevision);
 	for (const operation of operations) {
-		if (operation.revision === undefined) continue;
-		const revision = BigInt(operation.revision);
+		const revision = toRevision(operation.revision);
+		if (revision === undefined) continue;
 		if (previous !== undefined && previous > 0n && revision > previous + 1n) {
 			return {
 				expected: previous + 1n,

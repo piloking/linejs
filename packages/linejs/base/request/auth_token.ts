@@ -11,10 +11,14 @@ export type AuthTokenInput = string | AuthTokenCredential;
 
 export function parseAuthTokenInput(input: AuthTokenInput): AuthTokenCredential {
 	if (typeof input !== "string") {
+		if (!input || typeof input.accessToken !== "string" || !input.accessToken.trim()) {
+			throw new Error("auth token object must contain a nonempty accessToken");
+		}
 		return {
 			accessToken: input.accessToken.trim(),
-			refreshToken: input.refreshToken?.trim(),
-			expire: input.expire,
+			refreshToken:
+				typeof input.refreshToken === "string" ? input.refreshToken.trim() : undefined,
+			expire: numberField(input.expire),
 		};
 	}
 	const value = input.trim();
@@ -29,7 +33,12 @@ export function parseAuthTokenInput(input: AuthTokenInput): AuthTokenCredential 
 	}
 
 	if (value.startsWith("{")) {
-		const parsed = JSON.parse(value) as Record<string, unknown>;
+		let parsed: Record<string, unknown>;
+		try {
+			parsed = JSON.parse(value) as Record<string, unknown>;
+		} catch {
+			throw new Error("auth token JSON is not valid JSON");
+		}
 		const nested = parsed.tokenV3IssueResult as Record<string, unknown> | undefined;
 		const accessToken =
 			stringField(parsed.accessToken) ??
@@ -71,7 +80,7 @@ export function shouldUseLegyEncryptedAccess(token: string | undefined): boolean
 
 export function isJwt(value: string): boolean {
 	const parts = value.split(".");
-	if (parts.length !== 3) return false;
+	if (parts.length !== 3 || !parts[2]) return false;
 	try {
 		const header = JSON.parse(utf8Decode(base64UrlDecode(parts[0]))) as {
 			alg?: unknown;
@@ -79,6 +88,9 @@ export function isJwt(value: string): boolean {
 		const payload = JSON.parse(utf8Decode(base64UrlDecode(parts[1]))) as Record<string, unknown>;
 		return (
 			typeof header.alg === "string" &&
+			header.alg.toLowerCase() !== "none" &&
+			typeof payload === "object" &&
+			payload !== null &&
 			(typeof payload.ver !== "undefined" ||
 				typeof payload.scp !== "undefined" ||
 				typeof payload.exp !== "undefined" ||
@@ -109,7 +121,7 @@ export async function createPrimaryAccessToken(authKey: string, now = Date.now()
 	if (colon === -1) return authKey;
 	const mid = authKey.slice(0, colon);
 	const key = base64ToBytes(authKey.slice(colon + 1));
-	const iat = bytesToBase64(utf8Encode(`iat: ${Math.floor(now / 1000) * 60}\n`)) + ".";
+	const iat = bytesToBase64(utf8Encode(`iat: ${Math.floor(now / 60000) * 60}\n`)) + ".";
 	const digest = bytesToBase64(await hmacSha1(key, utf8Encode(iat)));
 	return `${mid}:${iat}.${digest}`;
 }
@@ -120,8 +132,12 @@ function looksLikeAuthKey(value: string): boolean {
 	const mid = value.slice(0, colon);
 	const payload = value.slice(colon + 1);
 	if (!/^[a-z][0-9a-f]{32}$/i.test(mid)) return false;
+	// An auth key is canonical base64 of a nontrivial key; arbitrary
+	// base64-looking opaque tokens must not be converted as auth keys.
+	if (!/^[A-Za-z0-9+/]+={0,2}$/.test(payload) || payload.length % 4 !== 0) return false;
 	try {
-		return base64ToBytes(payload).length > 0;
+		const key = base64ToBytes(payload);
+		return key.length >= 4 && bytesToBase64(key) === payload;
 	} catch {
 		return false;
 	}

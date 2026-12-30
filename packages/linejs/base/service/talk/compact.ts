@@ -8,7 +8,10 @@ export type CompactMessageType = 2 | 5 | 6;
 export interface CompactMessageResponse {
 	sequenceId: number;
 	messageId: bigint;
+	/** Epoch seconds (truncated from the wire millisecond value). */
 	createdTime: number;
+	/** Epoch milliseconds, as sent on the wire. */
+	createdTimeMs: bigint;
 }
 
 export interface CompactMessageProtocolOptions {
@@ -43,6 +46,12 @@ export function packCompactMessage(options: CompactMessageProtocolOptions): Uint
 	writeCompactI32(out, options.seqId);
 	out.push(...midToBytes(options.to));
 
+	if (options.msgType === 2 && typeof options.args !== "string") {
+		throw new CompactMessageProtocolError("compact plain message requires text args");
+	}
+	if ((options.msgType === 5 || options.msgType === 6) && typeof options.args === "string") {
+		throw new CompactMessageProtocolError("compact E2EE message requires chunk args");
+	}
 	if (typeof options.args === "string") {
 		const text = encodeCompactText(options.args);
 		writeCompactBinary(out, text);
@@ -98,6 +107,7 @@ export function decodeCompactMessageResponse(data: Uint8Array): CompactMessageRe
 		sequenceId,
 		messageId,
 		createdTime: Number(createdTimeMs / 1000n),
+		createdTimeMs,
 	};
 }
 
@@ -125,12 +135,18 @@ export function writeCompactI32(out: number[], value: number): void {
 }
 
 export function writeCompactI64(out: number[], value: bigint): void {
+	if (value < -(1n << 63n) || value > (1n << 63n) - 1n) {
+		throw new RangeError("compact i64 value out of range");
+	}
 	writeVarint(out, (value << 1n) ^ (value >> 63n));
 }
 
 function writeCompactBinary(out: number[], data: Uint8Array): void {
 	writeVarint(out, BigInt(data.length));
-	out.push(...data);
+	// Chunked: spreading a large payload overflows the argument limit.
+	for (let i = 0; i < data.length; i += 0x8000) {
+		out.push(...data.subarray(i, i + 0x8000));
+	}
 }
 
 function writeVarint(out: number[], value: bigint): void {
@@ -173,11 +189,10 @@ function midToBytes(mid: string): number[] {
 }
 
 function normalizeE2EEChunks(chunks: readonly Uint8Array[]): Uint8Array[] {
-	if (chunks.length < 5) {
-		throw new CompactMessageProtocolError("compact E2EE message requires 5 chunks");
+	if (chunks.length !== 5) {
+		throw new CompactMessageProtocolError("compact E2EE message requires exactly 5 chunks");
 	}
 	return chunks
-		.slice(0, 5)
 		.map((chunk) => (chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk)));
 }
 
@@ -222,7 +237,11 @@ class CompactReader {
 
 	readI64(): bigint {
 		const n = this.#readVarint();
-		return (n >> 1n) ^ -(n & 1n);
+		const decoded = (n >> 1n) ^ -(n & 1n);
+		if (decoded < -(1n << 63n) || decoded > (1n << 63n) - 1n) {
+			throw new CompactMessageProtocolError("compact i64 out of range");
+		}
+		return decoded;
 	}
 
 	assertDone(): void {
@@ -246,7 +265,7 @@ class CompactReader {
 			result |= BigInt(byte & 0x7f) << shift;
 			if ((byte & 0x80) === 0) return result;
 			shift += 7n;
-			if (shift > 70n) {
+			if (shift >= 70n) {
 				throw new CompactMessageProtocolError("compact varint is too long");
 			}
 		}

@@ -18,7 +18,19 @@ export function createNodeFetch(allowH2: boolean): (timeout: number) => Promise<
 				fetch: Fetch;
 		  }
 		| undefined;
-	return async (timeout) => {
+	// Serialize pool creation: concurrent first calls (same or
+	// different timeout) must not each build an Agent and leak the
+	// overwritten one.
+	let queue: Promise<unknown> = Promise.resolve();
+	return (timeout) => {
+		const run = queue.then(() => create(timeout));
+		queue = run.then(
+			() => {},
+			() => {},
+		);
+		return run;
+	};
+	async function create(timeout: number): Promise<Fetch | null> {
 		if (!isNodeRuntime()) return null;
 		if (!Number.isFinite(timeout) || timeout < 0) {
 			throw new RangeError("Node connect timeout must be a finite non-negative number");
@@ -43,5 +55,5 @@ export function createNodeFetch(allowH2: boolean): (timeout: number) => Promise<
 		current = { timeout, agent, fetch };
 		if (previous) void previous.agent.close().catch(() => {});
 		return fetch;
-	};
+	}
 }

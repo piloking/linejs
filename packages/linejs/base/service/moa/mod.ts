@@ -122,6 +122,12 @@ export function buildMoaUrl(
 	pathSuffix: string,
 	params: Record<string, string | number | undefined>,
 ): string {
+	if (!/^[A-Za-z0-9.-]+(?::\d+)?$/.test(endpoint)) {
+		throw new InternalError("MoaError", `invalid Moa endpoint: ${endpoint}`);
+	}
+	if (!pathSuffix.startsWith("/") || pathSuffix.includes("..")) {
+		throw new InternalError("MoaError", `invalid Moa path: ${pathSuffix}`);
+	}
 	const base = `https://${endpoint}${LEGY_MOA_PREFIX}${pathSuffix}`;
 	const entries = Object.entries(params).filter(([, v]) => v !== undefined) as [
 		string,
@@ -174,7 +180,8 @@ export class MoaService {
 	 * call uses this token via the `X-Line-ChannelToken` header.
 	 */
 	async getAlbumChannelToken(): Promise<string> {
-		const { authToken, endpoint } = this.client;
+		const { authToken } = this.client;
+		const endpoint = this.client.request.endpoint;
 		const mid = this.client.profile?.mid;
 		if (!authToken || !mid) {
 			throw new InternalError("MoaError", "login must complete before calling Moa");
@@ -244,7 +251,7 @@ export class MoaService {
 			"X-Line-Mid": mid,
 			...(options.chatId ? { "X-Line-Chat-Id": options.chatId } : {}),
 		};
-		const url = buildMoaUrl(this.client.endpoint, pathSuffix, params);
+		const url = buildMoaUrl(this.client.request.endpoint, pathSuffix, params);
 		const res = await this.client.fetch(url, {
 			method: "POST",
 			headers,
@@ -259,9 +266,15 @@ export class MoaService {
 			if (!(error instanceof SyntaxError)) throw error;
 			invalidJson = true;
 		}
-		const code = json && typeof json === "object" && !Array.isArray(json) ? json.code : undefined;
+		const rawCode =
+			json && typeof json === "object" && !Array.isArray(json) ? json.code : undefined;
+		const code =
+			typeof rawCode === "string" && /^\d+$/.test(rawCode) ? Number(rawCode) : rawCode;
 		const authFailure = res.status === 401 || res.status === 403 || code === 401 || code === 403;
-		if (authFailure && options.retry !== false) {
+		// Retry only logical GETs: re-sending a create/delete/share
+		// after an auth failure could execute it twice if the server
+		// processed the first attempt before rejecting the token.
+		if (authFailure && options.retry !== false && (options.lhm ?? "GET") === "GET") {
 			// Channel token may have expired: drop it, re-issue, retry once.
 			this.clearAlbumChannelToken();
 			return await this.#fetch<T>(pathSuffix, params, { ...options, retry: false });
@@ -277,11 +290,11 @@ export class MoaService {
 		if (!json || typeof json !== "object" || Array.isArray(json)) {
 			throw new InternalError("MoaError", "Moa returned an invalid response object");
 		}
-		if (json.code !== undefined && json.code !== 0) {
+		if (code !== undefined && code !== 0) {
 			throw new InternalError(
 				"MoaError",
-				`Moa ${pathSuffix} code=${json.code} message=${json.message}`,
-				{ code: json.code, message: json.message },
+				`Moa ${pathSuffix} code=${code} message=${json.message}`,
+				{ code, message: json.message },
 			);
 		}
 		return json;
@@ -510,7 +523,8 @@ export class MoaService {
 				signal: AbortSignal.timeout(this.client.config.timeout),
 			});
 		let res = await attempt(await this.getAlbumChannelToken());
-		if (res.status === 401) {
+		if (res.status === 401 || res.status === 403) {
+			await res.body?.cancel().catch(() => {});
 			this.clearAlbumChannelToken();
 			res = await attempt(await this.getAlbumChannelToken());
 		}
@@ -546,7 +560,7 @@ export class MoaService {
 		}
 		const oid = encodePathId(options.oid);
 		const attempt = async (token: string) =>
-			await this.client.fetch(`https://${this.client.endpoint}/oa/r/${prefix}/${oid}`, {
+			await this.client.fetch(`https://${this.client.request.endpoint}/oa/r/${prefix}/${oid}`, {
 				method: "POST",
 				headers: {
 					...this.client.request.getHeader("GET"),
@@ -558,7 +572,8 @@ export class MoaService {
 				signal: AbortSignal.timeout(this.client.config.timeout),
 			});
 		let res = await attempt(await this.getAlbumChannelToken());
-		if (res.status === 401) {
+		if (res.status === 401 || res.status === 403) {
+			await res.body?.cancel().catch(() => {});
 			this.clearAlbumChannelToken();
 			res = await attempt(await this.getAlbumChannelToken());
 		}
