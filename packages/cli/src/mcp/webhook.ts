@@ -177,17 +177,25 @@ function isPublicV6(address: string): boolean {
 	if (normalized === "::" || normalized === "::1") return false;
 	const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(normalized);
 	if (mapped?.[1]) return isPublicV4(mapped[1]);
-	const first = normalized.split(":")[0] ?? "";
-	if (!first) return false;
-	const prefix = Number.parseInt(first.padEnd(4, "0"), 16);
-	if (Number.isNaN(prefix)) return false;
+	// Expand hextets numerically so non-canonical forms (2001:0db8::,
+	// 0100::) cannot bypass the prefix checks below.
+	const [head = "", tail] = normalized.split("::");
+	const headParts = head ? head.split(":") : [];
+	const tailParts = tail ? tail.split(":") : [];
+	const missing = 8 - headParts.length - tailParts.length;
+	if (missing < 0) return false;
+	const hextets = [...headParts, ...Array(missing).fill("0"), ...tailParts].map((part) =>
+		Number.parseInt(part || "0", 16),
+	);
+	if (hextets.length !== 8 || hextets.some((part) => Number.isNaN(part))) return false;
+	const prefix = hextets[0]!;
 	// fc00::/7 (unique local), fe80::/10 (link local), ff00::/8 (multicast),
 	// 2001:db8::/32 (documentation), 100::/64 (discard-only).
 	if ((prefix & 0xfe00) === 0xfc00) return false;
 	if ((prefix & 0xffc0) === 0xfe80) return false;
 	if ((prefix & 0xff00) === 0xff00) return false;
-	if (normalized.startsWith("2001:db8:")) return false;
-	if (normalized === "100::" || normalized.startsWith("100::")) return false;
+	if (prefix === 0x2001 && hextets[1] === 0x0db8) return false;
+	if (prefix === 0x0100 && hextets[1] === 0 && hextets[2] === 0 && hextets[3] === 0) return false;
 	return true;
 }
 
@@ -236,8 +244,17 @@ export function createWebhookTransport(options: WebhookTransportOptions = {}): W
 					`${hostname} resolves to a non-public address`,
 				);
 			}
-			const target = addresses[0]!;
 			const body = request.body;
+			let lastError: unknown;
+			for (const target of addresses) {
+				try {
+					return await attempt(target);
+				} catch (error) {
+					lastError = error;
+				}
+			}
+			throw lastError;
+			async function attempt(target: ResolvedAddress): Promise<WebhookResponse> {
 
 			return await new Promise<WebhookResponse>((resolveRequest, rejectRequest) => {
 				const headers: Record<string, string> = {
@@ -288,6 +305,7 @@ export function createWebhookTransport(options: WebhookTransportOptions = {}): W
 			}).catch((error: unknown) => {
 				throw toWebhookDeliveryError(error);
 			});
+			}
 		},
 	};
 }
@@ -308,7 +326,7 @@ function toWebhookDeliveryError(error: unknown): WebhookDeliveryError {
 	if (error instanceof WebhookDeliveryError) return error;
 	if (error instanceof Error) {
 		const code = (error as NodeJS.ErrnoException).code ?? "";
-		if (error.name === "AbortError" || code === "ETIMEDOUT" || code === "UND_ERR_CONNECT_TIMEOUT") {
+		if ((error.name === "AbortError" || error.name === "TimeoutError") || code === "ETIMEDOUT" || code === "UND_ERR_CONNECT_TIMEOUT") {
 			return new WebhookDeliveryError("timeout", "callback endpoint timed out");
 		}
 		if (

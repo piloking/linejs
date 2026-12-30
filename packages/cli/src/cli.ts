@@ -8,7 +8,7 @@ import type { CommandSpec } from "./command.ts";
 import { CommandContext, type CliSettings } from "./context.ts";
 import { CliError, UsageError, errorMessage, toErrorPayload } from "./errors.ts";
 import { commandHelp, commandsMetadata, groupHelp, rootHelp } from "./help.ts";
-import { Output } from "./output.ts";
+import { Output, serialize } from "./output.ts";
 import { resolveProfileLocation } from "./paths.ts";
 import { allCommands, resolveCommandTokens } from "./registry.ts";
 import { VERSION } from "./version.ts";
@@ -52,7 +52,7 @@ function detectJson(argv: readonly string[]): boolean {
 function reportError(error: unknown, output: Output, json: boolean, verbose: boolean): void {
 	const payload = toErrorPayload(error);
 	if (json) {
-		output.writeErrLine(JSON.stringify({ error: payload }));
+		output.writeErrLine(JSON.stringify(serialize({ error: payload })));
 	} else {
 		output.writeErrLine(`${output.style("red", "error:")} ${payload.message}`);
 		const details = payload.details;
@@ -286,7 +286,9 @@ export async function runCli(
 		const parsed = parseOptions([...leading, ...resolution.remaining], specs);
 		json = Boolean(parsed.options.json);
 		verbose = Boolean(parsed.options.verbose);
-		output = new Output({ stdout, stderr }, { json, color });
+		const effectiveColor =
+			typeof parsed.options.color === "boolean" ? parsed.options.color : color;
+		output = new Output({ stdout, stderr }, { json, color: effectiveColor });
 
 		if (parsed.options.version) {
 			output.writeLine(VERSION);

@@ -36,3 +36,20 @@ test("serializes Blob metadata without bytes", () => {
 	const blob = new Blob(["hello"], { type: "text/plain" });
 	assert.deepEqual(serialize(blob), { type: "text/plain", size: 5 });
 });
+
+test("serializes ThriftStruct-like values via $toPlain, and Error data", () => {
+	class FakeStruct {
+		#fields = { mid: "u1", createdTime: 1700000000000n };
+		get mid() { return this.#fields.mid; }
+		$toPlain() { return { ...this.#fields }; }
+	}
+	assert.deepEqual(serialize({ profile: new FakeStruct() }), {
+		profile: { mid: "u1", createdTime: "1700000000000" },
+	});
+	const error = Object.assign(new Error("boom"), { data: new FakeStruct() });
+	assert.deepEqual(serialize(error), {
+		name: "Error",
+		message: "boom",
+		data: { mid: "u1", createdTime: "1700000000000" },
+	});
+});

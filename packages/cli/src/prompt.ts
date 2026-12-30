@@ -17,10 +17,6 @@ export async function promptLine(question: string, context: CommandContext): Pro
 	}
 }
 
-export async function confirm(question: string, context: CommandContext): Promise<boolean> {
-	const answer = await promptLine(`${question} [y/N] `, context);
-	return /^y(?:es)?$/i.test(answer.trim());
-}
 
 /** Read a password without echoing it when stdin is a TTY. */
 export async function promptSecret(question: string, context: CommandContext): Promise<string> {

@@ -7,10 +7,11 @@ export function describeOption(spec: OptionSpec): string {
 	const value =
 		spec.type === "boolean"
 			? ""
-			: ` <${spec.valueName ?? (spec.type === "array" ? "value" : "value")}>`;
+			: ` <${spec.valueName ?? "value"}>`;
 	const choices = spec.choices?.length ? ` (${spec.choices.join("|")})` : "";
 	const short = spec.short ? `-${spec.short}, ` : "    ";
-	return `${short}--${spec.name}${value}${choices}`;
+	const fallback = spec.default !== undefined ? ` (default: ${spec.default})` : "";
+	return `${short}--${spec.name}${value}${choices}${fallback}`;
 }
 
 function optionLines(specs: readonly OptionSpec[]): string[] {

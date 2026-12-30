@@ -425,10 +425,11 @@ export class McpEventHub {
 			draining: false,
 			removed: false,
 		};
+		const replacedSecret = existing?.secret;
 		subscription.secret = delivery.secret;
-		if (existing?.secret && existing.secret !== delivery.secret) {
+		if (replacedSecret && replacedSecret !== delivery.secret) {
 			// Standard Webhooks multi-signature grace window for secret rotation.
-			subscription.previousSecret = existing.secret;
+			subscription.previousSecret = replacedSecret;
 			subscription.previousSecretUntil = now + 5 * 60_000;
 		}
 		subscription.expiresAt = now + ttlMs;
@@ -724,6 +725,13 @@ export class McpEventHub {
 		for (let attempt = 1; attempt <= this.limits.maxAttempts; attempt += 1) {
 			if (this.closed || subscription.removed || !subscription.active) return;
 			const timestamp = Math.floor(this.clock() / 1000);
+			if (
+				subscription.previousSecretUntil !== undefined &&
+				this.clock() >= subscription.previousSecretUntil
+			) {
+				subscription.previousSecret = undefined;
+				subscription.previousSecretUntil = undefined;
+			}
 			const secrets = [subscription.secret];
 			if (subscription.previousSecret) secrets.push(subscription.previousSecret);
 			let status = 0;

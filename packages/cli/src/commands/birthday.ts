@@ -1,4 +1,6 @@
 import type { CommandSpec } from "../command.ts";
+import { YES_OPTION } from "./shared.ts";
+import { requireConfirmation } from "../context.ts";
 import { UsageError } from "../errors.ts";
 import { formatJson } from "../output.ts";
 import { withClient } from "../session.ts";
@@ -217,13 +219,13 @@ function simpleCommand(options: {
 		category: "Birthday Board",
 		args: options.args,
 		options: options.needsYes
-			? [{ name: "yes", type: "boolean", description: "Confirm the destructive action." }]
+			? [YES_OPTION]
 			: [],
 		examples: [`line ${options.name} BOARD`],
 		auth: true,
 		async run(context) {
-			if (options.needsYes && !context.getBool("yes")) {
-				throw new UsageError("Pass --yes to confirm this destructive action");
+			if (options.needsYes) {
+				requireConfirmation(context, "Pass --yes to confirm this destructive action");
 			}
 			return await withClient(context, async ({ client }) => {
 				return await options.action(client.birthdayBoard, context);

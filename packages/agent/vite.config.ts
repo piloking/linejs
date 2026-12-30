@@ -5,7 +5,6 @@ export default defineConfig({
 		entry: {
 			mod: "mod.ts",
 			client: "client.ts",
-			line_ai: "line_ai.ts",
 		},
 		dts: true,
 		format: ["esm"],
