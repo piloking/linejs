@@ -135,7 +135,14 @@ test("SquareMessage._patch — wholesale replace, changed props, completes parti
 		}),
 	);
 	assert.strictEqual(msg.partial, false);
-	assert.deepEqual([...changed].sort(), ["createdTime", "partial", "revision", "text"]);
+	assert.deepEqual([...changed].sort(), [
+		"authorMid",
+		"chatMid",
+		"createdTime",
+		"partial",
+		"revision",
+		"text",
+	]);
 	assert.strictEqual(msg.authorMid, "p-sender");
 	assert.strictEqual(msg.chatMid, "m-chat");
 

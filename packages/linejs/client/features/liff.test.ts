@@ -51,3 +51,21 @@ test("liff.flex — passes contents through", () => {
 	assert.deepEqual(m.altText, "alt");
 	assert.deepEqual(m.contents, contents);
 });
+
+test("liff shareMessages honors opts.liffId and restores the default", async () => {
+	const { createLiffClient } = await import("./liff.ts");
+	const seen: string[] = [];
+	const service = {
+		liffId: "default-id",
+		sendLiff: async () => {
+			seen.push(service.liffId);
+			return { ok: true };
+		},
+	};
+	const client = { base: { liff: service } } as never;
+	const liff = createLiffClient(client);
+	await liff.shareMessages("u1", [text("hi")], { liffId: "custom-id" });
+	await liff.shareMessages("u1", [text("hi")]);
+	assert.deepEqual(seen, ["custom-id", "default-id"]);
+	assert.equal(service.liffId, "default-id");
+});

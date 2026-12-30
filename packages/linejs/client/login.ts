@@ -3,60 +3,14 @@
  * @module
  */
 
-import type { FetchLike } from "../base/mod.ts";
-import type { Device } from "../base/mod.ts";
-import { BaseClient } from "../base/mod.ts";
-import type { BaseStorage } from "../base/storage/mod.ts";
+import { BaseClient, type ClientInit } from "../base/mod.ts";
 import { type AuthTokenInput, parseAuthTokenInput } from "../base/request/auth_token.ts";
 import { Client } from "./client.ts";
 
-export interface InitOptions {
-	/**
-	 * version which LINE App to emulating
-	 */
-	version?: string;
+/** Base client init options (single source: {@link ClientInit}). */
+export type InitOptions = ClientInit;
 
-	/**
-	 * API Endpoint
-	 * @default "legy.line-apps.com"
-	 */
-	endpoint?: string;
-
-	/**
-	 * Device
-	 */
-	device: Device;
-
-	/**
-	 * Storage
-	 * @default MemoryStorage
-	 */
-	storage?: BaseStorage;
-
-	/**
-	 * Custom function to connect network.
-	 * @default `globalThis.fetch`
-	 */
-	fetch?: FetchLike;
-
-	/**
-	 * LEGY encrypted gateway options.
-	 */
-	legy?: {
-		encrypted?: boolean | "auto";
-		endpoint?: string;
-	};
-}
-
-const createBaseClient = (init: InitOptions) =>
-	new BaseClient({
-		fetch: init.fetch,
-		device: init.device,
-		version: init.version,
-		endpoint: init.endpoint,
-		storage: init.storage,
-		legy: init.legy,
-	});
+const createBaseClient = (init: InitOptions) => new BaseClient(init);
 
 export interface WithQROptions {
 	onReceiveQRUrl(url: string): Promise<void> | void;
@@ -66,8 +20,13 @@ export const loginWithQR = async (opts: WithQROptions, init: InitOptions): Promi
 	const base = createBaseClient(init);
 	base.on("qrcall", opts.onReceiveQRUrl);
 	base.on("pincall", opts.onPincodeRequest);
-	await base.loginProcess.withQrCode({});
-	await base.loginProcess.ready();
+	try {
+		await base.loginProcess.withQrCode({});
+		await base.loginProcess.ready();
+	} finally {
+		base.off("qrcall", opts.onReceiveQRUrl);
+		base.off("pincall", opts.onPincodeRequest);
+	}
 	return new Client(base);
 };
 
@@ -85,12 +44,16 @@ export const loginWithPassword = async (
 ): Promise<Client> => {
 	const base = createBaseClient(init);
 	base.on("pincall", opts.onPincodeRequest);
-	await base.loginProcess.withPassword({
-		email: opts.email,
-		password: opts.password,
-		pincode: opts.pincode,
-	});
-	await base.loginProcess.ready();
+	try {
+		await base.loginProcess.withPassword({
+			email: opts.email,
+			password: opts.password,
+			pincode: opts.pincode,
+		});
+		await base.loginProcess.ready();
+	} finally {
+		base.off("pincall", opts.onPincodeRequest);
+	}
 	return new Client(base);
 };
 
@@ -101,12 +64,32 @@ export const loginWithAuthToken = async (
 	const base = createBaseClient(init);
 	const credential = parseAuthTokenInput(authToken);
 	base.authToken = credential.accessToken;
-	if (credential.refreshToken) {
-		await base.storage.set("refreshToken", credential.refreshToken);
+	// ready() may need the refresh token in storage, but a failed
+	// login must not leave the new credential behind: restore the
+	// previous storage values on failure.
+	const previousRefresh = credential.refreshToken
+		? await base.storage.get("refreshToken")
+		: undefined;
+	const previousExpire =
+		credential.expire !== undefined ? await base.storage.get("expire") : undefined;
+	try {
+		if (credential.refreshToken) {
+			await base.storage.set("refreshToken", credential.refreshToken);
+		}
+		if (credential.expire !== undefined) {
+			await base.storage.set("expire", credential.expire);
+		}
+		await base.loginProcess.ready();
+	} catch (e) {
+		if (credential.refreshToken) {
+			if (previousRefresh === undefined) await base.storage.delete("refreshToken");
+			else await base.storage.set("refreshToken", previousRefresh);
+		}
+		if (credential.expire !== undefined) {
+			if (previousExpire === undefined) await base.storage.delete("expire");
+			else await base.storage.set("expire", previousExpire);
+		}
+		throw e;
 	}
-	if (credential.expire !== undefined) {
-		await base.storage.set("expire", credential.expire);
-	}
-	await base.loginProcess.ready();
 	return new Client(base);
 };

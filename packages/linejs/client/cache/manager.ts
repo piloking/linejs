@@ -20,8 +20,9 @@ export type CachedManagerEvents<T> = {
 
 export interface CachedManagerAddOptions {
 	/**
-	 * false のとき新規instanceをcacheに入れず、永続化も `create` 発火もしない。
-	 * 既存instanceがある場合は通常どおりpatchして `update` を発火する。
+	 * false のときcacheに一切触らない: 新規instanceを入れず、永続化も
+	 * `create`/`update` 発火もせず、既存instanceもpatchしない
+	 * (切り離された新規instanceを返す)。
 	 * @default true
 	 */
 	cache?: boolean;
@@ -29,7 +30,7 @@ export interface CachedManagerAddOptions {
 	 * IDだけ判明している等の不完全なraw (設計 §5)。
 	 * partialなentityは永続化しない。完全な既存instanceへのpartialな
 	 * `_add` は上書きせず既存をそのまま返す (`isPartial` hookがある場合)。
-	 * @default false
+	 * 省略時はentity側がrawの完全性から判定する。
 	 */
 	partial?: boolean;
 }
@@ -41,8 +42,12 @@ export interface CachedManagerFetchOptions {
 
 /** `create` / `patch` hookに渡す文脈。 */
 export interface CachedManagerHookContext {
-	/** 今回のrawがpartialか (`_add` の `partial` オプション)。 */
-	partial: boolean;
+	/**
+	 * 今回のrawがpartialか (`_add` の `partial` オプション)。
+	 * `undefined` は「呼び出し側が完全性を保証しない」で、entity側が
+	 * rawの必須fieldから判定する。
+	 */
+	partial: boolean | undefined;
 }
 
 /**
@@ -78,16 +83,17 @@ export interface CachedManagerHooks<T, Raw extends ThriftStructLike> {
 	/** entityがpartialか。fetch要否・永続化可否・partial上書き防止に使う。 */
 	isPartial?(entity: T): boolean;
 	/**
-	 * cache適用後の永続化。`_add` は同期APIなので完了は待たないが、同一IDの書き込みは
-	 * 直列化され、削除はキュー済みputの後に実行される。完了待ちは
-	 * `flush()`。イベントは書き込み開始後に出る。
+	 * cache適用後の永続化。`_add` は同期APIなので完了は待たないが、
+	 * 同一IDの書き込み/削除は呼び出し順に直列化されるため、古い
+	 * 書き込みが新しい状態を上書きしたり削除後に復活したりしない。
+	 * 完了待ちは `flush()`。イベントは書き込み開始後に出る。
 	 * 失敗 (同期throw・reject) は `onPersistError` へ渡す。
 	 */
 	onPersist?(entity: T, raw: Raw): Promise<void> | void;
 	/**
-	 * 削除時の永続化側の削除。`delete` イベントの後、cache除去の前に
-	 * awaitされる。失敗は `_remove` の呼び出し側へ伝播するが、
-	 * cacheからは除去される。
+	 * 削除時の永続化側の削除。`delete` イベントの後、同一IDの
+	 * 永続化キュー上で実行される。失敗は `_remove` の呼び出し側へ
+	 * 伝播するが、cacheからは除去される。
 	 */
 	onDeletePersist?(id: string, entity: T): Promise<void> | void;
 	/**
@@ -119,7 +125,9 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 > {
 	readonly cache: Collection<string, T> = new Collection();
 	readonly #hooks: CachedManagerHooks<T, Raw>;
-	#persistChains = new Map<string, Promise<void>>();
+	/** Per-id persist/delete serialization chains (D-8). */
+	readonly #persistChains = new Map<string, Promise<void>>();
+	readonly #fetchInFlight = new Map<string, Promise<T>>();
 
 	constructor(hooks: CachedManagerHooks<T, Raw>) {
 		super();
@@ -158,9 +166,15 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 	 * (`cache: false` のときは入れず発火もしない)。
 	 * partialでないentityは `onPersist` で永続化を開始する (完了は待たない)。
 	 */
-	_add(raw: Raw, options: CachedManagerAddOptions = {}): T {
+	_add(rawInput: Raw, options: CachedManagerAddOptions = {}): T {
+		// Clone so later caller-side mutation of the raw cannot silently
+		// change the cached entity (D-12).
+		const raw = (rawInput.$clone?.() ?? rawInput) as Raw;
 		const id = this.#hooks.idOf(raw);
-		const partial = options.partial ?? false;
+		const partial = options.partial;
+		if (options.cache === false) {
+			return this.#hooks.create(raw, { partial });
+		}
 		const existing = this.cache.get(id);
 		if (existing !== undefined) {
 			// partialなrawで完全な既存を上書きしない (設計 §5)。
@@ -170,8 +184,8 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 			// changed が空でもsnapshotはpatch前に取るしかない。
 			const oldSnapshot = this.#snapshot(existing);
 			const changed = this.#hooks.patch(existing, raw, { partial });
-			if (!this.#isPartial(existing, partial)) {
-				this.#persist(id, existing, raw);
+			if (!this.#isPartial(existing, partial ?? false)) {
+				this.#persist(existing, raw);
 			}
 			if (changed.size > 0) {
 				this.emit("update", oldSnapshot, existing, changed);
@@ -179,15 +193,33 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 			return existing;
 		}
 		const entity = this.#hooks.create(raw, { partial });
-		if (options.cache === false) {
-			return entity;
-		}
 		this.cache.set(id, entity);
-		if (!this.#isPartial(entity, partial)) {
-			this.#persist(id, entity, raw);
+		if (!this.#isPartial(entity, partial ?? false)) {
+			this.#persist(entity, raw);
 		}
 		this.emit("create", entity);
 		return entity;
+	}
+
+	/**
+	 * Re-persist an entity whose non-raw state changed (unread count,
+	 * syncToken, membership notes). No-op for partial entities.
+	 */
+	_persist(entity: T): void {
+		if (this.#hooks.isPartial?.(entity)) return;
+		const id = this.#hooks.idOfEntity?.(entity);
+		if (id === undefined || this.cache.get(id) !== entity) return;
+		this.#persist(entity, (entity as { raw: Raw }).raw);
+	}
+
+	/** Silent eviction: cache + storage removal without a delete event. */
+	async _evict(id: string): Promise<void> {
+		const entity = this.cache.get(id);
+		if (entity === undefined) return;
+		this.cache.delete(id);
+		await this.#enqueuePersist(id, async () => {
+			await this.#hooks.onDeletePersist?.(id, entity);
+		});
 	}
 
 	/** `_add` の一括版。結果をID引きの Collection で返す。 */
@@ -201,9 +233,9 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 
 	/**
 	 * cacheから除去する内部API。順序を保証する (設計 §6 unsend要件):
-	 * `delete` イベント発火 → `onDeletePersist` → cache除去。
-	 * イベント時点ではcacheにもstorageにも残っており、購読側は
-	 * 削除前の内容を読める。`onDeletePersist` のawait中もcacheには残る。
+	 * `delete` イベント発火 → cache除去 → `onDeletePersist`
+	 * (同一IDの永続化キュー上)。イベント時点ではcacheにもstorageにも
+	 * 残っており、購読側は削除前の内容を読める。
 	 * 存在しないIDでは何もせず undefined。
 	 */
 	async _remove(id: string): Promise<T | undefined> {
@@ -212,18 +244,15 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 			return undefined;
 		}
 		this.emit("delete", entity);
-		try {
-			// A queued put for this id must land before the delete, or a
-			// slow backend could resurrect the record after unsend/evict.
-			await this.#persistChains.get(id)?.catch(() => {});
-			await this.#hooks.onDeletePersist?.(id, entity);
-		} finally {
-			// storage削除が失敗してもcacheからは除去する (失敗は伝播する)。
-			// await中に別instanceへ差し替わっていたらそちらは消さない。
-			if (this.cache.get(id) === entity) {
-				this.cache.delete(id);
-			}
+		// Remove from cache before awaiting storage so a re-add during
+		// the await creates a fresh instance instead of patching the
+		// doomed one; the delete itself is serialized behind any
+		// in-flight persist for this id, and a later re-add's persist
+		// queues behind the delete (D-8).
+		if (this.cache.get(id) === entity) {
+			this.cache.delete(id);
 		}
+		await this.#enqueuePersist(id, () => this.#hooks.onDeletePersist?.(id, entity));
 		return entity;
 	}
 
@@ -246,11 +275,25 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 			}
 			throw new Error(`CachedManager.fetch: no fetchOne hook and id not in cache: ${id}`);
 		}
-		const raw = await this.#hooks.fetchOne(id);
-		if (raw === undefined) {
-			throw new Error(`CachedManager.fetch: not found: ${id}`);
+		const inFlight = this.#fetchInFlight.get(id);
+		if (inFlight) return inFlight;
+		const promise = (async () => {
+			const raw = await this.#hooks.fetchOne!(id);
+			if (raw === undefined) {
+				throw new Error(`CachedManager.fetch: not found: ${id}`);
+			}
+			const rawId = this.#hooks.idOf(raw);
+			if (rawId !== id) {
+				throw new Error(`CachedManager.fetch: id mismatch (wanted ${id}, got ${rawId})`);
+			}
+			return this._add(raw, { partial: false });
+		})();
+		this.#fetchInFlight.set(id, promise);
+		try {
+			return await promise;
+		} finally {
+			if (this.#fetchInFlight.get(id) === promise) this.#fetchInFlight.delete(id);
 		}
-		return this._add(raw);
 	}
 
 	/**
@@ -273,13 +316,19 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 			const fetchManyHook = this.#hooks.fetchMany;
 			const fetchOneHook = this.#hooks.fetchOne;
 			if (fetchManyHook) {
-				this._addMany(await fetchManyHook(toFetch));
+				const wanted = new Set(toFetch);
+				for (const raw of await fetchManyHook(toFetch)) {
+					// Ignore raws for ids nobody asked for.
+					if (wanted.has(this.#hooks.idOf(raw))) {
+						this._add(raw, { partial: false });
+					}
+				}
 			} else if (fetchOneHook) {
 				await Promise.all(
 					toFetch.map(async (id) => {
 						const raw = await fetchOneHook(id);
-						if (raw !== undefined) {
-							this._add(raw);
+						if (raw !== undefined && this.#hooks.idOf(raw) === id) {
+							this._add(raw, { partial: false });
 						}
 					}),
 				);
@@ -312,42 +361,46 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 		return Object.assign(Object.create(Object.getPrototypeOf(entity)), entity) as T;
 	}
 
-	/** Wait for all queued persistence writes to settle. */
+	/** Wait for all queued persistence writes/deletes to settle. */
 	async flush(): Promise<void> {
-		await Promise.allSettled([...this.#persistChains.values()]);
+		while (this.#persistChains.size > 0) {
+			await Promise.allSettled([...this.#persistChains.values()]);
+		}
 	}
 
-	#persist(id: string, entity: T, raw: Raw): void {
-		const start = (): Promise<void> | undefined => {
-			try {
-				const result = this.#hooks.onPersist?.(entity, raw);
-				if (!result) return undefined;
-				return result.catch((error: unknown) => {
-					this.#hooks.onPersistError?.(error, entity);
-				});
-			} catch (error) {
+	#persist(entity: T, raw: Raw): void {
+		const id = this.#hooks.idOf(raw);
+		void this.#enqueuePersist(id, () => this.#hooks.onPersist?.(entity, raw)).catch(
+			(error: unknown) => {
 				this.#hooks.onPersistError?.(error, entity);
-				return undefined;
-			}
-		};
+			},
+		);
+	}
+
+	/**
+	 * Runs `task` after earlier persist/delete work for the same id.
+	 * When nothing is in flight the task starts synchronously, so
+	 * synchronous hooks keep their old timing.
+	 */
+	#enqueuePersist(id: string, task: () => Promise<void> | void): Promise<void> {
 		const previous = this.#persistChains.get(id);
-		if (!previous) {
-			const run = start();
-			if (!run) return;
-			this.#persistChains.set(id, run);
-			void run.finally(() => {
-				if (this.#persistChains.get(id) === run) this.#persistChains.delete(id);
-			});
-			return;
+		let result: Promise<void>;
+		if (previous === undefined) {
+			try {
+				const returned = task();
+				if (returned === undefined) return Promise.resolve();
+				result = Promise.resolve(returned);
+			} catch (error) {
+				return Promise.reject(error);
+			}
+		} else {
+			result = previous.then(task, task);
 		}
-		const run = previous
-			.catch(() => {})
-			.then(async () => {
-				await start();
-			});
-		this.#persistChains.set(id, run);
-		void run.finally(() => {
-			if (this.#persistChains.get(id) === run) this.#persistChains.delete(id);
-		});
+		this.#persistChains.set(id, result);
+		const cleanup = () => {
+			if (this.#persistChains.get(id) === result) this.#persistChains.delete(id);
+		};
+		void result.then(cleanup, cleanup);
+		return result;
 	}
 }

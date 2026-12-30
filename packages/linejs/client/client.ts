@@ -66,6 +66,31 @@ export type {
 	IncomingCallEvent,
 } from "./features/call/mod.ts";
 export { Chat, Square, SquareChat, SquareMember, SquareMessage, TalkMessage, User };
+export { SquareThreadMessage } from "./features/message/square.ts";
+export { buildTextDecorations, parseTextDecorations } from "./features/message/utils.ts";
+export type { SquareMemberManager } from "./cache/square-member-manager.ts";
+export type {
+	CachedManagerAddOptions,
+	CachedManagerEvents,
+	CachedManagerFetchOptions,
+	CachedManagerHooks,
+} from "./cache/manager.ts";
+export type { ChatInit, ChatPatchOptions } from "./features/chat/mod.ts";
+export type { UserInit, UserPatchOptions } from "./features/user/mod.ts";
+export type {
+	SquareChatInit,
+	SquareChatOpenOptions,
+	SquareChatPatchOptions,
+	SquareInit,
+	SquarePatchOptions,
+} from "./features/square/mod.ts";
+export type { SquareMemberInit, SquareMemberPatchOptions } from "./features/square/member.ts";
+export type { TalkMessageInit, TalkMessagePatchOptions } from "./features/message/talk.ts";
+export type {
+	SquareMessageInit,
+	SquareMessagePatchOptions,
+	SquareThreadMessageInit,
+} from "./features/message/square.ts";
 export { ProfileAttribute } from "./features/profile.ts";
 export type { MyProfileUpdate } from "./features/profile.ts";
 export interface ListenOptions {
@@ -77,7 +102,7 @@ export interface ListenOptions {
 
 	/**
 	 * A boolean of whether to enable receiving square (OpenChat) events.
-	 * @default false
+	 * @default true
 	 */
 	square?: boolean;
 
@@ -104,8 +129,22 @@ export type ClientEvents = {
 		changed: ReadonlySet<string>,
 	) => void;
 	messageDelete: (message: TalkMessage) => void;
+	chatCreate: (chat: Chat) => void;
 	chatUpdate: (oldChat: Chat, newChat: Chat, changed: ReadonlySet<string>) => void;
+	chatDelete: (chat: Chat) => void;
+	userCreate: (user: User) => void;
 	userUpdate: (oldUser: User, newUser: User, changed: ReadonlySet<string>) => void;
+	userDelete: (user: User) => void;
+	squareCreate: (square: Square) => void;
+	squareUpdate: (oldSquare: Square, newSquare: Square, changed: ReadonlySet<string>) => void;
+	squareDelete: (square: Square) => void;
+	squareChatCreate: (chat: SquareChat) => void;
+	squareChatUpdate: (
+		oldChat: SquareChat,
+		newChat: SquareChat,
+		changed: ReadonlySet<string>,
+	) => void;
+	squareChatDelete: (chat: SquareChat) => void;
 	squareMessageCreate: (message: SquareMessage) => void;
 	squareMessageUpdate: (
 		oldMessage: SquareMessage,
@@ -127,13 +166,31 @@ export type ClientEvents = {
 };
 
 function isApiNotCapable(e: unknown): boolean {
-	const msg = e instanceof Error ? e.message : String(e);
-	return /API method not capable/i.test(msg);
+	const seen = new Set<unknown>();
+	const texts: string[] = [];
+	const visit = (value: unknown, depth: number) => {
+		if (value === null || value === undefined || depth > 4 || seen.has(value)) return;
+		if (typeof value === "string") {
+			texts.push(value);
+			return;
+		}
+		if (typeof value !== "object") return;
+		seen.add(value);
+		if (value instanceof Error) texts.push(value.message);
+		for (const key of ["message", "code", "errorCode", "data", "cause", "e"]) {
+			visit((value as Record<string, unknown>)[key], depth + 1);
+		}
+	};
+	visit(e, 0);
+	return texts.some((text) => /API method not capable/i.test(text));
 }
 
 export class Client extends TypedEventEmitter<ClientEvents> {
 	readonly base: BaseClient;
 	#cache?: ClientCache;
+	#cacheOptions?: CacheOptions;
+	#cacheReady?: Promise<ClientCache>;
+	#listening = false;
 
 	/** Cache layer, present after {@link enableCache}. */
 	get cache(): ClientCache | undefined {
@@ -173,36 +230,66 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 * when it belongs to another account.
 	 */
 	async enableCache(options: CacheOptions = {}): Promise<ClientCache> {
-		if (this.#cache) {
+		if (this.#cacheReady) {
+			const prev = this.#cacheOptions ?? {};
 			if (
-				(options.storage !== undefined && options.storage !== this.#cache.storage) ||
+				(options.storage !== undefined && options.storage !== prev.storage) ||
 				(options.messageLimitPerChat !== undefined &&
-					options.messageLimitPerChat !== this.#cache.messageLimitPerChat)
+					options.messageLimitPerChat !== prev.messageLimitPerChat) ||
+				(options.skipBootstrap !== undefined && options.skipBootstrap !== prev.skipBootstrap)
 			) {
-				throw new Error("cache is already enabled with different options");
+				throw new Error("enableCache: already enabled with different options");
 			}
-			return this.#cache;
+			return this.#cacheReady;
 		}
 		const cache = new ClientCache(this, options);
-		cache.messages.on("create", (m) => this.emit("messageCreate", m));
-		cache.messages.on("update", (o, n, changed) => this.emit("messageUpdate", o, n, changed));
-		cache.messages.on("delete", (m) => this.emit("messageDelete", m));
-		cache.chats.on("update", (o, n, changed) => this.emit("chatUpdate", o, n, changed));
-		cache.users.on("update", (o, n, changed) => this.emit("userUpdate", o, n, changed));
-		cache.squareMessages.on("create", (m) => this.emit("squareMessageCreate", m));
-		cache.squareMessages.on("update", (o, n, changed) =>
-			this.emit("squareMessageUpdate", o, n, changed),
-		);
-		cache.squareMessages.on("delete", (m) => this.emit("squareMessageDelete", m));
-		cache.squareMembers.on("create", (m) => this.emit("squareMemberCreate", m));
-		cache.squareMembers.on("update", (o, n, changed) =>
-			this.emit("squareMemberUpdate", o, n, changed),
-		);
-		cache.squareMembers.on("delete", (m) => this.emit("squareMemberDelete", m));
-		await cache.init(options);
 		this.#cache = cache;
-		this.emit("ready");
-		return cache;
+		this.#cacheOptions = options;
+		// Forward manager events only after init, so restore/bootstrap
+		// does not flood listeners before `ready`.
+		const forward = () => {
+			cache.messages.on("create", (m) => this.emit("messageCreate", m));
+			cache.messages.on("update", (o, n, changed) => this.emit("messageUpdate", o, n, changed));
+			cache.messages.on("delete", (m) => this.emit("messageDelete", m));
+			cache.chats.on("create", (c) => this.emit("chatCreate", c));
+			cache.chats.on("update", (o, n, changed) => this.emit("chatUpdate", o, n, changed));
+			cache.chats.on("delete", (c) => this.emit("chatDelete", c));
+			cache.users.on("create", (u) => this.emit("userCreate", u));
+			cache.users.on("update", (o, n, changed) => this.emit("userUpdate", o, n, changed));
+			cache.users.on("delete", (u) => this.emit("userDelete", u));
+			cache.squares.on("create", (sq) => this.emit("squareCreate", sq));
+			cache.squares.on("update", (o, n, changed) => this.emit("squareUpdate", o, n, changed));
+			cache.squares.on("delete", (sq) => this.emit("squareDelete", sq));
+			cache.squareChats.on("create", (c) => this.emit("squareChatCreate", c));
+			cache.squareChats.on("update", (o, n, changed) =>
+				this.emit("squareChatUpdate", o, n, changed),
+			);
+			cache.squareChats.on("delete", (c) => this.emit("squareChatDelete", c));
+			cache.squareMessages.on("create", (m) => this.emit("squareMessageCreate", m));
+			cache.squareMessages.on("update", (o, n, changed) =>
+				this.emit("squareMessageUpdate", o, n, changed),
+			);
+			cache.squareMessages.on("delete", (m) => this.emit("squareMessageDelete", m));
+			cache.squareMembers.on("create", (m) => this.emit("squareMemberCreate", m));
+			cache.squareMembers.on("update", (o, n, changed) =>
+				this.emit("squareMemberUpdate", o, n, changed),
+			);
+			cache.squareMembers.on("delete", (m) => this.emit("squareMemberDelete", m));
+		};
+		this.#cacheReady = (async () => {
+			try {
+				await cache.init(options);
+			} catch (e) {
+				if (this.#cache === cache) this.#cache = undefined;
+				this.#cacheReady = undefined;
+				this.#cacheOptions = undefined;
+				throw e;
+			}
+			forward();
+			this.emit("ready");
+			return cache;
+		})();
+		return this.#cacheReady;
 	}
 	#birthdayBoard?: BirthdayBoardClient;
 	#liff?: LiffClient;
@@ -248,11 +335,18 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 * @param opts Options
 	 * @returns TypedEventEmitter
 	 */
-	listen(opts: ListenOptions = { talk: true, square: true }): void {
+	listen(opts: ListenOptions = {}): void {
+		if (this.#listening) {
+			throw new Error("listen: already listening");
+		}
+		this.#listening = true;
+		const talk = opts.talk ?? true;
+		const square = opts.square ?? true;
 		const polling = this.base.createPolling();
 		const signal = opts.signal;
 		signal &&
 			signal.addEventListener("abort", () => {
+				this.#listening = false;
 				this.base.push.opStream.close();
 				this.base.push.sqStream.close();
 				// The push connection and its reconnect loop otherwise keep the
@@ -273,12 +367,13 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 				// exists to prevent.
 			}
 		};
-		if (opts.talk) {
+		if (talk) {
 			(async () => {
 				for await (const event of polling.listenTalkEvents()) {
 					try {
-						this.emit("event", event);
+						// Cache first, so legacy listeners see post-apply state.
 						const cached = this.#cache ? await this.#cache.applyTalkOperation(event) : undefined;
+						this.emit("event", event);
 						if (
 							(event.type === "SEND_MESSAGE" || event.type === "RECEIVE_MESSAGE") &&
 							event.message
@@ -319,14 +414,22 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 				}
 			})().catch(reportListenFailure);
 		}
-		if (opts.square) {
+		if (square) {
 			(async () => {
 				for await (const event of polling.listenSquareEvents()) {
 					try {
-						this.emit("square:event", event);
 						const cachedSquare = this.#cache?.applySquareEvents([event], "myEvents");
-						const squareMessage = event.payload?.notificationMessage?.squareMessage;
-						if (event.type === "NOTIFICATION_MESSAGE" && (cachedSquare?.[0] || squareMessage)) {
+						this.emit("square:event", event);
+						const squareMessage =
+							event.payload?.notificationMessage?.squareMessage ??
+							event.payload?.receiveMessage?.squareMessage ??
+							event.payload?.sendMessage?.squareMessage;
+						if (
+							(event.type === "NOTIFICATION_MESSAGE" ||
+								event.type === "RECEIVE_MESSAGE" ||
+								event.type === "SEND_MESSAGE") &&
+							(cachedSquare?.[0] || squareMessage)
+						) {
 							this.emit(
 								"square:message",
 								cachedSquare?.[0] ??
@@ -346,8 +449,9 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 
 	/** Gets auth token for LINE. */
 	get authToken(): string {
-		// NOTE: client is constructed when logined, so authToken is not undefined.
-		return this.base.authToken as string;
+		const token = this.base.authToken;
+		if (!token) throw new Error("authToken is not set (not logged in)");
+		return token;
 	}
 
 	/**
@@ -417,11 +521,18 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 		// getChats rejects more than 100 MIDs per call with INVALID_LENGTH.
 		const batchSize = 100;
 		const out: Chat[] = [];
+		const seen = new Set<string>();
 		for (let i = 0; i < mids.length; i += batchSize) {
 			const { chats } = await this.base.talk.getChats({
 				chatMids: mids.slice(i, i + batchSize),
 			});
-			out.push(...(chats ?? []).map((raw) => new Chat({ client: this, raw })));
+			for (const raw of chats ?? []) {
+				const chat = this.#cache ? this.#cache.chats._add(raw) : new Chat({ client: this, raw });
+				if (!seen.has(chat.mid)) {
+					seen.add(chat.mid);
+					out.push(chat);
+				}
+			}
 		}
 		return out;
 	}
@@ -437,13 +548,18 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 		for (let i = 0; i < userFriendMids.length; i += batchSize) {
 			batches.push(userFriendMids.slice(i, i + batchSize));
 		}
+		const materialize = (raw: GetContactV3ResponseStruct, partial?: boolean): User =>
+			this.#cache
+				? this.#cache.users._add(raw, { partial })
+				: new User({ client: this, raw, partial });
 		try {
 			const out: User[] = [];
 			for (const mids of batches) {
 				const res = await this.base.relation.getContactsV3({ mids });
-				out.push(...(res.responses ?? []).map((raw) => new User({ client: this, raw })));
+				out.push(...(res.responses ?? []).map((raw) => materialize(raw)));
 			}
-			return out;
+			if (out.length) return out;
+			// Empty V3 response without an error: fall through to V2.
 		} catch (e) {
 			if (!isApiNotCapable(e)) throw e;
 		}
@@ -452,26 +568,31 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 			for (const mids of batches) {
 				const res2 = await this.base.talk.getContactsV2({ mids });
 				// V2 returns { contacts: ThriftMap<mid, Contact> }; convert
-				// the flat contact fields into the V3 detail shape.
+				// the flat contact fields into the V3 detail shape. The
+				// conversion has no friendDetail, so the result is partial
+				// (isFriend/isFavorite are unknown, not false).
 				for (const [mid, entry] of res2.contacts ?? []) {
+					const contact = entry.contact ?? (entry as never);
 					out.push(
-						new User({
-							client: this,
-							raw: createRaw<GetContactV3ResponseStruct>("GetContactV3Response", {
+						materialize(
+							createRaw<GetContactV3ResponseStruct>("GetContactV3Response", {
 								targetUserMid: mid,
 								targetProfileDetail: {
-									profileName: (entry as { displayName?: string }).displayName,
-									picturePath: (entry as { picturePath?: string }).picturePath,
-									statusMessage: (entry as { statusMessage?: string }).statusMessage
-										? { content: (entry as { statusMessage?: string }).statusMessage }
+									profileName: contact.displayName,
+									picturePath: contact.picturePath,
+									statusMessage: contact.statusMessage
+										? { content: contact.statusMessage }
 										: undefined,
 								},
 							}),
-						}),
+							true,
+						),
 					);
 				}
 			}
-			if (out.length) return out;
+			// An empty V2 result is a result, not a reason to hammer the
+			// already-incapable V3 API once per friend.
+			return out;
 		} catch (e) {
 			if (!isApiNotCapable(e)) throw e;
 		}
@@ -494,23 +615,49 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 			handler: (arg) => this.base.square.getJoinedSquares(arg),
 			arg: { limit: 100 },
 		});
-		return (joined.squares ?? []).map((raw) => new Square({ raw, client: this }));
-	}
-	/**
-	 * Fetches all square chats the user joined.
-	 */
-	async fetchJoinedSquareChats(): Promise<SquareChat[]> {
-		const response = await this.base.square.fetchMyEvents({
-			limit: 200,
-		});
-		const squareChats: SquareChat[] = [];
-		for (const event of response.events ?? []) {
-			const chat = event.payload?.notifiedCreateSquareChatMember?.chat;
-			if (chat) {
-				squareChats.push(new SquareChat({ client: this, raw: chat }));
+		const out: Square[] = [];
+		const seen = new Set<string>();
+		for (const raw of joined.squares ?? []) {
+			const square = this.#cache
+				? this.#cache.squares._add(raw)
+				: new Square({ raw, client: this });
+			if (!seen.has(square.mid)) {
+				seen.add(square.mid);
+				out.push(square);
 			}
 		}
-		return squareChats;
+		return out;
+	}
+	/**
+	 * Fetches all square chats the user joined (all fetchMyEvents
+	 * pages, deduplicated by squareChatMid).
+	 */
+	async fetchJoinedSquareChats(): Promise<SquareChat[]> {
+		const out: SquareChat[] = [];
+		const seen = new Set<string>();
+		const seenTokens = new Set<string>();
+		let continuationToken: string | undefined;
+		for (let page = 0; page < 100; page++) {
+			const response = await this.base.square.fetchMyEvents({
+				limit: 200,
+				continuationToken,
+			});
+			for (const event of response.events ?? []) {
+				const chat = event.payload?.notifiedCreateSquareChatMember?.chat;
+				if (!chat?.squareChatMid || seen.has(chat.squareChatMid)) continue;
+				seen.add(chat.squareChatMid);
+				out.push(
+					this.#cache
+						? this.#cache.squareChats._add(chat)
+						: new SquareChat({ client: this, raw: chat }),
+				);
+			}
+			const next = response.continuationToken || undefined;
+			if (!next || seenTokens.has(next) || !response.events?.length) break;
+			seenTokens.add(next);
+			continuationToken = next;
+		}
+		return out;
 	}
 
 	/**
@@ -519,10 +666,12 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 * @returns User
 	 */
 	async getUser(mid: string): Promise<User> {
+		if (this.#cache) return this.#cache.users.fetch(mid, { force: true });
 		const res = await this.base.relation.getContactsV3({
 			mids: [mid],
 		});
-		const raw = res.responses?.[0];
+		const raw = res.responses?.find((r) => r.targetUserMid === mid);
+		if (!raw) throw new Error(`getUser: no contact returned for ${mid}`);
 		return new User({
 			client: this,
 			raw,
@@ -536,13 +685,14 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 * @returns Chat
 	 */
 	async getChat(chatMid: string): Promise<Chat> {
+		if (this.#cache) return this.#cache.chats.fetch(chatMid, { force: true });
 		const raw = await this.base.talk.getChat({
 			chatMid,
 			withInvitees: true,
 			withMembers: true,
 		});
-		if (!raw) throw new Error(`chat not found: ${chatMid}`);
-		return new Chat({ client: this, raw });
+		if (!raw?.chatMid) throw new Error(`getChat: no chat returned for ${chatMid}`);
+		return new Chat({ client: this, raw, mid: chatMid });
 	}
 
 	/**
@@ -551,7 +701,9 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 * @returns Square
 	 */
 	async getSquare(squareMid: string): Promise<Square> {
+		if (this.#cache) return this.#cache.squares.fetch(squareMid, { force: true });
 		const raw = await this.base.square.getSquare({ squareMid });
+		if (!raw.square) throw new Error(`getSquare: no square returned for ${squareMid}`);
 		return new Square({ client: this, raw: raw.square, mid: squareMid });
 	}
 
@@ -561,7 +713,13 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 * @returns SquareChat
 	 */
 	async getSquareChat(squareChatMid: string): Promise<SquareChat> {
+		if (this.#cache) return this.#cache.squareChats.fetch(squareChatMid, { force: true });
 		const raw = await this.base.square.getSquareChat({ squareChatMid });
-		return new SquareChat({ client: this, raw: raw.squareChat, mid: squareChatMid });
+		if (!raw.squareChat) {
+			throw new Error(`getSquareChat: no square chat returned for ${squareChatMid}`);
+		}
+		const chat = new SquareChat({ client: this, raw: raw.squareChat, mid: squareChatMid });
+		chat._noteMyMemberMid(raw.squareChatMember?.squareMemberMid);
+		return chat;
 	}
 }

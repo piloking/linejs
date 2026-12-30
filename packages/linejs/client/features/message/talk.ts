@@ -6,18 +6,19 @@ import type {
 } from "@evex-dev/linejs-types/struct_types";
 import type { ThriftMapLike } from "../../../base/thrift/mod.ts";
 import {
+	assertRawId,
 	createRaw,
 	diffProps,
 	emptyContentMetadata,
-	hasFieldBeyond,
 	mergeStructFields,
 	replaceStruct,
 	snapshotProps,
 } from "../../struct-utils.ts";
 import type { Client } from "../../client.ts";
 
-import type { ContactMeta, EmojiMeta, FlexMeta, MentionMeta } from "./internal-types.ts";
+import type { ContactMeta, FlexMeta, MentionMeta } from "./internal-types.ts";
 import type { DecorationsData, MentionTarget, Mid } from "./types.ts";
+import { collectEmojiURLs as collectEmojiURLsFromMetadata, parseTextDecorations } from "./utils.ts";
 import { InternalError } from "../../../base/core/mod.ts";
 
 export interface TalkMessageInit {
@@ -49,6 +50,8 @@ export interface TalkMessagePatchOptions {
 /** Utilization-type properties tracked for `_patch` change detection. */
 const TALK_MESSAGE_PROPS = [
 	"partial",
+	"authorMid",
+	"chatMid",
 	"text",
 	"contentType",
 	"createdTime",
@@ -66,14 +69,38 @@ export class TalkMessage {
 	#client: Client;
 	raw: MessageStruct;
 	#partial: boolean;
+	readonly #id: string;
 
 	readonly isSquare = false;
 	readonly isTalk = true;
 
 	constructor(init: TalkMessageInit) {
 		this.#client = init.client;
-		this.raw = init.raw ?? createRaw<MessageStruct>("Message", { id: init.id ?? "" });
-		this.#partial = init.partial ?? init.raw === undefined;
+		this.#id = init.id ?? init.raw?.id ?? "";
+		assertRawId("TalkMessage", this.#id, init.raw?.id);
+		this.raw = init.raw
+			? replaceStruct(init.raw)
+			: createRaw<MessageStruct>("Message", { id: this.#id });
+		if (!this.raw.id && this.#id) this.raw.id = this.#id;
+		this.#partial = init.partial ?? !TalkMessage.#isCompleteRaw(init.raw);
+	}
+
+	static #isCompleteRaw(raw: MessageStruct | undefined): boolean {
+		return !!(
+			raw?.contentType &&
+			raw.createdTime &&
+			(raw.text !== undefined || (raw.to && raw.from))
+		);
+	}
+
+	/** Snapshot copy for Manager `update` old-values. */
+	_clone(): TalkMessage {
+		return new TalkMessage({
+			client: this.#client,
+			raw: replaceStruct(this.raw),
+			id: this.#id,
+			partial: this.#partial,
+		});
 	}
 
 	/** ID-only partial instance; complete it via `_patch`. */
@@ -92,7 +119,7 @@ export class TalkMessage {
 
 	/** Message id, `""` when unknown. */
 	get id(): string {
-		return this.raw.id ?? "";
+		return this.#id;
 	}
 
 	/**
@@ -102,11 +129,13 @@ export class TalkMessage {
 	 * values changed.
 	 */
 	_patch(raw: MessageStruct, options: TalkMessagePatchOptions = {}): Set<string> {
+		assertRawId("TalkMessage", this.#id, raw.id);
 		const before = snapshotProps(this, TALK_MESSAGE_PROPS);
 		this.raw = options.merge ? mergeStructFields(this.raw, raw) : replaceStruct(raw);
+		if (!this.raw.id && this.#id) this.raw.id = this.#id;
 		if (options.partial !== undefined) {
 			this.#partial = options.partial;
-		} else if (hasFieldBeyond(raw, "id")) {
+		} else if (TalkMessage.#isCompleteRaw(this.raw)) {
 			this.#partial = false;
 		}
 		return diffProps(before, snapshotProps(this, TALK_MESSAGE_PROPS));
@@ -124,14 +153,14 @@ export class TalkMessage {
 					contentType?: ContentType;
 					contentMetadata?: Record<string, string>;
 			  },
-	): Promise<void> {
+	): Promise<TalkMessage> {
 		if (typeof input === "string") {
 			return this.reply({
 				text: input,
 			});
 		}
 
-		await this.#client.base.talk.sendMessage({
+		const sent = await this.#client.base.talk.sendMessage({
 			to: this.#chatMid,
 			text: input.text,
 			contentType: input.contentType,
@@ -139,6 +168,20 @@ export class TalkMessage {
 			relatedMessageId: this.id,
 			e2ee: this.#e2ee(input.e2ee),
 		});
+		return this.#materializeSent(sent as MessageStruct);
+	}
+
+	#materializeSent(sent: MessageStruct): TalkMessage {
+		if (typeof sent.$clone !== "function") {
+			// Defensive: a non-struct send result cannot be cached.
+			return new TalkMessage({ client: this.#client, raw: sent });
+		}
+		const raw = replaceStruct(sent);
+		if (!raw.to) raw.to = this.#chatMid;
+		if (!raw.from) raw.from = this.#client.base.profile?.mid;
+		const cache = this.#client.cache;
+		if (cache && raw.id) return cache.messages._add(raw);
+		return new TalkMessage({ client: this.#client, raw });
 	}
 
 	/**
@@ -157,14 +200,14 @@ export class TalkMessage {
 					relatedMessageId?: string;
 					location?: Location;
 			  },
-	): Promise<void> {
+	): Promise<TalkMessage> {
 		if (typeof input === "string") {
 			return this.send({
 				text: input,
 			});
 		}
 
-		await this.#client.base.talk.sendMessage({
+		const sent = await this.#client.base.talk.sendMessage({
 			to: this.#chatMid,
 			text: input.text,
 			contentType: input.contentType,
@@ -173,6 +216,7 @@ export class TalkMessage {
 			location: input.location,
 			e2ee: this.#e2ee(input.e2ee),
 		});
+		return this.#materializeSent(sent as MessageStruct);
 	}
 
 	/** The chat this message belongs to, seen from this account. */
@@ -215,6 +259,12 @@ export class TalkMessage {
 			lastMessageId: this.id,
 			seq: await this.#client.base.getReqseq(),
 		});
+		const cache = this.#client.cache;
+		const chat = cache?.chats.get(this.#chatMid);
+		if (cache && chat) {
+			chat.unreadCount = 0;
+			cache.chats._persist(chat);
+		}
 	}
 
 	/**
@@ -273,18 +323,7 @@ export class TalkMessage {
 		if (this.raw.contentType !== "NONE") {
 			throw new TypeError("The message is not text message.");
 		}
-		const emojiUrls: string[] = [];
-		const emojiData = this.raw.contentMetadata;
-		const replace = emojiData?.get("REPLACE")
-			? (JSON.parse(emojiData.get("REPLACE")!) as EmojiMeta["REPLACE"])
-			: undefined;
-		const emojiResources = replace?.sticon?.resources ?? [];
-		for (const emoji of emojiResources) {
-			emojiUrls.push(
-				`https://stickershop.line-scdn.net/sticonshop/v1/sticon/${emoji.productId}/android/${emoji.sticonId}.png`,
-			);
-		}
-		return emojiUrls;
+		return collectEmojiURLsFromMetadata(this.raw.contentMetadata);
 	}
 
 	/**
@@ -320,74 +359,11 @@ export class TalkMessage {
 	 * Gets text decorations (emoji, mention)
 	 */
 	getTextDecorations(): DecorationsData[] {
-		// TODO: refeactering is needed
 		const content = this.#content;
 		if (content.type !== "NONE") {
 			throw new TypeError("Message has no text.");
 		}
-		const texts: DecorationsData[] = [];
-		const splits: {
-			start: number;
-			end: number;
-			mention?: number;
-			emoji?: number;
-		}[] = [];
-		const mentionData = content.metadata;
-		const emojiData = content.metadata;
-		const mention = mentionData?.get("MENTION")
-			? (JSON.parse(mentionData.get("MENTION")!) as MentionMeta["MENTION"])
-			: undefined;
-		const mentions = mention?.MENTIONEES ?? [];
-		mentions.forEach((e, i) => {
-			splits.push({
-				start: parseInt(e.S),
-				end: parseInt(e.E),
-				mention: i,
-			});
-		});
-		const replace = (emojiData as { REPLACE?: string } | undefined)?.REPLACE
-			? (JSON.parse(
-					(emojiData as { REPLACE?: string } | undefined)?.REPLACE as string,
-				) as EmojiMeta["REPLACE"])
-			: undefined;
-		const emojiResources = replace?.sticon?.resources ?? [];
-		emojiResources.forEach((e, i) => {
-			splits.push({ start: e.S, end: e.E, emoji: i });
-		});
-		let lastSplit = 0;
-		splits
-			.sort((a, b) => a.start - b.start)
-			.forEach((e) => {
-				if (lastSplit - e.start) {
-					texts.push({
-						text: this.raw.text?.substring(lastSplit, e.start) as string,
-					});
-				}
-				const content: DecorationsData = {
-					text: this.raw.text?.substring(e.start, e.end) as string,
-				};
-				if (typeof e.emoji === "number") {
-					const emoji = emojiResources[e.emoji];
-					const url = `https://stickershop.line-scdn.net/sticonshop/v1/sticon/${emoji.productId}/android/${emoji.sticonId}.png`;
-					content.emoji = {
-						...emoji,
-						url,
-					};
-				} else if (typeof e.mention === "number") {
-					const _mention = mentionData?.get("MENTION")
-						? (JSON.parse(mentionData.get("MENTION")!) as MentionMeta["MENTION"])
-						: undefined;
-					const mentions = _mention?.MENTIONEES ?? [];
-					const mention = mentions[e.mention];
-					content.mention = mention.M ? { mid: mention.M } : { all: !!mention.A };
-				}
-				texts.push(content);
-				lastSplit = e.end;
-			});
-		texts.push({
-			text: this.raw.text?.substring(lastSplit) as string,
-		});
-		return texts;
+		return parseTextDecorations(this.raw.text ?? "", content.metadata);
 	}
 
 	/**
@@ -418,8 +394,9 @@ export class TalkMessage {
 			throw new TypeError("The message has no flex items.");
 		}
 		const flexData = content.metadata;
+		const flexJsonText = flexData?.get("FLEX_JSON");
 		return {
-			flexJson: flexData?.get("FLEX_JSON") as unknown as FlexMeta["FLEX_JSON"],
+			flexJson: flexJsonText ? (JSON.parse(flexJsonText) as FlexMeta["FLEX_JSON"]) : {},
 			altText: flexData?.get("ALT_TEXT") ?? "",
 			ver: flexData?.get("FLEX_VER") ?? "",
 			tag: flexData?.get("EFFECT_TAG"),
@@ -516,14 +493,17 @@ export class TalkMessage {
 		return this.raw.deliveredTime ?? 0;
 	}
 	get contentMetadata(): ThriftMapLike<string, string> {
-		return this.raw.contentMetadata ?? emptyContentMetadata();
+		if (!this.raw.contentMetadata) {
+			this.raw.contentMetadata = emptyContentMetadata();
+		}
+		return this.raw.contentMetadata;
 	}
 	/** Reply-target message id, `""` when not a reply or unknown. */
 	get relatedMessageId(): string {
 		return this.raw.relatedMessageId ?? "";
 	}
 	get reactions(): ReactionStruct[] {
-		return this.raw.reactions ?? [];
+		return [...(this.raw.reactions ?? [])];
 	}
 	/**
 	 * Whether the message has been edited.
@@ -549,14 +529,6 @@ export class TalkMessage {
 		}
 		return this.raw.updatedTime || null;
 	}
-	/*
-	static fromSource(
-		source: SourceEvent & { type: "talk" },
-		client: Client,
-	): Promise<TalkMessage> {
-		return this.fromRawTalk(source.event.message, client);
-	}
-	*/
 	static async fromRawTalk(raw: MessageStruct, client: Client): Promise<TalkMessage> {
 		if (raw.contentMetadata?.get("e2eeVersion")) {
 			raw = await client.base.e2ee.decryptE2EEMessage(raw);
@@ -575,7 +547,14 @@ export class UnresolvedTalkMessage {
 		this.id = id;
 		this.#client = client;
 	}
-	then(_resolve: (value: TalkMessage) => void) {
-		throw new Error("Method not implemented.");
+
+	/** Resolves from the cache when enabled; otherwise undefined. */
+	resolve(): TalkMessage | undefined {
+		const cache = this.#client.cache;
+		if (!cache) return undefined;
+		for (const message of cache.messages.cache.values()) {
+			if (message.id === this.id) return message;
+		}
+		return undefined;
 	}
 }
