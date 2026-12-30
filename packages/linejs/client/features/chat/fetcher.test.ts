@@ -1,4 +1,5 @@
 import { assert, test } from "vite-plus/test";
+import { createStruct } from "../../../base/thrift/mod.ts";
 import { createMessageFetcher } from "./fetcher.ts";
 import type { Client } from "../../client.ts";
 
@@ -13,13 +14,13 @@ test("fetch uses a lossless bigint cursor and tolerates empty pages", async () =
 				async getMessageBoxes() {
 					return {
 						messageBoxes: [
-							{
+							createStruct("ExtendedMessageBox", {
 								id: "c-chat",
 								lastDeliveredMessageId: {
 									deliveredTime: 100,
 									messageId: 9007199254740993n,
 								},
-							},
+							}),
 						],
 					};
 				},
@@ -31,13 +32,13 @@ test("fetch uses a lossless bigint cursor and tolerates empty pages", async () =
 					requests.push(request.endMessageId.messageId);
 					if (requests.length === 1) {
 						return [
-							{
+							createStruct("Message", {
 								id: "9007199254740993", // 2^53 + 1
 								deliveredTime: 100,
 								contentType: "NONE",
 								contentMetadata: {},
 								text: "hi",
-							},
+							}),
 						];
 					}
 					return [];

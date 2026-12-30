@@ -63,7 +63,7 @@ export interface LiffClient {
 		chatMid?: string;
 		liffId?: string;
 		lang?: string;
-	}): Promise<import("@evex-dev/linejs-types").LiffViewResponse>;
+	}): Promise<import("@evex-dev/linejs-types/struct_types").LiffViewResponseStruct>;
 	issueSubView(
 		...args: Parameters<import("../../base/service/liff/mod.ts").LiffService["issueSubLiffView"]>
 	): ReturnType<import("../../base/service/liff/mod.ts").LiffService["issueSubLiffView"]>;

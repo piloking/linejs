@@ -1,4 +1,4 @@
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type { SquareMemberRelationStruct } from "@evex-dev/linejs-types/struct_types";
 import {
 	isSquareChatMemberRaw,
 	type SquareMember,
@@ -26,7 +26,7 @@ export class SquareMemberManager extends CachedManager<SquareMember, SquareMembe
 
 	override _add(raw: SquareMemberRaw, options: CachedManagerAddOptions = {}): SquareMember {
 		if (isSquareChatMemberRaw(raw)) {
-			const existing = this.cache.get(raw.squareMemberMid);
+			const existing = this.cache.get(raw.squareMemberMid ?? "");
 			if (existing !== undefined && options.cache !== false) {
 				const oldSnapshot = existing._clone();
 				const changed = existing._patch(raw);
@@ -48,7 +48,7 @@ export class SquareMemberManager extends CachedManager<SquareMember, SquareMembe
 	 */
 	_patchRelation(
 		squareMemberMid: string,
-		relation: LINETypes.SquareMemberRelation,
+		relation: SquareMemberRelationStruct,
 	): SquareMember | undefined {
 		const existing = this.cache.get(squareMemberMid);
 		if (existing === undefined) return undefined;

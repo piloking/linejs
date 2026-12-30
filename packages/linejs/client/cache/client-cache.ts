@@ -1,4 +1,16 @@
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type {
+	ChatStruct,
+	GetContactV3ResponseStruct,
+	MessageStruct,
+	Pb1_C13154r6Struct,
+	SquareChatStruct,
+	SquareEventPayloadStruct,
+	SquareEventStruct,
+	SquareMemberStruct,
+	SquareMessageStruct,
+	SquareStruct,
+} from "@evex-dev/linejs-types/struct_types";
+import { fromEnvelope, type ThriftEnvelope, type ThriftStruct } from "../../base/thrift/mod.ts";
 import type { CacheBaseStorage, CacheRecord } from "../../base/storage/cache.ts";
 import { Chat } from "../features/chat/mod.ts";
 import { SquareMessage, TalkMessage } from "../features/message/mod.ts";
@@ -24,26 +36,19 @@ export interface CacheOptions {
 
 const ACCOUNT_KEY = "cache:accountMid";
 const SCHEMA_KEY = "cache:schemaVersion";
-const SCHEMA_VERSION = 1;
-
-type Raw = Record<string, unknown>;
-
-function envelopeOf(raw: unknown): unknown {
-	const r = raw as { $serialize?: () => unknown } | null;
-	return r && typeof r.$serialize === "function" ? r.$serialize() : raw;
-}
+const SCHEMA_VERSION = 2;
 
 /**
  * Client cache: Managers + optional persistence + sync application.
  * Opt-in via `client.enableCache()`. See CLIENT-CACHE-MANAGER-DESIGN.md.
  */
 export class ClientCache {
-	readonly users: CachedManager<User, LINETypes.GetContactV3Response>;
-	readonly chats: CachedManager<Chat, LINETypes.Chat>;
-	readonly messages: CachedManager<TalkMessage, LINETypes.Message>;
-	readonly squares: CachedManager<Square, LINETypes.Square>;
-	readonly squareChats: CachedManager<SquareChat, LINETypes.SquareChat>;
-	readonly squareMessages: CachedManager<SquareMessage, LINETypes.SquareMessage>;
+	readonly users: CachedManager<User, GetContactV3ResponseStruct>;
+	readonly chats: CachedManager<Chat, ChatStruct>;
+	readonly messages: CachedManager<TalkMessage, MessageStruct>;
+	readonly squares: CachedManager<Square, SquareStruct>;
+	readonly squareChats: CachedManager<SquareChat, SquareChatStruct>;
+	readonly squareMessages: CachedManager<SquareMessage, SquareMessageStruct>;
 	readonly squareMembers: SquareMemberManager;
 
 	#client: Client;
@@ -60,23 +65,25 @@ export class ClientCache {
 		this.#storage = options.storage;
 		this.#limit = options.messageLimitPerChat ?? 500;
 
+		// Persist the entity's current raw (post-merge) as a lossless
+		// ThriftStruct envelope; restore goes through fromEnvelope.
 		const persist =
-			(store: string, meta: (raw: never) => Raw = () => ({})) =>
-			async (_entity: unknown, raw: never) => {
+			(store: string, meta: (raw: never) => Record<string, unknown> = () => ({})) =>
+			async (entity: { raw: ThriftStruct }) => {
 				if (!this.#storage || this.#restoring) return;
-				const id = this.#idOf(store, raw);
+				const raw = entity.raw;
 				await this.#storage.putRecord(store, {
-					key: id,
-					raw: envelopeOf(raw),
-					...meta(raw),
+					key: this.#idOf(store, raw),
+					raw: raw.$serialize(),
+					...meta(raw as never),
 				} as CacheRecord);
 			};
 		const deletePersist = (store: string) => async (id: string) => {
 			await this.#storage?.deleteRecord(store, id);
 		};
 
-		this.users = new CachedManager<User, LINETypes.GetContactV3Response>({
-			idOf: (raw) => raw.targetUserMid,
+		this.users = new CachedManager<User, GetContactV3ResponseStruct>({
+			idOf: (raw) => raw.targetUserMid ?? "",
 			idOfEntity: (u) => u.mid,
 			create: (raw, { partial }) => new User({ client, raw, partial }),
 			patch: (u, raw, { partial }) => u._patch(raw, { partial }),
@@ -84,10 +91,10 @@ export class ClientCache {
 			onPersist: persist("users"),
 			onDeletePersist: deletePersist("users"),
 			fetchOne: async (mid) =>
-				(await client.base.relation.getContactsV3({ mids: [mid] })).responses[0],
+				(await client.base.relation.getContactsV3({ mids: [mid] })).responses?.[0],
 		});
-		this.chats = new CachedManager<Chat, LINETypes.Chat>({
-			idOf: (raw) => raw.chatMid,
+		this.chats = new CachedManager<Chat, ChatStruct>({
+			idOf: (raw) => raw.chatMid ?? "",
 			idOfEntity: (c) => c.mid,
 			create: (raw, { partial }) => new Chat({ client, raw, partial }),
 			patch: (c, raw, { partial }) => c._patch(raw, { partial }),
@@ -101,20 +108,20 @@ export class ClientCache {
 					withMembers: true,
 				}),
 		});
-		this.messages = new CachedManager<TalkMessage, LINETypes.Message>({
-			idOf: (raw) => `${raw.to}:${raw.id}`,
+		this.messages = new CachedManager<TalkMessage, MessageStruct>({
+			idOf: (raw) => `${raw.to ?? ""}:${raw.id ?? ""}`,
 			idOfEntity: (m) => `${m.chatMid}:${m.id}`,
 			create: (raw, { partial }) => new TalkMessage({ client, raw, partial }),
 			patch: (m, raw, { partial }) => m._patch(raw, { partial }),
 			isPartial: (m) => m.partial,
-			onPersist: persist("messages", (raw: LINETypes.Message) => ({
-				chatMid: raw.to,
+			onPersist: persist("messages", (raw: MessageStruct) => ({
+				chatMid: raw.to ?? "",
 				createdAt: Number(raw.createdTime ?? 0),
 			})),
 			onDeletePersist: deletePersist("messages"),
 		});
-		this.squares = new CachedManager<Square, LINETypes.Square>({
-			idOf: (raw) => raw.mid,
+		this.squares = new CachedManager<Square, SquareStruct>({
+			idOf: (raw) => raw.mid ?? "",
 			idOfEntity: (s) => s.mid,
 			create: (raw, { partial }) => new Square({ client, raw, partial }),
 			patch: (s, raw, { partial }) => s._patch(raw, { partial }),
@@ -123,33 +130,33 @@ export class ClientCache {
 			onDeletePersist: deletePersist("squares"),
 			fetchOne: async (squareMid) => (await client.base.square.getSquare({ squareMid })).square,
 		});
-		this.squareChats = new CachedManager<SquareChat, LINETypes.SquareChat>({
-			idOf: (raw) => raw.squareChatMid,
+		this.squareChats = new CachedManager<SquareChat, SquareChatStruct>({
+			idOf: (raw) => raw.squareChatMid ?? "",
 			idOfEntity: (c) => c.mid,
 			create: (raw, { partial }) => new SquareChat({ client, raw, partial }),
 			patch: (c, raw, { partial }) => c._patch(raw, { partial }),
 			isPartial: (c) => c.partial,
-			onPersist: persist("squareChats", (raw: LINETypes.SquareChat) => ({
+			onPersist: persist("squareChats", (raw: SquareChatStruct) => ({
 				squareMid: raw.squareMid,
 			})),
 			onDeletePersist: deletePersist("squareChats"),
 			fetchOne: async (squareChatMid) =>
 				(await client.base.square.getSquareChat({ squareChatMid })).squareChat,
 		});
-		this.squareMessages = new CachedManager<SquareMessage, LINETypes.SquareMessage>({
-			idOf: (raw) => `${raw.message.to}:${raw.message.id}`,
+		this.squareMessages = new CachedManager<SquareMessage, SquareMessageStruct>({
+			idOf: (raw) => `${raw.message?.to ?? ""}:${raw.message?.id ?? ""}`,
 			idOfEntity: (m) => `${m.chatMid}:${m.id}`,
 			create: (raw, { partial }) => new SquareMessage({ client, raw, partial }),
 			patch: (m, raw, { partial }) => m._patch(raw, { partial }),
 			isPartial: (m) => m.partial,
-			onPersist: persist("squareMessages", (raw: LINETypes.SquareMessage) => ({
-				chatMid: raw.message.to,
-				createdAt: Number(raw.message.createdTime ?? 0),
+			onPersist: persist("squareMessages", (raw: SquareMessageStruct) => ({
+				chatMid: raw.message?.to ?? "",
+				createdAt: Number(raw.message?.createdTime ?? 0),
 			})),
 			onDeletePersist: deletePersist("squareMessages"),
 		});
 		this.squareMembers = new SquareMemberManager({
-			idOf: (raw) => raw.squareMemberMid,
+			idOf: (raw) => raw.squareMemberMid ?? "",
 			idOfEntity: (m) => m.mid,
 			create: (raw, { partial }) =>
 				isSquareChatMemberRaw(raw)
@@ -166,7 +173,7 @@ export class ClientCache {
 				if (!this.#storage || this.#restoring) return;
 				await this.#storage.putRecord("squareMembers", {
 					key: member.mid,
-					raw: envelopeOf(member.raw),
+					raw: member.raw.$serialize(),
 					squareMid: member.squareMid,
 				} as CacheRecord);
 			},
@@ -174,37 +181,37 @@ export class ClientCache {
 			fetchOne: async (squareMemberMid) =>
 				(await client.base.square.getSquareMember({ squareMemberMid })).squareMember,
 			fetchMany: async (mids) => {
-				const out: LINETypes.SquareMember[] = [];
+				const out: SquareMemberStruct[] = [];
 				// getSquareMembers takes one mids list; batch to stay
 				// within request limits.
 				for (let i = 0; i < mids.length; i += 100) {
 					const res = await client.base.square.getSquareMembers({
 						request: { mids: mids.slice(i, i + 100) },
 					});
-					out.push(...Object.values(res.members));
+					out.push(...(res.members?.values() ?? []));
 				}
 				return out;
 			},
 		});
 	}
 
-	#idOf(store: string, raw: never): string {
+	#idOf(store: string, raw: ThriftStruct): string {
 		switch (store) {
 			case "users":
-				return (raw as LINETypes.GetContactV3Response).targetUserMid;
+				return (raw as GetContactV3ResponseStruct).targetUserMid ?? "";
 			case "chats":
-				return (raw as LINETypes.Chat).chatMid;
+				return (raw as ChatStruct).chatMid ?? "";
 			case "messages": {
-				const m = raw as LINETypes.Message;
-				return `${m.to}:${m.id}`;
+				const m = raw as MessageStruct;
+				return `${m.to ?? ""}:${m.id ?? ""}`;
 			}
 			case "squares":
-				return (raw as LINETypes.Square).mid;
+				return (raw as SquareStruct).mid ?? "";
 			case "squareChats":
-				return (raw as LINETypes.SquareChat).squareChatMid;
+				return (raw as SquareChatStruct).squareChatMid ?? "";
 			default: {
-				const m = raw as LINETypes.SquareMessage;
-				return `${m.message.to}:${m.message.id}`;
+				const m = raw as SquareMessageStruct;
+				return `${m.message?.to ?? ""}:${m.message?.id ?? ""}`;
 			}
 		}
 	}
@@ -248,9 +255,12 @@ export class ClientCache {
 		this.#restoring = true;
 		let count = 0;
 		try {
-			const load = async <T, R>(store: string, manager: CachedManager<T, R>) => {
+			const load = async <T, R extends ThriftStruct>(
+				store: string,
+				manager: CachedManager<T, R>,
+			) => {
 				for await (const record of this.#storage!.scan(store)) {
-					manager._add(record.raw as R);
+					manager._add(fromEnvelope(record.raw as ThriftEnvelope) as R);
 					count++;
 				}
 			};
@@ -284,7 +294,7 @@ export class ClientCache {
 		}
 		// Square list level: fetchMyEvents (NOTIFICATED latest only).
 		const response = await client.base.square.fetchMyEvents({ limit: 200 });
-		this.applySquareEvents(response.events, "myEvents");
+		this.applySquareEvents(response.events ?? [], "myEvents");
 		if (response.continuationToken) {
 			this.squareContinuationToken = response.continuationToken;
 			await this.#storage?.set("cache:squareContinuation", response.continuationToken);
@@ -292,7 +302,7 @@ export class ClientCache {
 	}
 
 	/** Apply a talk operation idempotently. Returns the message if any. */
-	async applyTalkOperation(event: LINETypes.Operation): Promise<TalkMessage | undefined> {
+	async applyTalkOperation(event: Pb1_C13154r6Struct): Promise<TalkMessage | undefined> {
 		const revision = event.revision;
 		if (revision !== undefined && revision !== null) {
 			const rev = BigInt(revision as bigint);
@@ -316,17 +326,17 @@ export class ClientCache {
 			event.message
 		) {
 			const raw = await this.#client.base.e2ee.decryptE2EEMessage(event.message);
-			const key = `${raw.to}:${raw.id}`;
+			const key = `${raw.to ?? ""}:${raw.id ?? ""}`;
 			const isNew = !this.messages.has(key);
 			const message = this.messages._add(raw);
 			if (isNew && event.type === "RECEIVE_MESSAGE") {
-				const chat = this.chats.get(raw.to);
+				const chat = this.chats.get(raw.to ?? "");
 				if (chat) {
 					chat.unreadCount += 1;
 					chat.lastMessageAt = Number(raw.createdTime ?? 0);
 				}
 			}
-			await this.#evict(this.messages, raw.to);
+			await this.#evict(this.messages, raw.to ?? "");
 			return message;
 		}
 		if (
@@ -334,7 +344,7 @@ export class ClientCache {
 			event.message
 		) {
 			// unsend: delete event fires before storage removal (_remove order).
-			await this.messages._remove(`${event.message.to}:${event.message.id}`);
+			await this.messages._remove(`${event.message.to ?? ""}:${event.message.id ?? ""}`);
 		}
 		return undefined;
 	}
@@ -344,12 +354,13 @@ export class ClientCache {
 	 * detail may be missing); `chatEvents` is the opened chat's history.
 	 */
 	applySquareEvents(
-		events: LINETypes.SquareEvent[],
+		events: Iterable<SquareEventStruct>,
 		_source: "myEvents" | "chatEvents",
 	): SquareMessage[] {
 		const out: SquareMessage[] = [];
 		for (const event of events) {
-			const payload = event.payload ?? ({} as LINETypes.SquareEventPayload);
+			const payload = event.payload;
+			if (!payload) continue;
 			if (payload.notifiedCreateSquareChatMember) {
 				const { chat, chatMember } = payload.notifiedCreateSquareChatMember;
 				if (chat) this.squareChats._add(chat);
@@ -361,25 +372,25 @@ export class ClientCache {
 				payload.sendMessage?.squareMessage ??
 				payload.receiveMessage?.squareMessage;
 			if (squareMessage) {
-				const key = `${squareMessage.message.to}:${squareMessage.message.id}`;
+				const key = `${squareMessage.message?.to ?? ""}:${squareMessage.message?.id ?? ""}`;
 				const isNew = !this.squareMessages.has(key);
 				out.push(this.squareMessages._add(squareMessage));
 				if (isNew) {
-					const chat = this.squareChats.get(squareMessage.message.to);
+					const chat = this.squareChats.get(squareMessage.message?.to ?? "");
 					if (chat) {
 						// NOTIFICATED and detailed delivery of the same message
 						// must not double-count unread: only first sight counts.
 						if (event.type === "NOTIFICATION_MESSAGE" || event.type === "RECEIVE_MESSAGE") {
 							chat.unreadCount += 1;
 						}
-						chat.lastMessageAt = Number(squareMessage.message.createdTime ?? 0);
+						chat.lastMessageAt = Number(squareMessage.message?.createdTime ?? 0);
 					}
 				}
-				void this.#evict(this.squareMessages, squareMessage.message.to);
+				void this.#evict(this.squareMessages, squareMessage.message?.to ?? "");
 			}
 			if (payload.notifiedDestroyMessage) {
 				const d = payload.notifiedDestroyMessage;
-				void this.squareMessages._remove(`${d.squareChatMid}:${d.messageId}`);
+				void this.squareMessages._remove(`${d.squareChatMid ?? ""}:${d.messageId ?? ""}`);
 			}
 		}
 		return out;
@@ -392,9 +403,9 @@ export class ClientCache {
 	 * cache/storage from list-level events alone. Creation of my own
 	 * member is the exception: it arrives complete and is kept.
 	 */
-	#applySquareMemberEvent(payload: LINETypes.SquareEventPayload): void {
+	#applySquareMemberEvent(payload: SquareEventPayloadStruct): void {
 		const patchIfCached = (raw: SquareMemberRaw | undefined) => {
-			if (raw && this.squareMembers.has(raw.squareMemberMid)) {
+			if (raw?.squareMemberMid && this.squareMembers.has(raw.squareMemberMid)) {
 				this.squareMembers._add(raw);
 			}
 		};
@@ -410,7 +421,7 @@ export class ClientCache {
 		}
 		patchIfCached(payload.notifiedUpdateSquareChatMember?.squareChatMember);
 		const relation = payload.notifiedUpdateSquareMemberRelation;
-		if (relation) {
+		if (relation?.targetSquareMemberMid && relation.squareMemberRelation) {
 			this.squareMembers._patchRelation(
 				relation.targetSquareMemberMid,
 				relation.squareMemberRelation,
@@ -435,9 +446,12 @@ export class ClientCache {
 				continuationToken,
 				limit: 100,
 			});
-			for (const raw of res.squareChatMembers) {
+			for (const raw of res.squareChatMembers ?? []) {
 				const member = this.squareMembers._add(raw, { partial: true });
 				member._noteChat(squareChatMid);
+				// Chat-scoped raws carry no squareMid; seed it from the
+				// cached chat when known (approve/block need it).
+				member._noteSquare(this.squareChats.get(squareChatMid)?.squareMid ?? "");
 				out.push(member);
 			}
 			continuationToken = res.continuationToken || undefined;

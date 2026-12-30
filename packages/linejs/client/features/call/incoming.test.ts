@@ -1,4 +1,5 @@
 import { assert, test } from "vite-plus/test";
+import { createStruct } from "../../../base/thrift/mod.ts";
 import { parseIncomingAudioCall } from "./incoming.ts";
 import { generateEphemeralKeypair, sha256 } from "./planet/crypto.ts";
 
@@ -18,14 +19,16 @@ test("incoming audio binds native operation identity, CID and credential", () =>
 			mpkey: btoa(String.fromCharCode(...generateEphemeralKeypair().publicKey)),
 		}),
 	};
-	const operation = {
-		type: "NOTIFIED_RECEIVED_CALL",
-		param1: caller,
-		param2: params.n,
-		param3: JSON.stringify(params),
-		createdTime: 1,
-	};
-	const call = parseIncomingAudioCall(operation, self);
+	const operation = (patch: Record<string, unknown> = {}) =>
+		createStruct("Pb1_C13154r6", {
+			type: "NOTIFIED_RECEIVED_CALL",
+			param1: caller,
+			param2: params.n,
+			param3: JSON.stringify(params),
+			createdTime: 1,
+			...patch,
+		});
+	const call = parseIncomingAudioCall(operation(), self);
 	assert.isOk(call);
 	assert.deepEqual(call.callId, params.vs);
 	assert.deepEqual(call.callerMid, caller);
@@ -48,21 +51,15 @@ test("incoming audio binds native operation identity, CID and credential", () =>
 		{ vc: "not-json" },
 	]) {
 		assert.deepEqual(
-			parseIncomingAudioCall(
-				{
-					...operation,
-					param3: JSON.stringify({ ...params, ...patch }),
-				},
-				self,
-			),
+			parseIncomingAudioCall(operation({ param3: JSON.stringify({ ...params, ...patch }) }), self),
 			undefined,
 		);
 	}
-	assert.deepEqual(parseIncomingAudioCall(operation, caller), undefined);
-	assert.deepEqual(parseIncomingAudioCall(operation, ""), undefined);
+	assert.deepEqual(parseIncomingAudioCall(operation(), caller), undefined);
+	assert.deepEqual(parseIncomingAudioCall(operation(), ""), undefined);
 	assert.deepEqual(
-		parseIncomingAudioCall({ ...operation, param1: `c${"1".repeat(32)}` }, self),
+		parseIncomingAudioCall(operation({ param1: `c${"1".repeat(32)}` }), self),
 		undefined,
 	);
-	assert.deepEqual(parseIncomingAudioCall({ ...operation, type: "CANCEL_CALL" }, self), undefined);
+	assert.deepEqual(parseIncomingAudioCall(operation({ type: "CANCEL_CALL" }), self), undefined);
 });

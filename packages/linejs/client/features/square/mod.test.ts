@@ -1,8 +1,12 @@
 import { assert, test } from "vite-plus/test";
+import { createStruct } from "../../../base/thrift/mod.ts";
 import { Square, SquareChat } from "./mod.ts";
 
+const squareRaw = (init: Record<string, unknown>) => createStruct("Square", init) as never;
+const squareChatRaw = (init: Record<string, unknown>) => createStruct("SquareChat", init) as never;
+
 function received(id: string, contentType: string, text?: string) {
-	return {
+	return createStruct("SquareEvent", {
 		type: "RECEIVE_MESSAGE",
 		payload: {
 			receiveMessage: {
@@ -19,7 +23,7 @@ function received(id: string, contentType: string, text?: string) {
 				},
 			},
 		},
-	};
+	});
 }
 
 /**
@@ -44,7 +48,7 @@ function listenTo(events: unknown[]) {
 	};
 	const chat = new SquareChat({
 		client: client as never,
-		raw: { squareChatMid: "m-chat" } as never,
+		raw: squareChatRaw({ squareChatMid: "m-chat" }),
 	});
 	return { chat, controller, syncTokens };
 }
@@ -60,7 +64,7 @@ test("SquareChat.listen — a sticker does not drop the rest of the batch", asyn
 	const ids: string[] = [];
 	const errors: unknown[] = [];
 	chat.on("message", (message) => {
-		ids.push(message.raw.message.id);
+		ids.push(message.id);
 	});
 
 	await chat.listen({
@@ -82,8 +86,8 @@ test("SquareChat.listen — a throwing listener is reported and the batch goes o
 	const ids: string[] = [];
 	const errors: unknown[] = [];
 	chat.on("message", (message) => {
-		ids.push(message.raw.message.id);
-		if (message.raw.message.id === "1") throw new Error("listener failed");
+		ids.push(message.id);
+		if (message.id === "1") throw new Error("listener failed");
 	});
 
 	await chat.listen({
@@ -103,7 +107,7 @@ test("Square partial — defaults, _patch merge + changed, fetch completes", asy
 			square: {
 				getSquare: () =>
 					Promise.resolve({
-						square: { mid: "s1", name: "Fetched", desc: "d", revision: 3 },
+						square: squareRaw({ mid: "s1", name: "Fetched", desc: "d", revision: 3 }),
 					}),
 			},
 		},
@@ -117,18 +121,18 @@ test("Square partial — defaults, _patch merge + changed, fetch completes", asy
 	assert.strictEqual(square.categoryId, 0);
 	assert.strictEqual(square.revision, 0);
 
-	const changed = square._patch({ mid: "s1", name: "Room" });
+	const changed = square._patch(squareRaw({ mid: "s1", name: "Room" }));
 	assert.strictEqual(square.partial, false);
 	assert.deepEqual([...changed].sort(), ["name", "partial"]);
 
 	// Merge: absent name survives.
-	assert.deepEqual([...square._patch({ mid: "s1", desc: "x" })], ["desc"]);
+	assert.deepEqual([...square._patch(squareRaw({ mid: "s1", desc: "x" }))], ["desc"]);
 	assert.strictEqual(square.name, "Room");
 
 	const out = await square.fetch();
 	assert.strictEqual(out, square);
 	assert.strictEqual(square.name, "Fetched");
-	assert.strictEqual(square.revision, 3);
+	assert.strictEqual(square.revision, 3n);
 });
 
 test("SquareChat partial — defaults and _patch", () => {
@@ -144,12 +148,14 @@ test("SquareChat partial — defaults and _patch", () => {
 	assert.strictEqual(chat.syncToken, undefined);
 	assert.strictEqual(chat.isOpen, false);
 
-	const changed = chat._patch({
-		squareChatMid: "m1",
-		squareMid: "s1",
-		name: "chat",
-		maxMemberCount: 100,
-	});
+	const changed = chat._patch(
+		squareChatRaw({
+			squareChatMid: "m1",
+			squareMid: "s1",
+			name: "chat",
+			maxMemberCount: 100,
+		}),
+	);
 	assert.strictEqual(chat.partial, false);
 	assert.deepEqual([...changed].sort(), ["maxMemberCount", "name", "partial", "squareMid"]);
 	assert.strictEqual(chat.squareMid, "s1");
@@ -173,7 +179,7 @@ function openableChat(batches: { syncToken: string; events: unknown[] }[]) {
 	};
 	const chat = new SquareChat({
 		client: client as never,
-		raw: { squareChatMid: "m-chat", name: "chat" } as never,
+		raw: squareChatRaw({ squareChatMid: "m-chat", name: "chat" }),
 	});
 	return { chat, syncTokens };
 }
@@ -243,7 +249,7 @@ test("SquareChat.open — fetch errors go to onError and retry", async () => {
 	};
 	const chat = new SquareChat({
 		client: client as never,
-		raw: { squareChatMid: "m-chat" } as never,
+		raw: squareChatRaw({ squareChatMid: "m-chat" }),
 	});
 	const errors: unknown[] = [];
 	await chat.open({ pollIntervalMs: 1, errorRetryMs: 1, onError: (e) => errors.push(e) });

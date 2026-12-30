@@ -1,4 +1,16 @@
 import type * as line from "@evex-dev/linejs-types";
+import type {
+	ContactCalendarEventStruct,
+	GetContactV3ResponseStruct,
+} from "@evex-dev/linejs-types/struct_types";
+import {
+	createRaw,
+	diffProps,
+	hasFieldBeyond,
+	mergeStructFields,
+	replaceStruct,
+	snapshotProps,
+} from "../../struct-utils.ts";
 import type { Client } from "../../mod.ts";
 import type {
 	CompactMessageResponse,
@@ -8,7 +20,7 @@ import type {
 export interface UserInit {
 	client?: Client;
 	/** Full (or partial-field) raw struct. Omit for an ID-only partial. */
-	raw?: line.GetContactV3Response;
+	raw?: GetContactV3ResponseStruct;
 	/** User mid. Required when `raw` is omitted; defaults to `raw.targetUserMid`. */
 	mid?: string;
 	/** Force the partial flag. Defaults to `true` iff `raw` is omitted. */
@@ -17,7 +29,7 @@ export interface UserInit {
 
 export interface UserPatchOptions {
 	/**
-	 * Field-merge into the current raw (fields absent/`undefined` in the
+	 * Field-merge into the current raw (fields absent in the
 	 * new raw keep their old values) instead of replacing it wholesale.
 	 * @default true
 	 */
@@ -43,70 +55,19 @@ const USER_PROPS = [
 	"isHidden",
 ] as const;
 
-function snapshotProps(obj: object, props: readonly string[]): Map<string, unknown> {
-	const out = new Map<string, unknown>();
-	for (const prop of props) {
-		out.set(prop, (obj as Record<string, unknown>)[prop]);
-	}
-	return out;
-}
-
-function diffProps(before: Map<string, unknown>, after: Map<string, unknown>): Set<string> {
-	const changed = new Set<string>();
-	for (const [prop, value] of after) {
-		const old = before.get(prop);
-		if (Object.is(old, value)) continue;
-		const encode = (v: unknown) =>
-			JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `bigint:${x}` : x));
-		if (encode(old) !== encode(value)) changed.add(prop);
-	}
-	return changed;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-	const proto: unknown = Object.getPrototypeOf(value);
-	return proto === Object.prototype || proto === null;
-}
-
-/**
- * Field-merge `next` into `old`: absent/`undefined` fields keep old
- * values, nested structs merge recursively (bounded depth, so map
- * fields like `memberMids` still replace wholesale), arrays replace.
- */
-function mergeFields<T extends object>(old: T, next: Partial<T>, levels = 3): T {
-	const merged: Record<string, unknown> = { ...(old as Record<string, unknown>) };
-	for (const [key, value] of Object.entries(next)) {
-		if (value === undefined) continue;
-		const oldValue = merged[key];
-		merged[key] =
-			levels > 1 && isPlainObject(oldValue) && isPlainObject(value)
-				? mergeFields(oldValue, value, levels - 1)
-				: value;
-	}
-	return merged as unknown as T;
-}
-
-/**
- * Legacy `getContactsV2` entries shimmed into the V3 shape (see
- * `Client.fetchUsers`) carry flat contact fields instead of the V3
- * detail structs.
- */
-interface LegacyContactFields {
-	displayName?: string;
-	picturePath?: string;
-	statusMessage?: string;
-}
-
 export class User {
 	#client?: Client;
 	readonly mid: string;
-	raw: line.GetContactV3Response;
+	raw: GetContactV3ResponseStruct;
 	#partial: boolean;
 	constructor(init: UserInit) {
 		this.#client = init.client;
 		this.mid = init.mid ?? init.raw?.targetUserMid ?? "";
-		this.raw = init.raw ?? ({ targetUserMid: this.mid } as line.GetContactV3Response);
+		this.raw =
+			init.raw ??
+			createRaw<GetContactV3ResponseStruct>("GetContactV3Response", {
+				targetUserMid: this.mid,
+			});
 		this.#partial = init.partial ?? init.raw === undefined;
 	}
 
@@ -124,10 +85,6 @@ export class User {
 		return this.#partial;
 	}
 
-	get #legacy(): LegacyContactFields {
-		return this.raw as LegacyContactFields;
-	}
-
 	/** Display-name override (友だち編集 → 表示名), `""` when unset. */
 	get displayNameOverride(): string {
 		return this.raw.friendDetail?.user?.overriddenName ?? "";
@@ -135,7 +92,7 @@ export class User {
 
 	/** Profile name as set by the user themself, `""` when unknown. */
 	get profileName(): string {
-		return this.raw.targetProfileDetail?.profileName ?? this.#legacy.displayName ?? "";
+		return this.raw.targetProfileDetail?.profileName ?? "";
 	}
 
 	/**
@@ -148,11 +105,11 @@ export class User {
 	}
 
 	get picturePath(): string {
-		return this.raw.targetProfileDetail?.picturePath ?? this.#legacy.picturePath ?? "";
+		return this.raw.targetProfileDetail?.picturePath ?? "";
 	}
 
 	get statusMessage(): string {
-		return this.raw.targetProfileDetail?.statusMessage?.content ?? this.#legacy.statusMessage ?? "";
+		return this.raw.targetProfileDetail?.statusMessage?.content ?? "";
 	}
 
 	get isFriend(): boolean {
@@ -180,16 +137,12 @@ export class User {
 	 * preserved for cache Managers) and returns the set of
 	 * utilization-type property names whose values changed.
 	 */
-	_patch(raw: Partial<line.GetContactV3Response>, options: UserPatchOptions = {}): Set<string> {
+	_patch(raw: GetContactV3ResponseStruct, options: UserPatchOptions = {}): Set<string> {
 		const before = snapshotProps(this, USER_PROPS);
-		if (options.merge === false) {
-			this.raw = { ...raw } as line.GetContactV3Response;
-		} else {
-			this.raw = mergeFields(this.raw, raw);
-		}
+		this.raw = options.merge === false ? replaceStruct(raw) : mergeStructFields(this.raw, raw);
 		if (options.partial !== undefined) {
 			this.#partial = options.partial;
-		} else if (Object.keys(raw).some((key) => key !== "targetUserMid")) {
+		} else if (hasFieldBeyond(raw, "targetUserMid")) {
 			this.#partial = false;
 		}
 		return diffProps(before, snapshotProps(this, USER_PROPS));
@@ -203,7 +156,7 @@ export class User {
 	async fetch(): Promise<User> {
 		const client = this.#requireClient("fetch");
 		const res = await client.base.relation.getContactsV3({ mids: [this.mid] });
-		const raw = res.responses.find((r) => r.targetUserMid === this.mid) ?? res.responses[0];
+		const raw = res.responses?.find((r) => r.targetUserMid === this.mid) ?? res.responses?.[0];
 		if (!raw) {
 			throw new Error(`User.fetch(): no contact returned for ${this.mid}`);
 		}
@@ -218,7 +171,7 @@ export class User {
 	 */
 	async fetchCalendarEvents(
 		eventKinds?: line.GetContactCalendarEventsRequest["requiredContactCalendarEvents"],
-	): Promise<line.ContactCalendarEvent[]> {
+	): Promise<ContactCalendarEventStruct[]> {
 		const client = this.#requireClient("fetchCalendarEvents");
 		const res = await client.base.relation.getContactCalendarEvents({
 			request: {
@@ -226,10 +179,10 @@ export class User {
 				requiredContactCalendarEvents: eventKinds,
 			},
 		});
-		const entry = res.responses.find((r) => r.targetUserMid === this.mid);
+		const entry = res.responses?.find((r) => r.targetUserMid === this.mid);
 		const events = entry?.ContactCalendarEvents?.events;
 		if (!events) return [];
-		return Object.values(events);
+		return [...events.values()];
 	}
 
 	/**

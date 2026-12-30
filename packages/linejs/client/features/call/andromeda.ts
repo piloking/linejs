@@ -3,7 +3,7 @@
 
 import { Buffer } from "node:buffer";
 import type { Socket as DgramSocket } from "node:dgram";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type { CallRouteStruct } from "@evex-dev/linejs-types/struct_types";
 import type { CallTransport } from "./session.ts";
 import {
 	buildSip,
@@ -55,7 +55,7 @@ function b64decode(s: string): Uint8Array {
 }
 
 /** Resolve the SIP/SRTP endpoint + credentials from a CallRoute. */
-function routeEndpoint(r: LINETypes.CallRoute): CallRouteEndpoint {
+function routeEndpoint(r: CallRouteStruct): CallRouteEndpoint {
 	if (!r.voipAddress) throw new Error("CallRoute: no voipAddress");
 	if (!r.voipUdpPort) throw new Error("CallRoute: no voipUdpPort");
 	return {
@@ -71,7 +71,7 @@ function routeEndpoint(r: LINETypes.CallRoute): CallRouteEndpoint {
 export class AndromedaTransport implements CallTransport {
 	#opts: AndromedaTransportOpts;
 	#sock?: UdpSocket;
-	#route?: LINETypes.CallRoute;
+	#route?: CallRouteStruct;
 	#cseq = 0;
 	#pending: ((msg: Uint8Array) => void)[] = [];
 	#sipFrom?: string;
@@ -99,7 +99,7 @@ export class AndromedaTransport implements CallTransport {
 		this.#opts = opts;
 	}
 
-	async connect(opts: { route: LINETypes.CallRoute }): Promise<void> {
+	async connect(opts: { route: CallRouteStruct }): Promise<void> {
 		this.#route = opts.route;
 		const dgram = await import("node:dgram");
 		const sock: UdpSocket = dgram.createSocket("udp4");

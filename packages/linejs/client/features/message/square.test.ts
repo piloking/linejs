@@ -1,6 +1,10 @@
 import { assert, test } from "vite-plus/test";
 import { assertRejects } from "../../../test/assert.ts";
+import { createStruct } from "../../../base/thrift/mod.ts";
 import { SquareMessage } from "./square.ts";
+
+const squareMessageRaw = (init: Record<string, unknown>) =>
+	createStruct("SquareMessage", init) as never;
 import type { Client } from "../../client.ts";
 
 // `isMyMessage` is an async *method*, but `unsend()` tested it as a property
@@ -11,7 +15,11 @@ test("unsend rejects messages that are not mine", async () => {
 			profile: { mid: "u-self" },
 			square: {
 				async getSquareChat() {
-					return { squareChatMember: { squareMemberMid: "u-owner" } };
+					return {
+						squareChatMember: createStruct("SquareChatMember", {
+							squareMemberMid: "u-owner",
+						}),
+					};
 				},
 				unsendMessage() {
 					throw new Error("must not be called");
@@ -21,7 +29,7 @@ test("unsend rejects messages that are not mine", async () => {
 	} as never as Client;
 	const msg = new SquareMessage({
 		client,
-		raw: {
+		raw: squareMessageRaw({
 			message: {
 				id: "sq-1",
 				to: "sq-chat",
@@ -33,7 +41,7 @@ test("unsend rejects messages that are not mine", async () => {
 				createdTime: 0,
 			},
 			fromType: "USER",
-		} as never,
+		}),
 	});
 
 	await assertRejects(
@@ -57,7 +65,7 @@ function captureSquareSend() {
 	} as never as Client;
 	const msg = new SquareMessage({
 		client,
-		raw: {
+		raw: squareMessageRaw({
 			message: {
 				id: "sq-1",
 				to: "sq-chat",
@@ -69,7 +77,7 @@ function captureSquareSend() {
 				createdTime: 0,
 			},
 			fromType: "SQUARE_MEMBER",
-		} as never,
+		}),
 	});
 	return { msg, sent };
 }
@@ -100,7 +108,7 @@ test("SquareMessage partial — ID only, getters return defaults", () => {
 	assert.strictEqual(msg.text, "");
 	assert.strictEqual(msg.contentType, "NONE");
 	assert.strictEqual(msg.createdTime, 0);
-	assert.deepEqual(msg.contentMetadata, {});
+	assert.strictEqual(msg.contentMetadata.size, 0);
 	assert.strictEqual(msg.relatedMessageId, "");
 	assert.deepEqual(msg.reactions, []);
 	assert.strictEqual(msg.authorMid, "");
@@ -110,29 +118,33 @@ test("SquareMessage partial — ID only, getters return defaults", () => {
 
 test("SquareMessage._patch — wholesale replace, changed props, completes partial", () => {
 	const msg = SquareMessage.partial({} as Client, "sq-1");
-	const changed = msg._patch({
-		fromType: "SQUARE_MEMBER",
-		squareMessageRevision: 5,
-		message: {
-			id: "sq-1",
-			from: "p-sender",
-			to: "m-chat",
-			toType: "SQUARE_CHAT",
-			contentType: "NONE",
-			contentMetadata: {},
-			text: "hi",
-			createdTime: 100,
-		},
-	} as never);
+	const changed = msg._patch(
+		squareMessageRaw({
+			fromType: "SQUARE_MEMBER",
+			squareMessageRevision: 5,
+			message: {
+				id: "sq-1",
+				from: "p-sender",
+				to: "m-chat",
+				toType: "SQUARE_CHAT",
+				contentType: "NONE",
+				contentMetadata: {},
+				text: "hi",
+				createdTime: 100,
+			},
+		}),
+	);
 	assert.strictEqual(msg.partial, false);
 	assert.deepEqual([...changed].sort(), ["createdTime", "partial", "revision", "text"]);
 	assert.strictEqual(msg.authorMid, "p-sender");
 	assert.strictEqual(msg.chatMid, "m-chat");
 
 	// Replace: omitted text clears.
-	const changed2 = msg._patch({
-		message: { id: "sq-1", contentType: "NONE", contentMetadata: {} },
-	} as never);
+	const changed2 = msg._patch(
+		squareMessageRaw({
+			message: { id: "sq-1", contentType: "NONE", contentMetadata: {} },
+		}),
+	);
 	assert.ok(changed2.has("text"));
 	assert.strictEqual(msg.text, "");
 });

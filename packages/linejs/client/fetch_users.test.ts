@@ -1,5 +1,12 @@
 import { assert, test } from "vite-plus/test";
+import { createStruct, ThriftMap } from "../base/thrift/mod.ts";
 import { Client } from "./client.ts";
+
+const contactRaw = (mid: string, profileName?: string) =>
+	createStruct("GetContactV3Response", {
+		targetUserMid: mid,
+		...(profileName ? { targetProfileDetail: { profileName } } : {}),
+	});
 
 function buildClient(opts: {
 	friendMids: string[];
@@ -38,10 +45,7 @@ test("fetchUsers — V3 path", async () => {
 		friendMids: ["u-a", "u-b"],
 		v3: () =>
 			Promise.resolve({
-				responses: [
-					{ targetUserMid: "u-a", displayName: "Alice" },
-					{ targetUserMid: "u-b", displayName: "Bob" },
-				],
+				responses: [contactRaw("u-a", "Alice"), contactRaw("u-b", "Bob")],
 			}),
 	});
 	const users = await client.fetchUsers();
@@ -58,12 +62,15 @@ test("fetchUsers — V2 fallback when V3 not capable", async () => {
 		},
 		v2: () =>
 			Promise.resolve({
-				contacts: { "u-x": { displayName: "Xeno", userStatus: 0 } },
+				contacts: new ThriftMap(11, 12, undefined, [
+					["u-x", createStruct("Contact", { displayName: "Xeno" })],
+				]),
 			}),
 	});
 	const users = await client.fetchUsers();
 	assert.deepEqual(users.length, 1);
 	assert.deepEqual(users[0].mid, "u-x");
+	assert.deepEqual(users[0].displayName, "Xeno");
 });
 
 test("fetchUsers — non-capability errors are rethrown", async () => {
@@ -94,8 +101,15 @@ for (const count of [100, 101, 250]) {
 					requests.push(mids);
 					assert.isAtMost(mids.length, 100);
 					return version === "v3"
-						? { responses: mids.map((mid) => ({ targetUserMid: mid })) }
-						: { contacts: Object.fromEntries(mids.map((mid) => [mid, {}])) };
+						? { responses: mids.map((mid) => contactRaw(mid)) }
+						: {
+								contacts: new ThriftMap(
+									11,
+									12,
+									undefined,
+									mids.map((mid) => [mid, createStruct("Contact", {})] as const),
+								),
+							};
 				},
 			});
 

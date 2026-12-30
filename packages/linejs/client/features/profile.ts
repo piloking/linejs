@@ -1,4 +1,5 @@
 import type * as line from "@evex-dev/linejs-types";
+import type { ProfileStruct } from "@evex-dev/linejs-types/struct_types";
 import type { Client } from "../mod.ts";
 
 /**
@@ -72,7 +73,7 @@ function buildAttrMap(update: MyProfileUpdate): Record<number, line.ProfileConte
 /**
  * Fetches the signed-in user's own profile (`talk.getProfile`).
  */
-export async function getMyProfile(client: Client): Promise<line.Profile> {
+export async function getMyProfile(client: Client): Promise<ProfileStruct> {
 	return await client.base.talk.getProfile({});
 }
 

@@ -1,4 +1,5 @@
 import { TypedEventEmitter } from "../../base/core/typed-event-emitter/index.ts";
+import type { ThriftStruct } from "../../base/thrift/mod.ts";
 import { Collection } from "./collection.ts";
 
 /**
@@ -46,9 +47,11 @@ export interface CachedManagerHookContext {
 
 /**
  * エンティティ固有の振る舞い。Manager基底はこれらに委譲するだけで、
- * raw structの形や利用型classを知らない。
+ * raw structの形や利用型classを知らない。rawは常にThriftStruct
+ * (plain objectの受け口は無い。永続化は `$serialize()` envelope、
+ * 復元は `fromEnvelope` を経て `_add` へ渡す)。
  */
-export interface CachedManagerHooks<T, Raw> {
+export interface CachedManagerHooks<T, Raw extends ThriftStruct> {
 	/** rawから主キーを取り出す。純粋で安価であること (複数回呼ばれる)。 */
 	idOf(raw: Raw): string;
 	/**
@@ -111,7 +114,9 @@ export interface CachedManagerHooks<T, Raw> {
  * `cache.filter(...)` か派生Manager側のindexで作る
  * (設計 §2: 全体1本+indexビュー)。
  */
-export class CachedManager<T, Raw> extends TypedEventEmitter<CachedManagerEvents<T>> {
+export class CachedManager<T, Raw extends ThriftStruct> extends TypedEventEmitter<
+	CachedManagerEvents<T>
+> {
 	readonly cache: Collection<string, T> = new Collection();
 	readonly #hooks: CachedManagerHooks<T, Raw>;
 

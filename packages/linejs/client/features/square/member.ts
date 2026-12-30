@@ -1,4 +1,17 @@
 import type * as LINETypes from "@evex-dev/linejs-types";
+import type {
+	SquareChatMemberStruct,
+	SquareMemberRelationStruct,
+	SquareMemberStruct,
+} from "@evex-dev/linejs-types/struct_types";
+import {
+	applyPlainFields,
+	createRaw,
+	diffProps,
+	mergeStructFields,
+	replaceStruct,
+	snapshotProps,
+} from "../../struct-utils.ts";
 import type { Client } from "../../mod.ts";
 import type { Square } from "./mod.ts";
 
@@ -11,18 +24,21 @@ import type { Square } from "./mod.ts";
  *   state, notification flags). This is all `getSquareChatMembers`
  *   returns, so members created from it stay partial until fetched.
  */
-export type SquareMemberRaw = LINETypes.SquareMember | LINETypes.SquareChatMember;
+export type SquareMemberRaw = SquareMemberStruct | SquareChatMemberStruct;
 
-export function isSquareChatMemberRaw(raw: SquareMemberRaw): raw is LINETypes.SquareChatMember {
-	return "squareChatMid" in raw && raw.squareChatMid !== undefined;
+export function isSquareChatMemberRaw(raw: SquareMemberRaw): raw is SquareChatMemberStruct {
+	return (
+		raw.$structName === "SquareChatMember" ||
+		raw.$fields().some((field) => field.name === "squareChatMid")
+	);
 }
 
 export interface SquareMemberInit {
 	client: Client;
 	/** Full member struct. Omit for a partial. */
-	raw?: LINETypes.SquareMember;
+	raw?: SquareMemberStruct;
 	/** Chat-scoped membership (partial source). */
-	chatMember?: LINETypes.SquareChatMember;
+	chatMember?: SquareChatMemberStruct;
 	/** squareMemberMid (p…). Required when neither raw form is given. */
 	mid?: string;
 	/** Parent square mid, when known before the full struct arrives. */
@@ -54,45 +70,6 @@ const MEMBER_PROPS = [
 	"chatMids",
 ] as const;
 
-function snapshotProps(obj: object, props: readonly string[]): Map<string, unknown> {
-	const out = new Map<string, unknown>();
-	for (const prop of props) {
-		out.set(prop, (obj as Record<string, unknown>)[prop]);
-	}
-	return out;
-}
-
-function diffProps(before: Map<string, unknown>, after: Map<string, unknown>): Set<string> {
-	const changed = new Set<string>();
-	for (const [prop, value] of after) {
-		const old = before.get(prop);
-		if (Object.is(old, value)) continue;
-		const encode = (v: unknown) =>
-			JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `bigint:${x}` : x));
-		if (encode(old) !== encode(value)) changed.add(prop);
-	}
-	return changed;
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-	const proto: unknown = Object.getPrototypeOf(value);
-	return proto === Object.prototype || proto === null;
-}
-
-function mergeFields<T extends object>(old: T, next: Partial<T>, levels = 3): T {
-	const merged: Record<string, unknown> = { ...(old as Record<string, unknown>) };
-	for (const [key, value] of Object.entries(next)) {
-		if (value === undefined) continue;
-		const oldValue = merged[key];
-		merged[key] =
-			levels > 1 && isPlainObject(oldValue) && isPlainObject(value)
-				? mergeFields(oldValue, value, levels - 1)
-				: value;
-	}
-	return merged as unknown as T;
-}
-
 /**
  * A member of one Square (OpenChat). Identity is `squareMemberMid`
  * (p…), distinct from the talk `User` (u…): display name, icon and
@@ -106,26 +83,27 @@ function mergeFields<T extends object>(old: T, next: Partial<T>, levels = 3): T 
 export class SquareMember {
 	#client: Client;
 	readonly mid: string;
-	raw: LINETypes.SquareMember;
+	raw: SquareMemberStruct;
 	#partial: boolean;
 	/** Chat-scoped membership by squareChatMid (from SquareChatMember). */
-	#chatMembers = new Map<string, LINETypes.SquareChatMember>();
+	#chatMembers = new Map<string, SquareChatMemberStruct>();
 	/** Chats this member was seen in (getSquareChatMembers etc.). */
 	#chatMids = new Set<string>();
 	/** My relation to this member (block state), when known. */
-	#relation?: LINETypes.SquareMemberRelation;
+	#relation?: SquareMemberRelationStruct;
 
 	constructor(init: SquareMemberInit) {
 		this.#client = init.client;
 		this.mid = init.mid ?? init.raw?.squareMemberMid ?? init.chatMember?.squareMemberMid ?? "";
 		this.raw =
 			init.raw ??
-			({
+			createRaw<SquareMemberStruct>("SquareMember", {
 				squareMemberMid: this.mid,
-				squareMid: init.squareMid ?? "",
-			} as LINETypes.SquareMember);
-		if (init.chatMember) {
-			this.#chatMembers.set(init.chatMember.squareChatMid, init.chatMember);
+				...(init.squareMid ? { squareMid: init.squareMid } : {}),
+			});
+		if (init.chatMember?.squareChatMid) {
+			this.#chatMembers.set(init.chatMember.squareChatMid, replaceStruct(init.chatMember));
+			this.#chatMids.add(init.chatMember.squareChatMid);
 		}
 		this.#partial = init.partial ?? init.raw === undefined;
 	}
@@ -183,7 +161,7 @@ export class SquareMember {
 	get isBlocked(): boolean {
 		return this.#relation?.state === "BLOCKED";
 	}
-	get relation(): LINETypes.SquareMemberRelation | undefined {
+	get relation(): SquareMemberRelationStruct | undefined {
 		return this.#relation;
 	}
 
@@ -191,7 +169,9 @@ export class SquareMember {
 	get chatMembershipStates(): Record<string, LINETypes.SquareChatMembershipState> {
 		const out: Record<string, LINETypes.SquareChatMembershipState> = {};
 		for (const [chatMid, chatMember] of this.#chatMembers) {
-			out[chatMid] = chatMember.membershipState;
+			if (chatMember.membershipState !== undefined) {
+				out[chatMid] = chatMember.membershipState;
+			}
 		}
 		return out;
 	}
@@ -199,6 +179,11 @@ export class SquareMember {
 	/** Chats this member was seen in. */
 	get chatMids(): string[] {
 		return [...this.#chatMids];
+	}
+
+	/** Seeds the parent square mid when known before the full struct. */
+	_noteSquare(squareMid: string): void {
+		if (squareMid && !this.raw.squareMid) this.raw.squareMid = squareMid;
 	}
 
 	/** Records that this member belongs to a chat; returns changed keys. */
@@ -212,17 +197,19 @@ export class SquareMember {
 	_clone(): SquareMember {
 		const copy = new SquareMember({
 			client: this.#client,
-			raw: { ...this.raw },
+			raw: replaceStruct(this.raw),
 			partial: this.#partial,
 		});
-		copy.#chatMembers = new Map(this.#chatMembers);
+		copy.#chatMembers = new Map(
+			[...this.#chatMembers].map(([mid, chatMember]) => [mid, replaceStruct(chatMember)]),
+		);
 		copy.#chatMids = new Set(this.#chatMids);
 		copy.#relation = this.#relation;
 		return copy;
 	}
 
 	/** Chat-scoped membership for one chat, when seen via that chat. */
-	chatMember(squareChatMid: string): LINETypes.SquareChatMember | undefined {
+	chatMember(squareChatMid: string): SquareChatMemberStruct | undefined {
 		return this.#chatMembers.get(squareChatMid);
 	}
 	/** Chat membership state, `undefined` when not seen via that chat. */
@@ -241,21 +228,24 @@ export class SquareMember {
 	_patch(raw: SquareMemberRaw, options: SquareMemberPatchOptions = {}): Set<string> {
 		const before = snapshotProps(this, MEMBER_PROPS);
 		if (isSquareChatMemberRaw(raw)) {
-			this.#chatMids.add(raw.squareChatMid);
-			const prev = this.#chatMembers.get(raw.squareChatMid);
-			this.#chatMembers.set(raw.squareChatMid, prev ? mergeFields(prev, raw) : { ...raw });
+			const chatMid = raw.squareChatMid ?? "";
+			if (chatMid) {
+				this.#chatMids.add(chatMid);
+				const prev = this.#chatMembers.get(chatMid);
+				this.#chatMembers.set(chatMid, prev ? mergeStructFields(prev, raw) : replaceStruct(raw));
+			}
 			if (options.partial !== undefined) this.#partial = options.partial;
 		} else {
-			this.raw = mergeFields(this.raw, raw);
+			this.raw = mergeStructFields(this.raw, raw);
 			this.#partial = options.partial ?? false;
 		}
 		return diffProps(before, snapshotProps(this, MEMBER_PROPS));
 	}
 
 	/** Applies my relation (block state) to this member. */
-	_patchRelation(relation: LINETypes.SquareMemberRelation): Set<string> {
+	_patchRelation(relation: SquareMemberRelationStruct): Set<string> {
 		const before = snapshotProps(this, MEMBER_PROPS);
-		this.#relation = relation;
+		this.#relation = replaceStruct(relation);
 		return diffProps(before, snapshotProps(this, MEMBER_PROPS));
 	}
 
@@ -269,7 +259,7 @@ export class SquareMember {
 		const res = await this.#client.base.square.getSquareMember({
 			squareMemberMid: this.mid,
 		});
-		this.#apply(res.squareMember);
+		if (res.squareMember) this.#apply(res.squareMember);
 		if (res.relation) this.#applyRelation(res.relation);
 		return this;
 	}
@@ -282,25 +272,25 @@ export class SquareMember {
 	 */
 	async kick(): Promise<void> {
 		const res = await this.#client.base.square.kickSquareMember(this.#memberArg());
-		this.#apply(res.squareMember);
+		if (res.squareMember) this.#apply(res.squareMember);
 	}
 
 	/** Bans this member from rejoining (`membershipState: BANNED`). */
 	async ban(): Promise<void> {
 		const res = await this.#client.base.square.banSquareMember(this.#memberArg());
-		this.#apply(res.squareMember);
+		if (res.squareMember) this.#apply(res.squareMember);
 	}
 
 	/** Lifts a rejoin ban (back to `KICK_OUT`). */
 	async unban(): Promise<void> {
 		const res = await this.#client.base.square.unbanSquareMember(this.#memberArg());
-		this.#apply(res.squareMember);
+		if (res.squareMember) this.#apply(res.squareMember);
 	}
 
 	/** Changes this member's role (`updateSquareMember` ROLE). */
 	async setRole(role: LINETypes.SquareMemberRole): Promise<void> {
 		const res = await this.#client.base.square.setSquareMemberRole(this.#memberArg(), role);
-		this.#apply(res.squareMember);
+		if (res.squareMember) this.#apply(res.squareMember);
 	}
 
 	/** Approves this member's join request. */
@@ -311,7 +301,7 @@ export class SquareMember {
 				requestedMemberMids: [this.mid],
 			},
 		});
-		this.#apply({ ...this.raw, membershipState: "JOINED" });
+		this.#apply(applyPlainFields(this.raw, { membershipState: "JOINED" }));
 	}
 
 	/** Rejects this member's join request. */
@@ -322,7 +312,7 @@ export class SquareMember {
 				requestedMemberMids: [this.mid],
 			},
 		});
-		this.#apply({ ...this.raw, membershipState: "REJECTED" });
+		this.#apply(applyPlainFields(this.raw, { membershipState: "REJECTED" }));
 	}
 
 	/**
@@ -374,14 +364,13 @@ export class SquareMember {
 		const res = await this.#client.base.square.updateSquareChatMember({
 			request: {
 				updatedAttrs,
-				chatMember: {
-					...current,
+				chatMember: applyPlainFields(current, {
 					notificationForMessage: flags.message ?? current.notificationForMessage,
 					notificationForNewMember: flags.newMember ?? current.notificationForNewMember,
-				},
+				}),
 			},
 		});
-		this.#apply(res.updatedChatMember);
+		if (res.updatedChatMember) this.#apply(res.updatedChatMember);
 	}
 
 	/**
@@ -397,14 +386,14 @@ export class SquareMember {
 			request: {
 				updatedAttrs,
 				updatedPreferenceAttrs,
-				squareMember: { ...this.raw, ...member },
+				squareMember: applyPlainFields(this.raw, member as Record<string, unknown>),
 			},
 		});
-		this.#apply(res.squareMember);
+		if (res.squareMember) this.#apply(res.squareMember);
 	}
 
 	/** Full raw when complete (sent as-is), else the mid (base fetches first). */
-	#memberArg(): string | LINETypes.SquareMember {
+	#memberArg(): string | SquareMemberStruct {
 		return this.#partial ? this.mid : this.raw;
 	}
 
@@ -425,7 +414,7 @@ export class SquareMember {
 		}
 	}
 
-	#applyRelation(relation: LINETypes.SquareMemberRelation): void {
+	#applyRelation(relation: SquareMemberRelationStruct): void {
 		const manager = this.#client.cache?.squareMembers;
 		if (manager && manager.get(this.mid) === this) {
 			manager._patchRelation(this.mid, relation);

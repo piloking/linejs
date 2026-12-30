@@ -17,7 +17,13 @@ export type {
 } from "./features/birthday_board.ts";
 import { TypedEventEmitter } from "../base/core/typed-event-emitter/index.ts";
 import { SquareMessage, TalkMessage } from "./features/message/mod.ts";
-import type * as LINETypes from "@evex-dev/linejs-types";
+import type {
+	GetContactV3ResponseStruct,
+	Pb1_C13154r6Struct,
+	ProfileStruct,
+	SquareEventStruct,
+} from "@evex-dev/linejs-types/struct_types";
+import { createRaw } from "./struct-utils.ts";
 import type {
 	CompactMessageResponse,
 	SendCompactMessageOptions,
@@ -88,9 +94,9 @@ export type ClientEvents = {
 	 * replace their cached copy by id.
 	 */
 	"message:edit": (message: TalkMessage) => void;
-	event: (event: LINETypes.Operation) => void;
+	event: (event: Pb1_C13154r6Struct) => void;
 	"square:message": (message: SquareMessage) => void;
-	"square:event": (event: LINETypes.SquareEvent) => void;
+	"square:event": (event: SquareEventStruct) => void;
 	messageCreate: (message: TalkMessage) => void;
 	messageUpdate: (
 		oldMessage: TalkMessage,
@@ -264,7 +270,10 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 					try {
 						this.emit("event", event);
 						const cached = this.#cache ? await this.#cache.applyTalkOperation(event) : undefined;
-						if (event.type === "SEND_MESSAGE" || event.type === "RECEIVE_MESSAGE") {
+						if (
+							(event.type === "SEND_MESSAGE" || event.type === "RECEIVE_MESSAGE") &&
+							event.message
+						) {
 							this.emit(
 								"message",
 								cached ??
@@ -274,12 +283,13 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 									}),
 							);
 						} else if (
+							event.message &&
 							// 159: someone else edited a message in a chat we are in.
-							event.type === "NOTIFIED_EDIT_MESSAGE" ||
-							// 158: we edited a message ourselves, synced from another
-							// device. Both are surfaced for the same reason
-							// SEND_MESSAGE and RECEIVE_MESSAGE both emit "message".
-							event.type === "EDIT_MESSAGE"
+							(event.type === "NOTIFIED_EDIT_MESSAGE" ||
+								// 158: we edited a message ourselves, synced from another
+								// device. Both are surfaced for the same reason
+								// SEND_MESSAGE and RECEIVE_MESSAGE both emit "message".
+								event.type === "EDIT_MESSAGE")
 						) {
 							this.emit(
 								"message:edit",
@@ -306,12 +316,13 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 					try {
 						this.emit("square:event", event);
 						const cachedSquare = this.#cache?.applySquareEvents([event], "myEvents");
-						if (event.type === "NOTIFICATION_MESSAGE") {
+						const squareMessage = event.payload?.notificationMessage?.squareMessage;
+						if (event.type === "NOTIFICATION_MESSAGE" && (cachedSquare?.[0] || squareMessage)) {
 							this.emit(
 								"square:message",
 								cachedSquare?.[0] ??
 									new SquareMessage({
-										raw: event.payload.notificationMessage.squareMessage,
+										raw: squareMessage,
 										client: this,
 									}),
 							);
@@ -345,7 +356,7 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	}
 
 	/** Returns the signed-in user's own profile. */
-	getMyProfile(): Promise<LINETypes.Profile> {
+	getMyProfile(): Promise<ProfileStruct> {
 		return getMyProfile(this);
 	}
 
@@ -401,7 +412,7 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 			const { chats } = await this.base.talk.getChats({
 				chatMids: mids.slice(i, i + batchSize),
 			});
-			out.push(...chats.map((raw) => new Chat({ client: this, raw })));
+			out.push(...(chats ?? []).map((raw) => new Chat({ client: this, raw })));
 		}
 		return out;
 	}
@@ -421,7 +432,7 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 			const out: User[] = [];
 			for (const mids of batches) {
 				const res = await this.base.relation.getContactsV3({ mids });
-				out.push(...res.responses.map((raw) => new User({ client: this, raw })));
+				out.push(...(res.responses ?? []).map((raw) => new User({ client: this, raw })));
 			}
 			return out;
 		} catch (e) {
@@ -431,12 +442,20 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 			const out: User[] = [];
 			for (const mids of batches) {
 				const res2 = await this.base.talk.getContactsV2({ mids });
-				// V2 returns { contacts: Record<mid, entry> }; shim to V3 shape.
-				for (const [mid, entry] of Object.entries(res2.contacts ?? {})) {
+				// V2 returns { contacts: ThriftMap<mid, Contact> }; convert
+				// the flat contact fields into the V3 detail shape.
+				for (const [mid, entry] of res2.contacts ?? []) {
 					out.push(
 						new User({
 							client: this,
-							raw: { ...(entry as object), targetUserMid: mid } as never,
+							raw: createRaw<GetContactV3ResponseStruct>("GetContactV3Response", {
+								targetUserMid: mid,
+								targetProfileDetail: {
+									profileName: entry.displayName,
+									picturePath: entry.picturePath,
+									statusMessage: entry.statusMessage ? { content: entry.statusMessage } : undefined,
+								},
+							}),
 						}),
 					);
 				}
@@ -464,7 +483,7 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 			handler: (arg) => this.base.square.getJoinedSquares(arg),
 			arg: { limit: 100 },
 		});
-		return joined.squares.map((raw) => new Square({ raw, client: this }));
+		return (joined.squares ?? []).map((raw) => new Square({ raw, client: this }));
 	}
 	/**
 	 * Fetches all square chats the user joined.
@@ -474,14 +493,10 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 			limit: 200,
 		});
 		const squareChats: SquareChat[] = [];
-		for (const event of response.events) {
-			if (event.payload.notifiedCreateSquareChatMember) {
-				squareChats.push(
-					new SquareChat({
-						client: this,
-						raw: event.payload.notifiedCreateSquareChatMember.chat,
-					}),
-				);
+		for (const event of response.events ?? []) {
+			const chat = event.payload?.notifiedCreateSquareChatMember?.chat;
+			if (chat) {
+				squareChats.push(new SquareChat({ client: this, raw: chat }));
 			}
 		}
 		return squareChats;
@@ -496,10 +511,11 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 		const res = await this.base.relation.getContactsV3({
 			mids: [mid],
 		});
-		const raw = res.responses[0];
+		const raw = res.responses?.[0];
 		return new User({
 			client: this,
 			raw,
+			mid,
 		});
 	}
 
@@ -524,7 +540,7 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 */
 	async getSquare(squareMid: string): Promise<Square> {
 		const raw = await this.base.square.getSquare({ squareMid });
-		return new Square({ client: this, raw: raw.square });
+		return new Square({ client: this, raw: raw.square, mid: squareMid });
 	}
 
 	/**
@@ -534,6 +550,6 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 */
 	async getSquareChat(squareChatMid: string): Promise<SquareChat> {
 		const raw = await this.base.square.getSquareChat({ squareChatMid });
-		return new SquareChat({ client: this, raw: raw.squareChat });
+		return new SquareChat({ client: this, raw: raw.squareChat, mid: squareChatMid });
 	}
 }

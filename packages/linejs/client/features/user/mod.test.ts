@@ -1,6 +1,10 @@
 import { assert, test } from "vite-plus/test";
 import { assertRejects } from "../../../test/assert.ts";
+import { createStruct } from "../../../base/thrift/mod.ts";
 import { User } from "./mod.ts";
+
+const userRaw = (init: Record<string, unknown>) =>
+	createStruct("GetContactV3Response", init) as never;
 
 function userClient(responses?: unknown[]) {
 	const calls: unknown[] = [];
@@ -17,15 +21,16 @@ function userClient(responses?: unknown[]) {
 	return { client: client as never, calls };
 }
 
-const fullRaw = {
-	targetUserMid: "u1",
-	targetProfileDetail: {
-		profileName: "Alice",
-		picturePath: "/pic",
-		statusMessage: { content: "hello" },
-	},
-	friendDetail: { user: { overriddenName: "Ally", favoriteTime: 123, hidden: false } },
-};
+const fullRaw = () =>
+	userRaw({
+		targetUserMid: "u1",
+		targetProfileDetail: {
+			profileName: "Alice",
+			picturePath: "/pic",
+			statusMessage: { content: "hello" },
+		},
+		friendDetail: { user: { overriddenName: "Ally", favoriteTime: 123, hidden: false } },
+	});
 
 test("User partial — ID only, getters return defaults", () => {
 	const user = User.partial("u1");
@@ -43,7 +48,7 @@ test("User partial — ID only, getters return defaults", () => {
 });
 
 test("User getters — override wins over profile name", () => {
-	const user = new User({ raw: fullRaw as never });
+	const user = new User({ raw: fullRaw() });
 	assert.strictEqual(user.partial, false);
 	assert.strictEqual(user.displayName, "Ally");
 	assert.strictEqual(user.profileName, "Alice");
@@ -55,9 +60,13 @@ test("User getters — override wins over profile name", () => {
 	assert.strictEqual(user.isHidden, false);
 });
 
-test("User getters — legacy V2 flat fields", () => {
+test("User getters — V2-converted detail fields", () => {
+	// fetchUsers converts flat V2 contacts into this V3 shape.
 	const user = new User({
-		raw: { targetUserMid: "u1", displayName: "Bob", picturePath: "/b" } as never,
+		raw: userRaw({
+			targetUserMid: "u1",
+			targetProfileDetail: { profileName: "Bob", picturePath: "/b" },
+		}),
 	});
 	assert.strictEqual(user.displayName, "Bob");
 	assert.strictEqual(user.picturePath, "/b");
@@ -65,7 +74,7 @@ test("User getters — legacy V2 flat fields", () => {
 
 test("User._patch — field merge, changed props, completes partial", () => {
 	const user = User.partial("u1");
-	const changed = user._patch(fullRaw as never);
+	const changed = user._patch(fullRaw());
 	assert.strictEqual(user.partial, false);
 	assert.deepEqual(
 		[...changed].sort(),
@@ -82,17 +91,19 @@ test("User._patch — field merge, changed props, completes partial", () => {
 	);
 
 	// Absent fields keep old values under merge.
-	const changed2 = user._patch({
-		targetUserMid: "u1",
-		targetProfileDetail: { profileName: "Alice2" },
-	} as never);
+	const changed2 = user._patch(
+		userRaw({
+			targetUserMid: "u1",
+			targetProfileDetail: { profileName: "Alice2" },
+		}),
+	);
 	assert.deepEqual([...changed2].sort(), ["profileName"]);
 	assert.strictEqual(user.displayName, "Ally");
 	assert.strictEqual(user.picturePath, "/pic");
 });
 
 test("User.fetch — completes via relation.getContactsV3, same instance", async () => {
-	const { client, calls } = userClient([{ targetUserMid: "u-other" }, fullRaw]);
+	const { client, calls } = userClient([userRaw({ targetUserMid: "u-other" }), fullRaw()]);
 	const user = User.partial("u1", client);
 	const out = await user.fetch();
 	assert.strictEqual(out, user);

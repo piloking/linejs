@@ -1,13 +1,18 @@
 import { assert, test } from "vite-plus/test";
+import { createStruct, type ThriftStruct } from "../../base/thrift/mod.ts";
+import { mergeStructFields } from "../struct-utils.ts";
 import { Collection } from "./collection.ts";
 import { CachedManager } from "./manager.ts";
 import type { CachedManagerHooks } from "./manager.ts";
 
-interface FakeRaw {
-	id: string;
-	name?: string;
-	count?: number;
-}
+type FakeRaw = ThriftStruct & {
+	mid?: string;
+	displayName?: string;
+	createdTimeMillis?: bigint;
+};
+
+const fakeRaw = (init: { mid: string; displayName?: string; createdTimeMillis?: number }) =>
+	createStruct("Profile", init) as FakeRaw;
 
 /** 利用型classの代役: getterはraw参照に対して働く。 */
 class FakeEntity {
@@ -18,13 +23,13 @@ class FakeEntity {
 		this.partial = partial;
 	}
 	get id(): string {
-		return this.raw.id;
+		return this.raw.mid ?? "";
 	}
 	get name(): string {
-		return this.raw.name ?? "";
+		return this.raw.displayName ?? "";
 	}
 	get count(): number {
-		return this.raw.count ?? 0;
+		return Number(this.raw.createdTimeMillis ?? 0);
 	}
 }
 
@@ -32,26 +37,20 @@ function buildManager(overrides: Partial<CachedManagerHooks<FakeEntity, FakeRaw>
 	const persisted: string[] = [];
 	const deletePersisted: string[] = [];
 	const hooks: CachedManagerHooks<FakeEntity, FakeRaw> = {
-		idOf: (raw) => raw.id,
+		idOf: (raw) => raw.mid ?? "",
 		idOfEntity: (entity) => entity.id,
 		create: (raw, ctx) => new FakeEntity(raw, ctx.partial),
 		patch: (entity, raw, ctx) => {
-			// fieldマージ: undefinedは旧保持、raw参照を差し替える。
+			// fieldマージ (struct-utils): raw参照を差し替える。
+			const before = { name: entity.name, count: entity.count };
+			entity.raw = mergeStructFields(entity.raw, raw);
 			const changed = new Set<string>();
-			const next = { ...entity.raw };
-			if (raw.name !== undefined && raw.name !== entity.raw.name) {
-				next.name = raw.name;
-				changed.add("name");
-			}
-			if (raw.count !== undefined && raw.count !== entity.raw.count) {
-				next.count = raw.count;
-				changed.add("count");
-			}
-			entity.raw = next;
+			if (entity.name !== before.name) changed.add("name");
+			if (entity.count !== before.count) changed.add("count");
 			if (!ctx.partial) entity.partial = false;
 			return changed;
 		},
-		clone: (entity) => new FakeEntity(entity.raw, entity.partial),
+		clone: (entity) => new FakeEntity(entity.raw.$clone() as FakeRaw, entity.partial),
 		isPartial: (entity) => entity.partial,
 		onPersist: (entity) => {
 			persisted.push(entity.id);
@@ -123,8 +122,8 @@ test("Collection — filter/find/map/first/last", () => {
 
 test("_add — identity保持: 同一IDは同一instanceをpatchする", () => {
 	const { manager, persisted } = buildManager();
-	const first = manager._add({ id: "u1", name: "alice", count: 1 });
-	const second = manager._add({ id: "u1", name: "alice2" });
+	const first = manager._add(fakeRaw({ mid: "u1", displayName: "alice", createdTimeMillis: 1 }));
+	const second = manager._add(fakeRaw({ mid: "u1", displayName: "alice2" }));
 
 	assert.strictEqual(second, first);
 	assert.strictEqual(manager.get("u1"), first);
@@ -146,8 +145,8 @@ test("create/update/deleteイベントとchanged Set", async () => {
 	});
 	manager.on("delete", (entity) => events.push(`delete:${entity.id}`));
 
-	const entity = manager._add({ id: "u1", name: "alice", count: 1 });
-	manager._add({ id: "u1", name: "alice2", count: 1 });
+	const entity = manager._add(fakeRaw({ mid: "u1", displayName: "alice", createdTimeMillis: 1 }));
+	manager._add(fakeRaw({ mid: "u1", displayName: "alice2", createdTimeMillis: 1 }));
 
 	assert.deepEqual(events, ["create:u1", "update:u1"]);
 	assert.isOk(updateArgs);
@@ -163,7 +162,7 @@ test("create/update/deleteイベントとchanged Set", async () => {
 	assert.deepEqual(changed, new Set(["name"]));
 
 	// 変化なしpatchではupdateは発火しない
-	manager._add({ id: "u1", name: "alice2", count: 1 });
+	manager._add(fakeRaw({ mid: "u1", displayName: "alice2", createdTimeMillis: 1 }));
 	assert.deepEqual(events, ["create:u1", "update:u1"]);
 
 	const removed = await manager._remove("u1");
@@ -178,8 +177,8 @@ test("clone hook無し — 浅いコピーsnapshotで旧値が読める", () => 
 	manager.on("update", (oldEntity) => {
 		oldName = oldEntity.name;
 	});
-	manager._add({ id: "u1", name: "alice" });
-	manager._add({ id: "u1", name: "alice2" });
+	manager._add(fakeRaw({ mid: "u1", displayName: "alice" }));
+	manager._add(fakeRaw({ mid: "u1", displayName: "alice2" }));
 	// patchがraw参照を差し替えるため、prototype保持の浅いコピーで旧値が残る
 	assert.strictEqual(oldName, "alice");
 });
@@ -204,7 +203,7 @@ test("_remove — deleteイベント→onDeletePersist→cache除去の順序", 
 		assert.strictEqual(manager.get(entity.id)?.name, "alice");
 	});
 
-	manager._add({ id: "u1", name: "alice" });
+	manager._add(fakeRaw({ mid: "u1", displayName: "alice" }));
 	const removed = await manager._remove("u1");
 	assert.strictEqual(removed?.id, "u1");
 	assert.deepEqual(order, ["event", "persist"]);
@@ -228,7 +227,7 @@ test("_remove — onDeletePersist失敗でもcache除去され、エラーは伝
 			throw new Error("storage down");
 		},
 	});
-	manager._add({ id: "u1", name: "alice" });
+	manager._add(fakeRaw({ mid: "u1", displayName: "alice" }));
 	const error = await assertRejects(manager._remove("u1"));
 	assert.strictEqual(error.message, "storage down");
 	assert.isFalse(manager.has("u1"));
@@ -236,22 +235,22 @@ test("_remove — onDeletePersist失敗でもcache除去され、エラーは伝
 
 test("resolve — ID・instance・同一IDの別instance", () => {
 	const { manager } = buildManager();
-	const entity = manager._add({ id: "u1", name: "alice" });
+	const entity = manager._add(fakeRaw({ mid: "u1", displayName: "alice" }));
 	assert.strictEqual(manager.resolve("u1"), entity);
 	assert.strictEqual(manager.resolve(entity), entity);
 	// cache外で作られた同一ID instanceはcache内instanceへ寄る
-	const foreign = new FakeEntity({ id: "u1", name: "stale" });
+	const foreign = new FakeEntity(fakeRaw({ mid: "u1", displayName: "stale" }));
 	assert.strictEqual(manager.resolve(foreign), entity);
 	assert.strictEqual(manager.resolve("nope"), undefined);
 });
 
 test("partial — 永続化せず、完全化で同一instanceが保存される", () => {
 	const { manager, persisted } = buildManager();
-	const partial = manager._add({ id: "u1" }, { partial: true });
+	const partial = manager._add(fakeRaw({ mid: "u1" }), { partial: true });
 	assert.isTrue(partial.partial);
 	assert.deepEqual(persisted, []);
 
-	const completed = manager._add({ id: "u1", name: "alice" });
+	const completed = manager._add(fakeRaw({ mid: "u1", displayName: "alice" }));
 	assert.strictEqual(completed, partial);
 	assert.isFalse(partial.partial);
 	assert.strictEqual(partial.name, "alice");
@@ -260,7 +259,7 @@ test("partial — 永続化せず、完全化で同一instanceが保存される
 	// partialなrawで完全な既存を上書きしない
 	let updates = 0;
 	manager.on("update", () => updates++);
-	const again = manager._add({ id: "u1" }, { partial: true });
+	const again = manager._add(fakeRaw({ mid: "u1" }), { partial: true });
 	assert.strictEqual(again, partial);
 	assert.strictEqual(partial.name, "alice");
 	assert.strictEqual(updates, 0);
@@ -270,23 +269,23 @@ test("_add cache:false — cacheに入らずcreateも永続化もしない", () 
 	const { manager, persisted } = buildManager();
 	let creates = 0;
 	manager.on("create", () => creates++);
-	const entity = manager._add({ id: "u1", name: "alice" }, { cache: false });
+	const entity = manager._add(fakeRaw({ mid: "u1", displayName: "alice" }), { cache: false });
 	assert.strictEqual(entity.name, "alice");
 	assert.isFalse(manager.has("u1"));
 	assert.strictEqual(creates, 0);
 	assert.deepEqual(persisted, []);
 
-	const cached = manager._add({ id: "u1", name: "alice" });
+	const cached = manager._add(fakeRaw({ mid: "u1", displayName: "alice" }));
 	assert.strictEqual(creates, 1);
 	assert.strictEqual(manager.get("u1"), cached);
 });
 
 test("_addMany — ID引きCollectionを返しidentityを保つ", () => {
 	const { manager } = buildManager();
-	const existing = manager._add({ id: "u1", name: "alice" });
+	const existing = manager._add(fakeRaw({ mid: "u1", displayName: "alice" }));
 	const result = manager._addMany([
-		{ id: "u1", name: "alice2" },
-		{ id: "u2", name: "bob" },
+		fakeRaw({ mid: "u1", displayName: "alice2" }),
+		fakeRaw({ mid: "u2", displayName: "bob" }),
 	]);
 	assert.instanceOf(result, Collection);
 	assert.strictEqual(result.get("u1"), existing);
@@ -306,8 +305,8 @@ test("onPersist失敗 — _addは継続しonPersistErrorへ通知", async () => 
 	let creates = 0;
 	manager.on("create", () => creates++);
 
-	manager._add({ id: "sync", name: "a" });
-	manager._add({ id: "async", name: "b" });
+	manager._add(fakeRaw({ mid: "sync", displayName: "a" }));
+	manager._add(fakeRaw({ mid: "async", displayName: "b" }));
 	assert.strictEqual(creates, 2);
 	assert.strictEqual(manager.cache.size, 2);
 	await Promise.resolve();
@@ -322,7 +321,7 @@ test("fetch — cache優先、miss/partial/forceでfetchOne委譲", async () => 
 	const { manager } = buildManager({
 		fetchOne: (id) => {
 			fetched.push(id);
-			return Promise.resolve({ id, name: `fetched:${id}` });
+			return Promise.resolve(fakeRaw({ mid: id, displayName: `fetched:${id}` }));
 		},
 	});
 
@@ -341,7 +340,7 @@ test("fetch — cache優先、miss/partial/forceでfetchOne委譲", async () => 
 	assert.deepEqual(fetched, ["u1", "u1"]);
 
 	// partialはfetchで完全化 (同一instance)
-	const partial = manager._add({ id: "u2" }, { partial: true });
+	const partial = manager._add(fakeRaw({ mid: "u2" }), { partial: true });
 	const completed = await manager.fetch("u2");
 	assert.strictEqual(completed, partial);
 	assert.isFalse(partial.partial);
@@ -350,10 +349,10 @@ test("fetch — cache優先、miss/partial/forceでfetchOne委譲", async () => 
 
 test("fetch — hook無しはcacheのみ、無ければthrow。not foundもthrow", async () => {
 	const { manager } = buildManager();
-	const cached = manager._add({ id: "u1", name: "alice" });
+	const cached = manager._add(fakeRaw({ mid: "u1", displayName: "alice" }));
 	assert.strictEqual(await manager.fetch("u1"), cached);
 	// partialでもhookが無ければcacheを返す
-	const partial = manager._add({ id: "u2" }, { partial: true });
+	const partial = manager._add(fakeRaw({ mid: "u2" }), { partial: true });
 	assert.strictEqual(await manager.fetch("u2"), partial);
 	const error = await assertRejects(manager.fetch("nope"));
 	assert.include(error.message, "no fetchOne hook");
@@ -370,10 +369,10 @@ test("fetchMany — 不足分だけfetchMany hookへ委譲", async () => {
 	const { manager } = buildManager({
 		fetchMany: (ids) => {
 			requested.push(ids);
-			return Promise.resolve(ids.map((id) => ({ id, name: `fetched:${id}` })));
+			return Promise.resolve(ids.map((id) => fakeRaw({ mid: id, displayName: `fetched:${id}` })));
 		},
 	});
-	const existing = manager._add({ id: "u1", name: "alice" });
+	const existing = manager._add(fakeRaw({ mid: "u1", displayName: "alice" }));
 	const result = await manager.fetchMany(["u1", "u2", "u3", "u2"]);
 	assert.deepEqual(requested, [["u2", "u3"]]);
 	assert.instanceOf(result, Collection);
@@ -391,7 +390,9 @@ test("fetchMany — fetchMany hook無しはfetchOneをID毎に、両方無しは
 	const { manager } = buildManager({
 		fetchOne: (id) => {
 			fetched.push(id);
-			return Promise.resolve(id === "gone" ? undefined : { id, name: `fetched:${id}` });
+			return Promise.resolve(
+				id === "gone" ? undefined : fakeRaw({ mid: id, displayName: `fetched:${id}` }),
+			);
 		},
 	});
 	const result = await manager.fetchMany(["u1", "gone"]);
@@ -401,7 +402,7 @@ test("fetchMany — fetchMany hook無しはfetchOneをID毎に、両方無しは
 	assert.isFalse(result.has("gone"));
 
 	const { manager: cacheOnly } = buildManager();
-	cacheOnly._add({ id: "u1", name: "alice" });
+	cacheOnly._add(fakeRaw({ mid: "u1", displayName: "alice" }));
 	const subset = await cacheOnly.fetchMany(["u1", "u2"]);
 	assert.deepEqual([...subset.keys()], ["u1"]);
 });

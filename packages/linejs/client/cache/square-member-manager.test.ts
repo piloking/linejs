@@ -1,9 +1,15 @@
 import { assert, test } from "vite-plus/test";
 import { MemoryCacheStorage } from "../../base/storage/cache.ts";
+import {
+	createStruct,
+	fromEnvelope,
+	ThriftMap,
+	type ThriftEnvelope,
+} from "../../base/thrift/mod.ts";
 import { ClientCache } from "./client-cache.ts";
 
 const memberRaw = (mid: string, extra: Record<string, unknown> = {}) =>
-	({
+	createStruct("SquareMember", {
 		squareMemberMid: mid,
 		squareMid: "s1",
 		displayName: `name-${mid}`,
@@ -18,6 +24,15 @@ const memberRaw = (mid: string, extra: Record<string, unknown> = {}) =>
 		...extra,
 	}) as never;
 
+/** Chat-scoped membership as getSquareChatMembers returns it. */
+const chatMemberRaw = (mid: string) =>
+	createStruct("SquareChatMember", {
+		squareMemberMid: mid,
+		squareChatMid: "m1",
+		membershipState: "JOINED",
+		revision: 1,
+	}) as never;
+
 function fakeClient(calls: { method: string; arg: unknown }[] = []) {
 	const square = {
 		fetchMyEvents: async () => ({
@@ -29,7 +44,7 @@ function fakeClient(calls: { method: string; arg: unknown }[] = []) {
 		getSquareChatMembers: async (arg: { squareChatMid: string }) => {
 			calls.push({ method: "getSquareChatMembers", arg });
 			return {
-				squareChatMembers: [memberRaw("p1"), memberRaw("p2")],
+				squareChatMembers: [chatMemberRaw("p1"), chatMemberRaw("p2")],
 				continuationToken: "",
 				contentsAttributes: {},
 			};
@@ -38,13 +53,13 @@ function fakeClient(calls: { method: string; arg: unknown }[] = []) {
 			calls.push({ method: "getSquareMember", arg });
 			return {
 				squareMember: memberRaw(arg.squareMemberMid, { displayName: "full-name" }),
-				relation: { state: "NONE", revision: 3 },
+				relation: createStruct("SquareMemberRelation", { state: "NONE", revision: 3 }),
 			};
 		},
 		getSquareMembers: async (arg: { request: { mids: string[] } }) => {
 			calls.push({ method: "getSquareMembers", arg });
-			const members: Record<string, unknown> = {};
-			for (const mid of arg.request.mids) members[mid] = memberRaw(mid);
+			const members = new ThriftMap<string, unknown>(11, 12);
+			for (const mid of arg.request.mids) members.set(mid, memberRaw(mid));
 			return { members };
 		},
 		kickSquareMember: async (arg: unknown) => {
@@ -68,7 +83,12 @@ function fakeClient(calls: { method: string; arg: unknown }[] = []) {
 		updateSquareMemberRelation: async (arg: never) => {
 			calls.push({ method: "updateSquareMemberRelation", arg });
 			const req = (arg as { request: { relation: unknown } }).request;
-			return { relation: { ...(req.relation as object), revision: 4 } };
+			return {
+				relation: createStruct("SquareMemberRelation", {
+					...(req.relation as object),
+					revision: 4,
+				}),
+			};
 		},
 		approveSquareMembers: async (arg: unknown) => {
 			calls.push({ method: "approveSquareMembers", arg });
@@ -94,6 +114,9 @@ async function makeCache(storage?: MemoryCacheStorage) {
 	const cache = new ClientCache(client as never, { storage });
 	client.cache = cache;
 	await cache.init({ skipBootstrap: true });
+	cache.squareChats._add(
+		createStruct("SquareChat", { squareChatMid: "m1", squareMid: "s1" }) as never,
+	);
 	return { cache, calls };
 }
 
@@ -107,6 +130,7 @@ test("chat members enter as partials and are not persisted", async () => {
 	assert.equal(members[0].partial, true);
 	assert.equal(members[0].chatMids.includes("m1"), true);
 	assert.equal(cache.squareMembers.byChat("m1").size, 2);
+	// squareMid is seeded from the cached chat.
 	assert.equal(cache.squareMembers.bySquare("s1").size, 2);
 	await settle();
 	assert.equal(await storage.getRecord("squareMembers", "p1"), undefined);
@@ -129,7 +153,11 @@ test("fetch completes a partial in place and persists only then", async () => {
 	await settle();
 	const record = await storage.getRecord("squareMembers", "p1");
 	assert.ok(record);
-	assert.equal((record.raw as { displayName: string }).displayName, "full-name");
+	assert.equal(
+		(fromEnvelope(record.raw as ThriftEnvelope) as { displayName?: string }).displayName,
+		"full-name",
+	);
+	assert.equal(cache.squareMembers.bySquare("s1").size, 2);
 	// The other partial member is still not persisted.
 	assert.equal(await storage.getRecord("squareMembers", "p2"), undefined);
 
@@ -168,7 +196,7 @@ test("kick/ban/setRole/block/approve call updateAttr APIs and patch", async () =
 		squareMid: "s1",
 		targetSquareMemberMid: "p1",
 		updatedAttrs: [1],
-		relation: { state: "BLOCKED", revision: 3 },
+		relation: { state: "BLOCKED", revision: 3n },
 	});
 
 	await member.kick();
@@ -193,7 +221,7 @@ test("member events patch cached members only", async () => {
 	);
 	cache.applySquareEvents(
 		[
-			{
+			createStruct("SquareEvent", {
 				type: "NOTIFIED_UPDATE_SQUARE_MEMBER_PROFILE",
 				payload: {
 					notifiedUpdateSquareMemberProfile: {
@@ -201,8 +229,8 @@ test("member events patch cached members only", async () => {
 						squareMember: memberRaw("p1", { displayName: "renamed" }),
 					},
 				},
-			} as never,
-			{
+			}) as never,
+			createStruct("SquareEvent", {
 				// Unknown member: dropped, not cached.
 				type: "NOTIFIED_UPDATE_SQUARE_MEMBER_PROFILE",
 				payload: {
@@ -211,8 +239,8 @@ test("member events patch cached members only", async () => {
 						squareMember: memberRaw("p-unknown"),
 					},
 				},
-			} as never,
-			{
+			}) as never,
+			createStruct("SquareEvent", {
 				type: "NOTIFIED_UPDATE_SQUARE_MEMBER_RELATION",
 				payload: {
 					notifiedUpdateSquareMemberRelation: {
@@ -222,7 +250,7 @@ test("member events patch cached members only", async () => {
 						squareMemberRelation: { state: "BLOCKED", revision: 5 },
 					},
 				},
-			} as never,
+			}) as never,
 		],
 		"myEvents",
 	);
