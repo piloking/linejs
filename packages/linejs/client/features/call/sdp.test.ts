@@ -1,5 +1,5 @@
 import { assert, test } from "vite-plus/test";
-import { buildAudioOffer, buildSdp, cryptoAttr, parseSdp, readCrypto, readRtpmap } from "./sdp.ts";
+import { buildAudioOffer, buildAudioOfferMikey, buildSdp, cryptoAttr, parseSdp, readCrypto, readKeyMgmt, readRtpmap } from "./sdp.ts";
 
 test("buildSdp + parseSdp round-trip", () => {
 	const text = buildSdp({
@@ -84,4 +84,11 @@ test("parseSdp tolerates LF-only and trailing blanks", () => {
 	const sdp = parseSdp(text);
 	assert.deepEqual(sdp.media.length, 1);
 	assert.deepEqual(sdp.media[0].formats, ["96"]);
+});
+
+test("MIKEY offer key-mgmt is readable back; IPv6 host uses IP6", () => {
+	const offer = buildAudioOfferMikey({ host: "2001:db8::1", port: 5000, mikeyBase64: "QUJD" });
+	assert.isOk(offer.includes("IN IP6 2001:db8::1"));
+	const parsed = parseSdp(offer);
+	assert.deepEqual(readKeyMgmt(parsed), { proto: "mikey", data: "QUJD" });
 });

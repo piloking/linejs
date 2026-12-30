@@ -15,6 +15,7 @@ function fakeBaseClient() {
 			return Promise.resolve({ ok: true, method });
 		};
 	const base = {
+		getReqseq: async () => 7,
 		deviceDetails: {
 			device: "ANDROID",
 			appVersion: "26.6.2",
@@ -94,42 +95,42 @@ test("call.getGroupCall + URL CRUD route to right base methods", async () => {
 		calls.map((c) => c.method),
 		["getGroupCall", "getGroupCallUrlInfo", "getGroupCallUrls", "joinChatByCallUrl"],
 	);
-	assert.deepEqual(
-		(calls[1].args[0] as { groupCallUrlTicket: string }).groupCallUrlTicket,
-		"ticket-1",
-	);
+	assert.deepEqual(calls[1].args[0], { request: { urlId: "ticket-1" } });
+	assert.deepEqual(calls[2].args[0], { request: {} });
+	assert.deepEqual(calls[3].args[0], { request: { urlId: "ticket-2", reqSeq: 7 } });
 });
 
-test("parseIncomingCall pulls callMid/from/kind out of Operation params", () => {
+test("parseIncomingCall fallback never surfaces the fromToken or JSON", () => {
+	// Native layout: param1 = caller MID, param2 = fromToken (secret),
+	// param3 = JSON metadata.
 	const e = parseIncomingCall({
-		param1: "ccall-1",
-		param2: "u-caller",
-		param3: "VIDEO",
+		param1: "u-caller",
+		param2: "secret-token",
+		param3: '{"k":"VC"}',
 		type: "NOTIFIED_RECEIVED_CALL",
 	} as never);
-	assert.deepEqual(e.callMid, "ccall-1");
+	assert.deepEqual(e.callMid, "");
 	assert.deepEqual(e.from, "u-caller");
-	assert.deepEqual(e.kind, "VIDEO");
+	assert.deepEqual(e.kind, undefined);
 });
 
-test("parseCancelCall pulls fields out of CANCEL_CALL op", () => {
+test("parseCancelCall never surfaces param2", () => {
 	const e = parseCancelCall({
-		param1: "ccall-1",
-		param2: "u-caller",
+		param1: "u-caller",
+		param2: "secret-token",
 		param3: "DECLINED",
 		type: "CANCEL_CALL",
 	} as never);
-	assert.deepEqual(e.callMid, "ccall-1");
 	assert.deepEqual(e.from, "u-caller");
 	assert.deepEqual(e.reason, "DECLINED");
 });
 
 test("parseIncomingCall handles missing param2/param3", () => {
 	const e = parseIncomingCall({
-		param1: "ccall-1",
+		param1: "u-caller",
 		type: "NOTIFIED_RECEIVED_CALL",
 	} as never);
-	assert.deepEqual(e.callMid, "ccall-1");
-	assert.deepEqual(e.from, "");
+	assert.deepEqual(e.callMid, "");
+	assert.deepEqual(e.from, "u-caller");
 	assert.deepEqual(e.kind, undefined);
 });

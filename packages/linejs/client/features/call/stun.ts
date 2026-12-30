@@ -1,8 +1,11 @@
 // STUN client (RFC 8489) — Binding requests + ICE attributes (RFC 8445).
 // Minimal: enough for ICE-Lite + connectivity checks, server-reflexive
 // candidate discovery, USERNAME/MESSAGE-INTEGRITY/FINGERPRINT.
+// NOTE: not wired into the live call path (andromeda/planet do not use
+// ICE/STUN); this is a standalone public utility.
 
 import { Buffer } from "node:buffer";
+import { createHmac, randomBytes as nodeRandomBytes } from "node:crypto";
 
 const STUN_MAGIC_COOKIE = 0x2112a442;
 const METHOD_BINDING = 0x001;
@@ -47,7 +50,9 @@ export function buildBindingRequest(opts: {
 	iceControlled?: bigint;
 	useCandidate?: boolean;
 }): Uint8Array {
-	const txId = opts.transactionId ?? randomBytes(12);
+	const txId = opts.transactionId ?? new Uint8Array(nodeRandomBytes(12));
+	if (txId.length !== 12) throw new Error("STUN transactionId must be 12 bytes");
+	if (opts.priority !== undefined && (!Number.isInteger(opts.priority) || opts.priority < 0 || opts.priority > 0xffffffff)) throw new Error("STUN priority out of range");
 	const attrs: { type: number; data: Uint8Array }[] = [];
 	if (opts.username) {
 		attrs.push({ type: ATTR_USERNAME, data: new TextEncoder().encode(opts.username) });
@@ -75,34 +80,36 @@ export function buildBindingRequest(opts: {
 	});
 }
 
-/** Parse a STUN message. */
+/** Parse a STUN message. `class` is the class bits as they appear in
+ *  the type field (CLASS_REQUEST/INDICATION/SUCCESS/ERROR). */
 export function parseStun(buf: Uint8Array): StunMessage {
 	if (buf.length < 20) throw new Error("STUN: too short");
 	const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
 	const type = dv.getUint16(0, false);
+	if ((type & 0xc000) !== 0) throw new Error("STUN: top bits must be zero");
 	const method = ((type & 0x3e00) >> 2) | ((type & 0xe0) >> 1) | (type & 0xf);
-	const cls = ((type & 0x100) >> 7) | ((type & 0x10) >> 4);
+	const cls = type & 0x110;
 	const length = dv.getUint16(2, false);
+	if (length % 4 !== 0) throw new Error("STUN: length not multiple of 4");
+	if (20 + length > buf.length) throw new Error("STUN: length exceeds buffer");
 	const magic = dv.getUint32(4, false);
 	if (magic !== STUN_MAGIC_COOKIE) throw new Error("STUN: bad magic");
-	const transactionId = buf.subarray(8, 20);
+	const transactionId = buf.slice(8, 20);
 	const attrs = new Map<number, Uint8Array>();
 	let off = 20;
 	const end = 20 + length;
-	while (off + 4 <= end) {
+	while (off < end) {
+		if (off + 4 > end) throw new Error("STUN: truncated attribute header");
 		const attrType = dv.getUint16(off, false);
 		const attrLen = dv.getUint16(off + 2, false);
-		attrs.set(attrType, buf.subarray(off + 4, off + 4 + attrLen));
-		off += 4 + attrLen;
-		off += (4 - (attrLen % 4)) % 4;
+		const padded = attrLen + ((4 - (attrLen % 4)) % 4);
+		if (off + 4 + padded > end) throw new Error("STUN: attribute exceeds message");
+		if (!attrs.has(attrType)) {
+			attrs.set(attrType, buf.slice(off + 4, off + 4 + attrLen));
+		}
+		off += 4 + padded;
 	}
-	return {
-		type,
-		method,
-		class: cls << 4,
-		transactionId,
-		attrs,
-	};
+	return { type, method, class: cls, transactionId, attrs };
 }
 
 /** Pull XOR-MAPPED-ADDRESS (or MAPPED-ADDRESS) out of a Binding Success. */
@@ -113,17 +120,26 @@ export function readMappedAddress(m: StunMessage): StunBindingResult["mappedAddr
 		raw = m.attrs.get(ATTR_MAPPED_ADDR);
 		xor = false;
 	}
-	if (!raw) return undefined;
+	if (!raw || raw.length < 4) return undefined;
 	const family = raw[1];
-	const xorMagic = xor ? 0x2112 : 0;
-	const port = ((raw[2] << 8) | raw[3]) ^ xorMagic;
+	const port = ((raw[2] << 8) | raw[3]) ^ (xor ? 0x2112 : 0);
 	if (family === 0x01) {
-		const cookie = xor ? 0x2112a442 : 0;
-		const a = raw[4] ^ ((cookie >>> 24) & 0xff);
-		const b = raw[5] ^ ((cookie >>> 16) & 0xff);
-		const c = raw[6] ^ ((cookie >>> 8) & 0xff);
-		const d = raw[7] ^ (cookie & 0xff);
-		return { family: 4, host: `${a}.${b}.${c}.${d}`, port };
+		if (raw.length < 8) return undefined;
+		const cookie = xor ? STUN_MAGIC_COOKIE : 0;
+		const octets = [0, 1, 2, 3].map((i) => raw[4 + i] ^ ((cookie >>> (24 - 8 * i)) & 0xff));
+		return { family: 4, host: octets.join("."), port };
+	}
+	if (family === 0x02) {
+		if (raw.length < 20) return undefined;
+		const mask = new Uint8Array(16);
+		if (xor) {
+			new DataView(mask.buffer).setUint32(0, STUN_MAGIC_COOKIE, false);
+			mask.set(m.transactionId.subarray(0, 12), 4);
+		}
+		const bytes = Array.from({ length: 16 }, (_, i) => raw[4 + i] ^ mask[i]);
+		const groups: string[] = [];
+		for (let i = 0; i < 16; i += 2) groups.push(((bytes[i] << 8) | bytes[i + 1]).toString(16));
+		return { family: 6, host: groups.join(":"), port };
 	}
 	return undefined;
 }
@@ -136,8 +152,13 @@ function encodeStun(opts: {
 	password?: string;
 }): Uint8Array {
 	const m = opts.method;
-	const c = opts.class;
-	const type = (m & 0x0fff) | ((c & 0x10) << 4) | ((c & 0x01) << 8);
+	if (!Number.isInteger(m) || m < 0 || m > 0xfff) throw new Error("STUN method out of range");
+	if (![CLASS_REQUEST, CLASS_INDICATION, CLASS_SUCCESS, CLASS_ERROR].includes(opts.class)) {
+		throw new Error(`STUN class invalid: ${opts.class}`);
+	}
+	if (opts.transactionId.length !== 12) throw new Error("STUN transactionId must be 12 bytes");
+	// Method bits are interleaved with the two class bits (RFC 8489 §5).
+	const type = (m & 0x000f) | ((m & 0x0070) << 1) | ((m & 0x0f80) << 2) | opts.class;
 	// Calculate body length (including MI/FP if present)
 	let attrsLen = 0;
 	for (const a of opts.attrs) {
@@ -185,39 +206,15 @@ function encodeStun(opts: {
 }
 
 function syncHmacSha1(password: string, data: Uint8Array): Uint8Array {
-	// Sync wrapper using node:crypto — STUN MI is computed in build path
-	// before send; doing it sync keeps the API tidy.
-	// (node:crypto createHmac IS sync; we just import it at top.)
-	const crypto = require_node_crypto();
-	const h = crypto.createHmac("sha1", Buffer.from(password, "utf-8"));
+	const h = createHmac("sha1", Buffer.from(password, "utf-8"));
 	h.update(Buffer.from(data));
 	return new Uint8Array(h.digest());
 }
 
-// `require`-style cached crypto import. Avoids `await` in build paths.
-let _crypto: typeof import("node:crypto") | null = null;
-function require_node_crypto(): typeof import("node:crypto") {
-	if (!_crypto) {
-		// dynamic require via the CJS shim that node:crypto exposes
-		// — at runtime in Deno/Node, this loads instantly the first call.
-		_crypto = (globalThis as { require?: (m: string) => unknown }).require?.(
-			"node:crypto",
-		) as typeof import("node:crypto");
-		if (!_crypto) {
-			throw new Error("STUN: node:crypto unavailable. Use buildBindingRequestAsync() instead.");
-		}
-	}
-	return _crypto;
-}
-
-/** Async variant that doesn't require sync require(). */
+/** @deprecated buildBindingRequest is synchronous and self-contained. */
 export async function buildBindingRequestAsync(
 	opts: Parameters<typeof buildBindingRequest>[0],
 ): Promise<Uint8Array> {
-	// Just defer to sync version using dynamic import to warm crypto.
-	await import("node:crypto").then((c) => {
-		_crypto = c;
-	});
 	return buildBindingRequest(opts);
 }
 
@@ -244,10 +241,4 @@ function bigU64(v: bigint): Uint8Array {
 	return out;
 }
 
-function randomBytes(n: number): Uint8Array {
-	const b = new Uint8Array(n);
-	crypto.getRandomValues(b);
-	return b;
-}
-
-export { ATTR_USE_CANDIDATE, ATTR_USERNAME, ATTR_XOR_MAPPED_ADDR, CLASS_SUCCESS };
+export { ATTR_USE_CANDIDATE, ATTR_USERNAME, ATTR_XOR_MAPPED_ADDR, CLASS_ERROR, CLASS_INDICATION, CLASS_REQUEST, CLASS_SUCCESS };

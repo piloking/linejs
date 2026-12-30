@@ -236,9 +236,6 @@ importers:
       '@evex-dev/linejs-types':
         specifier: ^3.6.14
         version: link:../types
-      opusscript:
-        specifier: ^0.1.1
-        version: 0.1.1
       undici:
         specifier: ^7.30.5
         version: 7.30.5
@@ -253,6 +250,9 @@ importers:
       '@types/node':
         specifier: ^24.19.4
         version: 24.19.4
+      opusscript:
+        specifier: ^0.1.1
+        version: 0.1.1
 
   packages/types:
     devDependencies:
@@ -2853,55 +2853,39 @@ snapshots:
 
   '@polka/url@1.0.0-next.29': {}
 
-  '@rolldown/binding-android-arm-eabi@1.6.0':
-    optional: true
+  '@rolldown/binding-android-arm-eabi@1.6.0': {}
 
-  '@rolldown/binding-android-arm64@1.6.0':
-    optional: true
+  '@rolldown/binding-android-arm64@1.6.0': {}
 
-  '@rolldown/binding-darwin-arm64@1.6.0':
-    optional: true
+  '@rolldown/binding-darwin-arm64@1.6.0': {}
 
-  '@rolldown/binding-darwin-x64@1.6.0':
-    optional: true
+  '@rolldown/binding-darwin-x64@1.6.0': {}
 
-  '@rolldown/binding-freebsd-x64@1.6.0':
-    optional: true
+  '@rolldown/binding-freebsd-x64@1.6.0': {}
 
-  '@rolldown/binding-linux-arm-gnueabihf@1.6.0':
-    optional: true
+  '@rolldown/binding-linux-arm-gnueabihf@1.6.0': {}
 
-  '@rolldown/binding-linux-arm64-gnu@1.6.0':
-    optional: true
+  '@rolldown/binding-linux-arm64-gnu@1.6.0': {}
 
-  '@rolldown/binding-linux-arm64-musl@1.6.0':
-    optional: true
+  '@rolldown/binding-linux-arm64-musl@1.6.0': {}
 
-  '@rolldown/binding-linux-ppc64-gnu@1.6.0':
-    optional: true
+  '@rolldown/binding-linux-ppc64-gnu@1.6.0': {}
 
-  '@rolldown/binding-linux-s390x-gnu@1.6.0':
-    optional: true
+  '@rolldown/binding-linux-s390x-gnu@1.6.0': {}
 
-  '@rolldown/binding-linux-x64-gnu@1.6.0':
-    optional: true
+  '@rolldown/binding-linux-x64-gnu@1.6.0': {}
 
-  '@rolldown/binding-linux-x64-musl@1.6.0':
-    optional: true
+  '@rolldown/binding-linux-x64-musl@1.6.0': {}
 
-  '@rolldown/binding-openharmony-arm64@1.6.0':
-    optional: true
+  '@rolldown/binding-openharmony-arm64@1.6.0': {}
 
   '@rolldown/binding-wasm32-wasi@1.6.0':
     dependencies:
       '@oxc-project/types': 0.164.0
-    optional: true
 
-  '@rolldown/binding-win32-arm64-msvc@1.6.0':
-    optional: true
+  '@rolldown/binding-win32-arm64-msvc@1.6.0': {}
 
-  '@rolldown/binding-win32-x64-msvc@1.6.0':
-    optional: true
+  '@rolldown/binding-win32-x64-msvc@1.6.0': {}
 
   '@rolldown/pluginutils@1.1.2': {}
 
@@ -3726,7 +3710,8 @@ snapshots:
       regex: 6.1.0
       regex-recursion: 6.0.2
 
-  opusscript@0.1.1: {}
+  opusscript@0.1.1:
+    optional: true
 
   oxfmt@0.81.0(vite-plus@1.9.0(@types/node@24.19.4)(@vitest/ui@5.1.2)(esbuild@0.28.2)(jsdom@31.0.1)(tsx@4.23.15)(typescript@5.9.3)):
     dependencies:

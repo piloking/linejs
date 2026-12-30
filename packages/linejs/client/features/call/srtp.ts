@@ -2,17 +2,55 @@
 // Key derivation: AES-CM PRF per §4.3.
 
 import { Buffer } from "node:buffer";
+import { createCipheriv, createHmac, timingSafeEqual } from "node:crypto";
 
 const HMAC_TAG_LEN = 10; // SHA1_80 = 80 bits = 10 bytes
 const SRTP_KEY_LEN = 16; // AES-CM-128
 const SRTP_SALT_LEN = 14; // 112-bit salt
 export const SRTP_KEYING_LEN = SRTP_KEY_LEN + SRTP_SALT_LEN; // 30 bytes
 
+export interface SrtpStreamState {
+	/** Roll-over counter of the highest-index packet seen/sent. */
+	roc: number;
+	/** Sequence number of the highest-index packet (s_l in RFC 3711). */
+	highestSeq?: number;
+}
+
 export interface SrtpCryptoContext {
 	cipherKey: Uint8Array;
 	cipherSalt: Uint8Array;
 	authKey: Uint8Array;
+	/** Per-SSRC sender ROC state. Separate from receiver state so one
+	 *  context used in both directions cannot collide on the same SSRC. */
+	sendStates: Map<number, SrtpStreamState>;
+	/** Per-SSRC receiver ROC state (RFC 3711 §3.3.1 estimation). */
+	recvStates: Map<number, SrtpStreamState>;
+	/** @deprecated Mirror of receiver ROCs; use recvStates. */
 	rocs: Map<number, number>;
+}
+
+/**
+ * RFC 3711 §3.3.1 index estimation: guess the ROC (v) for `seq` given the
+ * highest authenticated sequence s_l and its ROC.
+ */
+function estimateRoc(state: SrtpStreamState, seq: number): number {
+	if (state.highestSeq === undefined) return state.roc;
+	const sl = state.highestSeq;
+	if (sl < 0x8000) {
+		return seq - sl > 0x8000 ? (state.roc - 1) >>> 0 : state.roc;
+	}
+	return sl - 0x8000 > seq ? (state.roc + 1) >>> 0 : state.roc;
+}
+
+function advanceState(state: SrtpStreamState, roc: number, seq: number): void {
+	const index = BigInt(roc) * 65536n + BigInt(seq);
+	const highest = state.highestSeq === undefined
+		? -1n
+		: BigInt(state.roc) * 65536n + BigInt(state.highestSeq);
+	if (index > highest) {
+		state.roc = roc;
+		state.highestSeq = seq;
+	}
 }
 
 const LABEL_RTP_ENCR = 0x00;
@@ -31,7 +69,7 @@ export async function deriveSrtpContext(masterKeying: Uint8Array): Promise<SrtpC
 	const cipherKey = await deriveKey(masterKey, masterSalt, LABEL_RTP_ENCR, 16);
 	const authKey = await deriveKey(masterKey, masterSalt, LABEL_RTP_AUTH, 20);
 	const cipherSalt = await deriveKey(masterKey, masterSalt, LABEL_RTP_SALT, 14);
-	return { cipherKey, cipherSalt, authKey, rocs: new Map() };
+	return { cipherKey, cipherSalt, authKey, sendStates: new Map(), recvStates: new Map(), rocs: new Map() };
 }
 
 /** AES-CM PRF: encrypt the IV with the master key to produce L bytes. */
@@ -46,7 +84,6 @@ async function deriveKey(
 	iv.set(masterSalt.subarray(0, 14), 0);
 	iv[7] ^= label;
 	// CM counter mode: encrypt successive 16-byte blocks of (iv || ctr=0,1,…)
-	const { createCipheriv } = await import("node:crypto");
 	const ctrIv = new Uint8Array(16);
 	ctrIv.set(iv);
 	const cipher = createCipheriv("aes-128-ctr", masterKey, Buffer.from(ctrIv));
@@ -54,7 +91,7 @@ async function deriveKey(
 	return new Uint8Array(out.subarray(0, len));
 }
 
-/** Encrypt an RTP packet in place + append the 80-bit auth tag. */
+/** Encrypt an RTP packet (returns a new array) + append the 80-bit auth tag. */
 export async function srtpEncrypt(
 	ctx: SrtpCryptoContext,
 	rtpPacket: Uint8Array,
@@ -65,8 +102,9 @@ export async function srtpEncrypt(
 	const payload = rtpPacket.subarray(headerLen);
 	const ssrc = readU32(rtpPacket, 8);
 	const seq = readU16(rtpPacket, 2);
-	const rocKey = ssrc;
-	const roc = ctx.rocs.get(rocKey) ?? 0;
+	let state = ctx.sendStates.get(ssrc);
+	if (!state) ctx.sendStates.set(ssrc, state = { roc: 0 });
+	const roc = estimateRoc(state, seq);
 	const enc = await aesCmEncrypt(ctx.cipherKey, ctx.cipherSalt, ssrc, roc, seq, payload);
 
 	const out = new Uint8Array(rtpPacket.length + HMAC_TAG_LEN);
@@ -74,7 +112,6 @@ export async function srtpEncrypt(
 	out.set(enc, headerLen);
 
 	// auth = HMAC-SHA1(authKey, packet || ROC) [0..10]
-	const { createHmac } = await import("node:crypto");
 	const h = createHmac("sha1", Buffer.from(ctx.authKey));
 	h.update(Buffer.from(out.subarray(0, rtpPacket.length)));
 	const rocBuf = new Uint8Array(4);
@@ -83,9 +120,7 @@ export async function srtpEncrypt(
 	const tag = new Uint8Array(h.digest()).subarray(0, HMAC_TAG_LEN);
 	out.set(tag, rtpPacket.length);
 
-	// Increment ROC on seq wrap.
-	if (seq === 0xffff) ctx.rocs.set(rocKey, (roc + 1) & 0xffffffff);
-	else ctx.rocs.set(rocKey, roc);
+	advanceState(state, roc, seq);
 	return out;
 }
 
@@ -103,18 +138,24 @@ export async function srtpDecrypt(
 
 	const ssrc = readU32(srtpPacket, 8);
 	const seq = readU16(srtpPacket, 2);
-	const roc = ctx.rocs.get(ssrc) ?? 0;
+	let state = ctx.recvStates.get(ssrc);
+	if (!state) {
+		ctx.recvStates.set(ssrc, state = { roc: ctx.rocs.get(ssrc) ?? 0 });
+	}
+	const roc = estimateRoc(state, seq);
 
-	const { createHmac } = await import("node:crypto");
 	const h = createHmac("sha1", Buffer.from(ctx.authKey));
 	h.update(Buffer.from(inner));
 	const rocBuf = new Uint8Array(4);
 	writeU32(rocBuf, 0, roc);
 	h.update(Buffer.from(rocBuf));
 	const expected = new Uint8Array(h.digest()).subarray(0, HMAC_TAG_LEN);
-	if (!constantTimeEqual(tag, expected)) {
+	if (!timingSafeEqual(Buffer.from(tag), Buffer.from(expected))) {
 		throw new Error("SRTP auth tag mismatch");
 	}
+	// Only authenticated packets advance the ROC state.
+	advanceState(state, roc, seq);
+	ctx.rocs.set(ssrc, state.roc);
 	const headerLen = rtpHeaderLength(inner);
 	const payload = inner.subarray(headerLen);
 	const dec = await aesCmEncrypt(ctx.cipherKey, ctx.cipherSalt, ssrc, roc, seq, payload);
@@ -149,7 +190,6 @@ async function aesCmEncrypt(
 	iv[12] ^= (seq >>> 8) & 0xff;
 	iv[13] ^= seq & 0xff;
 	// Final two bytes (14..15) start as counter 0 — Node aes-128-ctr increments them
-	const { createCipheriv } = await import("node:crypto");
 	const cipher = createCipheriv("aes-128-ctr", Buffer.from(key), Buffer.from(iv));
 	const out = Buffer.concat([cipher.update(Buffer.from(payload)), cipher.final()]);
 	return new Uint8Array(out.subarray(0, payload.length));
@@ -167,13 +207,6 @@ function writeU32(b: Uint8Array, o: number, v: number) {
 	b[o + 2] = (v >>> 8) & 0xff;
 	b[o + 3] = v & 0xff;
 }
-function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
-	if (a.length !== b.length) return false;
-	let r = 0;
-	for (let i = 0; i < a.length; i++) r |= a[i] ^ b[i];
-	return r === 0;
-}
-
 /** Build a minimal RTP packet (v=2, no extensions, no padding). */
 export function buildRtp(opts: {
 	payloadType: number;
@@ -185,6 +218,19 @@ export function buildRtp(opts: {
 	extensionProfile?: number;
 	extensionData?: Uint8Array;
 }): Uint8Array {
+	for (const [name, value, max] of [
+		["payloadType", opts.payloadType, 0x7f],
+		["seq", opts.seq, 0xffff],
+		["timestamp", opts.timestamp, 0xffffffff],
+		["ssrc", opts.ssrc, 0xffffffff],
+		...(opts.extensionProfile === undefined
+			? []
+			: [["extensionProfile", opts.extensionProfile, 0xffff] as const]),
+	] as const) {
+		if (!Number.isInteger(value) || value < 0 || value > max) {
+			throw new Error(`RTP ${name} out of range: ${value}`);
+		}
+	}
 	const hasExtension = opts.extensionProfile !== undefined;
 	const extensionData = opts.extensionData ?? new Uint8Array(0);
 	if (extensionData.length % 4 !== 0) {
@@ -219,13 +265,23 @@ export function parseRtp(pkt: Uint8Array): {
 	payload: Uint8Array;
 } {
 	if (pkt.length < 12) throw new Error("RTP too short");
+	if ((pkt[0] >> 6) !== 2) throw new Error("RTP version must be 2");
+	const headerLen = rtpHeaderLength(pkt);
+	let end = pkt.length;
+	if ((pkt[0] & 0x20) !== 0) {
+		const padding = pkt[pkt.length - 1];
+		if (padding === 0 || padding > pkt.length - headerLen) {
+			throw new Error("RTP padding length invalid");
+		}
+		end -= padding;
+	}
 	return {
 		payloadType: pkt[1] & 0x7f,
 		marker: (pkt[1] & 0x80) !== 0,
 		seq: readU16(pkt, 2),
 		timestamp: readU32(pkt, 4),
 		ssrc: readU32(pkt, 8),
-		payload: pkt.subarray(rtpHeaderLength(pkt)),
+		payload: pkt.subarray(headerLen, end),
 	};
 }
 
