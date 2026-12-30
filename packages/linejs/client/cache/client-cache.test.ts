@@ -32,6 +32,7 @@ const talkMessage = (id: string, to = "c1", createdTime = 1000) =>
 	createStruct("Message", {
 		id,
 		to,
+		toType: "GROUP",
 		from: "u-other",
 		createdTime,
 		contentType: "NONE",

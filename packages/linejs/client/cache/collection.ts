@@ -47,6 +47,8 @@ export class Collection<K, V> extends Map<K, V> {
 			}
 			return undefined;
 		}
+		if (!Number.isFinite(n) || n <= 0) return [];
+		n = Math.floor(n);
 		const result: V[] = [];
 		for (const value of this.values()) {
 			if (result.length >= n) break;
@@ -66,7 +68,7 @@ export class Collection<K, V> extends Map<K, V> {
 			}
 			return result;
 		}
-		if (n <= 0) return [];
-		return [...this.values()].slice(-n);
+		if (!Number.isFinite(n) || n <= 0) return [];
+		return [...this.values()].slice(-Math.floor(n));
 	}
 }

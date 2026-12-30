@@ -55,9 +55,33 @@ export class SquareMemberManager extends CachedManager<SquareMember, SquareMembe
 		const oldSnapshot = existing._clone();
 		const changed = existing._patchRelation(relation);
 		if (changed.size > 0) {
+			this._persist(existing);
 			this.emit("update", oldSnapshot, existing, changed);
 		}
 		return existing;
+	}
+
+	/**
+	 * Records chat membership / parent square on a cached member,
+	 * firing `update` and persisting (when complete) instead of the
+	 * silent mutation the old `_noteChat`/`_noteSquare` calls did.
+	 */
+	_noteMembership(member: SquareMember, squareChatMid: string, squareMid: string): SquareMember {
+		if (this.cache.get(member.mid) !== member) {
+			member._noteChat(squareChatMid);
+			member._noteSquare(squareMid);
+			return member;
+		}
+		const oldSnapshot = member._clone();
+		const changed = member._noteChat(squareChatMid);
+		const beforeSquare = member.squareMid;
+		member._noteSquare(squareMid);
+		if (member.squareMid !== beforeSquare) changed.add("squareMid");
+		if (changed.size > 0) {
+			this._persist(member);
+			this.emit("update", oldSnapshot, member, changed);
+		}
+		return member;
 	}
 
 	/** Members of one Square (index view over the single cache). */

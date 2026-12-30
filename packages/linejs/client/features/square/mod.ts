@@ -14,14 +14,14 @@ import type {
 } from "@evex-dev/linejs-types/struct_types";
 import {
 	applyPlainFields,
+	assertRawId,
 	createRaw,
 	diffProps,
-	hasFieldBeyond,
 	mergeStructFields,
 	replaceStruct,
 	snapshotProps,
 } from "../../struct-utils.ts";
-import type { Client } from "../../mod.ts";
+import type { Client } from "../../client.ts";
 import { continueRequest } from "../../../base/mod.ts";
 import type { ObjType } from "../../../base/obs/mod.ts";
 import { SquareMessage } from "../message/mod.ts";
@@ -74,10 +74,26 @@ export class Square {
 	raw: SquareStruct;
 	#client: Client;
 	#partial: boolean;
+	readonly #mid: string;
 	constructor(init: SquareInit) {
-		this.raw = init.raw ?? createRaw<SquareStruct>("Square", { mid: init.mid ?? "" });
+		this.#mid = init.mid ?? init.raw?.mid ?? "";
+		assertRawId("Square", this.#mid, init.raw?.mid);
+		this.raw = init.raw
+			? replaceStruct(init.raw)
+			: createRaw<SquareStruct>("Square", { mid: this.#mid });
+		if (!this.raw.mid && this.#mid) this.raw.mid = this.#mid;
 		this.#client = init.client;
-		this.#partial = init.partial ?? init.raw === undefined;
+		this.#partial = init.partial ?? !init.raw?.name;
+	}
+
+	/** Snapshot copy for Manager `update` old-values. */
+	_clone(): Square {
+		return new Square({
+			client: this.#client,
+			raw: replaceStruct(this.raw),
+			mid: this.#mid,
+			partial: this.#partial,
+		});
 	}
 
 	/** ID-only partial instance; complete it with {@link fetch} or `_patch`. */
@@ -100,11 +116,13 @@ export class Square {
 	 * utilization-type property names whose values changed.
 	 */
 	_patch(raw: SquareStruct, options: SquarePatchOptions = {}): Set<string> {
+		assertRawId("Square", this.#mid, raw.mid);
 		const before = snapshotProps(this, SQUARE_PROPS);
 		this.raw = options.merge === false ? replaceStruct(raw) : mergeStructFields(this.raw, raw);
+		if (!this.raw.mid && this.#mid) this.raw.mid = this.#mid;
 		if (options.partial !== undefined) {
 			this.#partial = options.partial;
-		} else if (hasFieldBeyond(raw, "mid")) {
+		} else if (this.raw.name) {
 			this.#partial = false;
 		}
 		return diffProps(before, snapshotProps(this, SQUARE_PROPS));
@@ -115,12 +133,15 @@ export class Square {
 	 * completing a partial. Returns `this`.
 	 */
 	async fetch(): Promise<Square> {
+		const manager = this.#client.cache?.squares;
+		if (manager) return manager.fetch(this.mid, { force: true });
 		const res = await this.#client.base.square.getSquare({ squareMid: this.mid });
-		if (res.square) this._patch(res.square, { partial: false });
+		if (!res.square) throw new Error(`Square.fetch(): no square returned for ${this.mid}`);
+		this._patch(res.square, { partial: false });
 		return this;
 	}
 
-	/** Updates square information */
+	/** @deprecated Use {@link fetch}. */
 	async update(): Promise<void> {
 		await this.fetch();
 	}
@@ -128,12 +149,20 @@ export class Square {
 		updatedAttrs: LINETypes.SquareAttribute[];
 		square: Partial<LINETypes.Square>;
 	}): Promise<UpdateSquareResponseStruct> {
-		return await this.#client.base.square.updateSquare({
+		const merged = applyPlainFields(this.raw, input.square as Record<string, unknown>);
+		const result = await this.#client.base.square.updateSquare({
 			request: {
 				updatedAttrs: input.updatedAttrs,
-				square: applyPlainFields(this.raw, input.square as Record<string, unknown>),
+				square: merged,
 			},
 		});
+		const manager = this.#client.cache?.squares;
+		if (manager && manager.get(this.mid) === this) {
+			manager._add(merged, { partial: this.#partial });
+		} else {
+			this._patch(merged, { partial: this.#partial });
+		}
+		return result;
 	}
 	async updateName(name: string): Promise<UpdateSquareResponseStruct> {
 		return await this.updateSquare({
@@ -144,7 +173,7 @@ export class Square {
 
 	/** OpenChat mid */
 	get mid(): string {
-		return this.raw.mid ?? "";
+		return this.#mid;
 	}
 	/** OpenChat Name, `""` when unknown. */
 	get name(): string {
@@ -254,13 +283,44 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 	#lastMessageAt = 0;
 	#unreadCount = 0;
 	#syncToken?: string;
+	readonly #mid: string;
+	/** My squareMemberMid in this chat, once known (fetch/open). */
+	#myMemberMid?: string;
 	constructor(init: SquareChatInit) {
 		super();
-		this.raw =
-			init.raw ?? createRaw<SquareChatStruct>("SquareChat", { squareChatMid: init.mid ?? "" });
+		this.#mid = init.mid ?? init.raw?.squareChatMid ?? "";
+		assertRawId("SquareChat", this.#mid, init.raw?.squareChatMid);
+		this.raw = init.raw
+			? replaceStruct(init.raw)
+			: createRaw<SquareChatStruct>("SquareChat", { squareChatMid: this.#mid });
+		if (!this.raw.squareChatMid && this.#mid) this.raw.squareChatMid = this.#mid;
 		this.#client = init.client;
-		this.#partial = init.partial ?? init.raw === undefined;
+		this.#partial = init.partial ?? !(init.raw?.name && init.raw?.squareMid);
 		this.#syncToken = init.syncToken;
+	}
+
+	/** Snapshot copy for Manager `update` old-values. */
+	_clone(): SquareChat {
+		const copy = new SquareChat({
+			client: this.#client,
+			raw: replaceStruct(this.raw),
+			mid: this.#mid,
+			partial: this.#partial,
+			syncToken: this.#syncToken,
+		});
+		copy.#lastMessageAt = this.#lastMessageAt;
+		copy.#unreadCount = this.#unreadCount;
+		copy.#myMemberMid = this.#myMemberMid;
+		return copy;
+	}
+
+	get myMemberMid(): string | undefined {
+		return this.#myMemberMid;
+	}
+
+	/** Records my member mid (from getSquareChat's squareChatMember). */
+	_noteMyMemberMid(mid: string | undefined): void {
+		if (mid) this.#myMemberMid = mid;
 	}
 
 	/** ID-only partial instance; complete it with {@link fetch} or `_patch`. */
@@ -287,7 +347,11 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 		return this.#syncToken;
 	}
 	set syncToken(value: string | undefined) {
+		if (this.#syncToken === value) return;
 		this.#syncToken = value;
+		// Persist through the cache layer when this is the cached instance.
+		const manager = this.#client.cache?.squareChats;
+		if (manager && manager.get(this.mid) === this) manager._persist(this);
 	}
 
 	/**
@@ -315,11 +379,13 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 	 * utilization-type property names whose values changed.
 	 */
 	_patch(raw: SquareChatStruct, options: SquareChatPatchOptions = {}): Set<string> {
+		assertRawId("SquareChat", this.#mid, raw.squareChatMid);
 		const before = snapshotProps(this, SQUARE_CHAT_PROPS);
 		this.raw = options.merge === false ? replaceStruct(raw) : mergeStructFields(this.raw, raw);
+		if (!this.raw.squareChatMid && this.#mid) this.raw.squareChatMid = this.#mid;
 		if (options.partial !== undefined) {
 			this.#partial = options.partial;
-		} else if (hasFieldBeyond(raw, "squareChatMid")) {
+		} else if (this.raw.name && this.raw.squareMid) {
 			this.#partial = false;
 		}
 		return diffProps(before, snapshotProps(this, SQUARE_CHAT_PROPS));
@@ -330,14 +396,24 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 	 * place, completing a partial. Returns `this`.
 	 */
 	async fetch(): Promise<SquareChat> {
+		const manager = this.#client.cache?.squareChats;
+		if (manager) {
+			const fetched = await manager.fetch(this.mid, { force: true });
+			// Manager fetchOne also notes myMemberMid (see ClientCache).
+			return fetched;
+		}
 		const res = await this.#client.base.square.getSquareChat({
 			squareChatMid: this.mid,
 		});
-		if (res.squareChat) this._patch(res.squareChat, { partial: false });
+		if (!res.squareChat) {
+			throw new Error(`SquareChat.fetch(): no square chat returned for ${this.mid}`);
+		}
+		this._patch(res.squareChat, { partial: false });
+		this._noteMyMemberMid(res.squareChatMember?.squareMemberMid);
 		return this;
 	}
 
-	/** Updates square information */
+	/** @deprecated Use {@link fetch}. */
 	async update() {
 		await this.fetch();
 	}
@@ -417,12 +493,20 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 		updatedAttrs: LINETypes.SquareChatAttribute[];
 		squareChat: Partial<LINETypes.SquareChat>;
 	}): Promise<UpdateSquareChatResponseStruct> {
-		return await this.#client.base.square.updateSquareChat({
+		const merged = applyPlainFields(this.raw, input.squareChat as Record<string, unknown>);
+		const result = await this.#client.base.square.updateSquareChat({
 			request: {
 				updatedAttrs: input.updatedAttrs,
-				squareChat: applyPlainFields(this.raw, input.squareChat as Record<string, unknown>),
+				squareChat: merged,
 			},
 		});
+		const manager = this.#client.cache?.squareChats;
+		if (manager && manager.get(this.mid) === this) {
+			manager._add(merged, { partial: this.#partial });
+		} else {
+			this._patch(merged, { partial: this.#partial });
+		}
+		return result;
 	}
 	async updateName(name: string): Promise<UpdateSquareChatResponseStruct> {
 		return await this.updateSquareChat({
@@ -469,6 +553,7 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 	#pollDone?: Promise<void>;
 	#openController?: AbortController;
 	#openReady?: Promise<void>;
+	#openSignalCleanup?: () => void;
 
 	/** `true` between {@link open} and {@link close}. */
 	get isOpen(): boolean {
@@ -489,6 +574,15 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 	 */
 	public open(options: SquareChatOpenOptions = {}): Promise<void> {
 		if (this.isOpen && this.#openReady) {
+			if (
+				options.signal !== undefined ||
+				options.syncToken !== undefined ||
+				options.onError !== undefined
+			) {
+				throw new Error(
+					"SquareChat.open(): already open; new signal/syncToken/onError would be ignored",
+				);
+			}
 			return this.#openReady;
 		}
 		if (this.#isPolling) {
@@ -496,7 +590,7 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 			if (this.#pollController?.signal.aborted && this.#pollDone) {
 				return this.#pollDone.then(() => this.open(options));
 			}
-			throw new Error("Polling has already started");
+			return Promise.reject(new Error("Polling has already started (listen)"));
 		}
 		if (options.signal?.aborted) {
 			return Promise.resolve();
@@ -508,7 +602,19 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 			resolveReady = resolve;
 		});
 		this.#openReady = ready;
-		options.signal?.addEventListener("abort", () => this.close(), { once: true });
+		// Opening the chat means its messages are being read.
+		this.unreadCount = 0;
+		const cache = this.#client.cache;
+		if (cache && cache.squareChats.get(this.mid) === this) {
+			cache.squareChats._persist(this);
+		}
+		if (options.signal) {
+			const onAbort = () => {
+				if (this.#openController === controller) this.close();
+			};
+			options.signal.addEventListener("abort", onAbort, { once: true });
+			this.#openSignalCleanup = () => options.signal!.removeEventListener("abort", onAbort);
+		}
 		// Opening a chat materializes its members as partials in the
 		// cache (membership-level; completed/persisted on demand).
 		// Background: failures go to onError and do not block open().
@@ -530,6 +636,8 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 				if (this.#openController === controller) {
 					this.#openController = undefined;
 					this.#openReady = undefined;
+					this.#openSignalCleanup?.();
+					this.#openSignalCleanup = undefined;
 				}
 				resolveReady();
 			});
@@ -544,6 +652,8 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 	 * dispatched before the loop stops.
 	 */
 	public close(): void {
+		this.#openSignalCleanup?.();
+		this.#openSignalCleanup = undefined;
 		this.#openController?.abort();
 		this.#pollController?.abort();
 	}
@@ -567,19 +677,25 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 			throw new Error("Polling has already started");
 		}
 		const controller = new AbortController();
+		const onAbort = () => controller.abort();
 		if (param.signal?.aborted) {
 			controller.abort();
 		} else {
-			param.signal?.addEventListener("abort", () => controller.abort(), { once: true });
+			param.signal?.addEventListener("abort", onAbort, { once: true });
 		}
-		await this.#startPoll({
-			syncToken: param.syncToken,
-			signal: controller.signal,
-			onError: param.onError,
-			pollIntervalMs: 1000,
-			errorRetryMs: 2000,
-			discardBacklog: !param.syncToken,
-		});
+		try {
+			await this.#startPoll({
+				// Resume from the stored token when none is given, like open().
+				syncToken: param.syncToken ?? this.#syncToken,
+				signal: controller.signal,
+				onError: param.onError,
+				pollIntervalMs: 1000,
+				errorRetryMs: 2000,
+				discardBacklog: !param.syncToken && !this.#syncToken,
+			});
+		} finally {
+			param.signal?.removeEventListener("abort", onAbort);
+		}
 	}
 
 	#startPoll(options: {
@@ -623,7 +739,7 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 						syncToken,
 					});
 					syncToken = noneEvent.syncToken;
-					this.#syncToken = syncToken;
+					this.syncToken = syncToken;
 					if (!noneEvent.events?.length) {
 						break;
 					}
@@ -634,26 +750,34 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 				caughtUp = true;
 				options.onCaughtUp?.();
 			}
-			while (!stopped() && this.#client.base.authToken) {
+			while (!stopped()) {
+				if (!this.#client.base.authToken) {
+					throw new Error("SquareChat poll: auth token is gone");
+				}
 				try {
 					const response = await this.#client.base.square.fetchSquareChatEvents({
 						squareChatMid: this.mid,
 						syncToken: syncToken,
 					});
-					if (syncToken !== response.syncToken) {
-						syncToken = response.syncToken;
-						this.#syncToken = syncToken;
-						this.emit("update:syncToken", syncToken!);
-					}
+					let cacheApplyFailed = false;
 					for (const event of response.events ?? []) {
-						// syncToken has already moved past this batch, so an event that
-						// fails here is not fetched again. Report it and dispatch the rest
-						// of the batch instead of dropping them.
 						try {
 							this.#dispatchEvent(event);
 						} catch (e) {
+							if ((e as { cacheApplyFailed?: boolean })?.cacheApplyFailed) {
+								cacheApplyFailed = true;
+							}
 							if (options.onError) options.onError(e);
 						}
+					}
+					// Advance the cursor after dispatch; cache application
+					// happens before listeners run, so a throwing listener
+					// does not block it. Only a cache-apply failure keeps
+					// the cursor so the batch is refetched (idempotent).
+					if (!cacheApplyFailed && syncToken !== response.syncToken) {
+						syncToken = response.syncToken;
+						this.syncToken = syncToken;
+						if (syncToken !== undefined) this.emit("update:syncToken", syncToken);
 					}
 					if (!caughtUp && !response.events?.length) {
 						caughtUp = true;
@@ -697,10 +821,20 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 	}
 
 	#dispatchEvent(event: SquareEventStruct): void {
+		// Apply every event to the cache first (destroy/member/read
+		// included), so listeners observe post-apply state.
+		let applied: SquareMessage[] | undefined;
+		try {
+			applied = this.#client.cache?.applySquareEvents([event], "chatEvents");
+		} catch (e) {
+			throw Object.assign(e instanceof Error ? e : new Error(String(e)), {
+				cacheApplyFailed: true,
+			});
+		}
 		this.emit("event", event);
 		if (event.type === "SEND_MESSAGE" && event.payload?.sendMessage) {
 			const message =
-				this.#client.cache?.applySquareEvents([event], "chatEvents")[0] ??
+				applied?.[0] ??
 				new SquareMessage({
 					client: this.#client,
 					raw: event.payload.sendMessage.squareMessage,
@@ -708,7 +842,7 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 			this.emit("message", message);
 		} else if (event.type === "RECEIVE_MESSAGE" && event.payload?.receiveMessage) {
 			const message =
-				this.#client.cache?.applySquareEvents([event], "chatEvents")[0] ??
+				applied?.[0] ??
 				new SquareMessage({
 					client: this.#client,
 					raw: event.payload.receiveMessage.squareMessage,
@@ -716,11 +850,20 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 			this.emit("message", message);
 			// Only text messages carry decorations: getTextDecorations() throws
 			// for stickers, images and every other content type.
+			// Mention targets in Square are squareMemberMids (p…), not the
+			// talk profile mid; compare against both until my member mid
+			// is known.
 			if (
 				message.raw.message?.contentType === "NONE" &&
 				message
 					.getTextDecorations()
-					.some((e) => e.mention && e.mention.mid === this.#client.base.profile?.mid)
+					.some(
+						(e) =>
+							e.mention &&
+							(e.mention.all ||
+								e.mention.mid === this.#myMemberMid ||
+								e.mention.mid === this.#client.base.profile?.mid),
+					)
 			) {
 				this.emit("mention", message);
 			}
@@ -746,7 +889,7 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 
 	/** OpenChat mid */
 	get mid(): string {
-		return this.raw.squareChatMid ?? "";
+		return this.#mid;
 	}
 	/** OpenChat Name, `""` when unknown. */
 	get name(): string {

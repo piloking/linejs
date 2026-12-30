@@ -1,5 +1,5 @@
 // High-level LIFF adapter on top of base/service/liff/mod.ts.
-import type { Client } from "../mod.ts";
+import type { Client } from "../client.ts";
 
 export type LiffMessage =
 	| LiffTextMessage
@@ -7,8 +7,7 @@ export type LiffMessage =
 	| LiffImageMessage
 	| LiffFlexMessage
 	| LiffTemplateMessage
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	| Record<string, any>;
+	| ({ type: string } & Record<string, unknown>);
 
 export interface LiffTextMessage {
 	type: "text";
@@ -83,6 +82,7 @@ export interface LiffClient {
 class ClientLiff implements LiffClient {
 	#client: Client;
 	#liffId: string;
+	#shareQueue: Promise<unknown> = Promise.resolve();
 	constructor(client: Client) {
 		this.#client = client;
 		this.#liffId = client.base.liff.liffId;
@@ -121,11 +121,26 @@ class ClientLiff implements LiffClient {
 		messages: LiffMessage[],
 		opts: { liffId?: string; forceIssue?: boolean } = {},
 	) {
-		return await this.#client.base.liff.sendLiff({
-			to,
-			messages: messages as never,
-			forceIssue: opts.forceIssue,
-		});
+		// base.sendLiff reads the service's liffId; serialize shares and
+		// swap it for the requested one instead of silently ignoring
+		// opts.liffId.
+		const run = async () => {
+			const service = this.#client.base.liff;
+			const previous = service.liffId;
+			if (opts.liffId) service.liffId = opts.liffId;
+			try {
+				return await service.sendLiff({
+					to,
+					messages: messages as never,
+					forceIssue: opts.forceIssue,
+				});
+			} finally {
+				service.liffId = previous;
+			}
+		};
+		const result = this.#shareQueue.then(run, run);
+		this.#shareQueue = result.catch(() => {});
+		return result;
 	}
 	shareMessage(to: string, message: LiffMessage, opts?: { liffId?: string; forceIssue?: boolean }) {
 		return this.shareMessages(to, [message], opts);

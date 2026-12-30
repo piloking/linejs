@@ -183,14 +183,14 @@ test("clone hook無し — 浅いコピーsnapshotで旧値が読める", () => 
 	assert.strictEqual(oldName, "alice");
 });
 
-test("_remove — deleteイベント→onDeletePersist→cache除去の順序", async () => {
+test("_remove — deleteイベント→cache除去→onDeletePersistの順序", async () => {
 	const order: string[] = [];
 	let managerRef: CachedManager<FakeEntity, FakeRaw> | undefined;
 	const { manager } = buildManager({
 		onDeletePersist: async (id) => {
 			order.push("persist");
-			// storage削除時点でもcacheにはまだ残っている
-			assert.isTrue(managerRef?.has(id));
+			// cache除去はstorage削除の前に済んでいる (再追加との競合回避)
+			assert.isFalse(managerRef?.has(id));
 			await Promise.resolve();
 		},
 	});

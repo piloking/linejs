@@ -4,14 +4,14 @@ import type {
 	GetContactV3ResponseStruct,
 } from "@evex-dev/linejs-types/struct_types";
 import {
+	assertRawId,
 	createRaw,
 	diffProps,
-	hasFieldBeyond,
 	mergeStructFields,
 	replaceStruct,
 	snapshotProps,
 } from "../../struct-utils.ts";
-import type { Client } from "../../mod.ts";
+import type { Client } from "../../client.ts";
 import type {
 	CompactMessageResponse,
 	SendCompactMessageOptions,
@@ -63,12 +63,30 @@ export class User {
 	constructor(init: UserInit) {
 		this.#client = init.client;
 		this.mid = init.mid ?? init.raw?.targetUserMid ?? "";
-		this.raw =
-			init.raw ??
-			createRaw<GetContactV3ResponseStruct>("GetContactV3Response", {
-				targetUserMid: this.mid,
-			});
-		this.#partial = init.partial ?? init.raw === undefined;
+		assertRawId("User", this.mid, init.raw?.targetUserMid);
+		this.raw = init.raw
+			? replaceStruct(init.raw)
+			: createRaw<GetContactV3ResponseStruct>("GetContactV3Response", {
+					targetUserMid: this.mid,
+				});
+		if (!this.raw.targetUserMid && this.mid) this.raw.targetUserMid = this.mid;
+		this.#partial = init.partial ?? !User.#isCompleteRaw(init.raw);
+	}
+
+	static #isCompleteRaw(raw: GetContactV3ResponseStruct | undefined): boolean {
+		// V2-converted raws carry only targetProfileDetail; friend/block
+		// detail is what makes isFriend/isFavorite meaningful.
+		return !!raw?.targetProfileDetail && !!(raw.friendDetail || raw.blockDetail);
+	}
+
+	/** Snapshot copy for Manager `update` old-values. */
+	_clone(): User {
+		return new User({
+			client: this.#client,
+			raw: replaceStruct(this.raw),
+			mid: this.mid,
+			partial: this.#partial,
+		});
 	}
 
 	/** ID-only partial instance; complete it with {@link fetch} or `_patch`. */
@@ -138,11 +156,13 @@ export class User {
 	 * utilization-type property names whose values changed.
 	 */
 	_patch(raw: GetContactV3ResponseStruct, options: UserPatchOptions = {}): Set<string> {
+		assertRawId("User", this.mid, raw.targetUserMid);
 		const before = snapshotProps(this, USER_PROPS);
 		this.raw = options.merge === false ? replaceStruct(raw) : mergeStructFields(this.raw, raw);
+		if (!this.raw.targetUserMid && this.mid) this.raw.targetUserMid = this.mid;
 		if (options.partial !== undefined) {
 			this.#partial = options.partial;
-		} else if (hasFieldBeyond(raw, "targetUserMid")) {
+		} else if (User.#isCompleteRaw(this.raw)) {
 			this.#partial = false;
 		}
 		return diffProps(before, snapshotProps(this, USER_PROPS));
@@ -155,8 +175,10 @@ export class User {
 	 */
 	async fetch(): Promise<User> {
 		const client = this.#requireClient("fetch");
+		const manager = client.cache?.users;
+		if (manager) return manager.fetch(this.mid, { force: true });
 		const res = await client.base.relation.getContactsV3({ mids: [this.mid] });
-		const raw = res.responses?.find((r) => r.targetUserMid === this.mid) ?? res.responses?.[0];
+		const raw = res.responses?.find((r) => r.targetUserMid === this.mid);
 		if (!raw) {
 			throw new Error(`User.fetch(): no contact returned for ${this.mid}`);
 		}
@@ -204,6 +226,17 @@ export class User {
 		});
 	}
 
+	#applyLocal(mutate: (raw: GetContactV3ResponseStruct) => void): void {
+		const raw = replaceStruct(this.raw);
+		mutate(raw);
+		const manager = this.#client?.cache?.users;
+		if (manager && manager.get(this.mid) === this) {
+			manager._add(raw, { partial: this.#partial });
+		} else {
+			this._patch(raw, { partial: this.#partial });
+		}
+	}
+
 	/**
 	 * Sets a display-name override (the "rename friend" feature in LINE
 	 * Android: 友だち編集 → 表示名).  Pass `null` to clear the override.
@@ -219,6 +252,10 @@ export class User {
 			flag: "CONTACT_SETTING_DISPLAY_NAME_OVERRIDE",
 			value: displayNameOverride ?? "",
 		});
+		this.#applyLocal((raw) => {
+			const friend = raw.friendDetail as { user?: Record<string, unknown> } | undefined;
+			if (friend?.user) friend.user.overriddenName = displayNameOverride ?? undefined;
+		});
 	}
 
 	/** Toggles favorite (☆) on this contact. */
@@ -229,6 +266,10 @@ export class User {
 			mid: this.mid,
 			flag: "CONTACT_SETTING_FAVORITE",
 			value: favorite ? "true" : "false",
+		});
+		this.#applyLocal((raw) => {
+			const friend = raw.friendDetail as { user?: Record<string, unknown> } | undefined;
+			if (friend?.user) friend.user.favoriteTime = favorite ? BigInt(Date.now()) : 0n;
 		});
 	}
 
@@ -251,6 +292,11 @@ export class User {
 			mid: this.mid,
 			flag: "CONTACT_SETTING_CONTACT_HIDE",
 			value: hidden ? "true" : "false",
+		});
+		this.#applyLocal((raw) => {
+			const friend = raw.friendDetail as { user?: Record<string, unknown> } | undefined;
+			if (friend?.user) friend.user.hidden = hidden;
+			if (raw.targetProfileDetail) raw.targetProfileDetail.hiddenFromList = hidden;
 		});
 	}
 

@@ -1,4 +1,4 @@
-import type { Client } from "../../mod.ts";
+import type { Client } from "../../client.ts";
 import type * as line from "@evex-dev/linejs-types";
 import type {
 	ChatRoomBGMStruct,
@@ -10,9 +10,9 @@ import type {
 	Pb1_ZcStruct,
 } from "@evex-dev/linejs-types/struct_types";
 import {
+	assertRawId,
 	createRaw,
 	diffProps,
-	hasFieldBeyond,
 	mergeStructFields,
 	replaceStruct,
 	snapshotProps,
@@ -22,6 +22,12 @@ import type {
 	CompactMessageResponse,
 	SendCompactMessageOptions,
 } from "../../../base/service/talk/mod.ts";
+
+function assertMessageLimit(limit: number): void {
+	if (!Number.isInteger(limit) || limit <= 0) {
+		throw new RangeError(`message limit must be a positive integer: ${limit}`);
+	}
+}
 
 export interface ChatInit {
 	client: Client;
@@ -44,7 +50,8 @@ export interface ChatPatchOptions {
 	merge?: boolean;
 	/**
 	 * Force the partial flag after patching. Defaults to clearing it when
-	 * the new raw carries any field beyond the chat mid.
+	 * the new raw looks complete (name known; group chats also need the
+	 * member list).
 	 */
 	partial?: boolean;
 }
@@ -52,6 +59,7 @@ export interface ChatPatchOptions {
 /** Utilization-type properties tracked for `_patch` change detection. */
 const CHAT_PROPS = [
 	"partial",
+	"type",
 	"name",
 	"picturePath",
 	"createdTime",
@@ -77,8 +85,32 @@ export class Chat {
 	constructor(init: ChatInit) {
 		this.#client = init.client;
 		this.mid = init.mid ?? init.raw?.chatMid ?? "";
-		this.raw = init.raw ?? createRaw<ChatStruct>("Chat", { chatMid: this.mid });
-		this.#partial = init.partial ?? init.raw === undefined;
+		assertRawId("Chat", this.mid, init.raw?.chatMid);
+		this.raw = init.raw
+			? replaceStruct(init.raw)
+			: createRaw<ChatStruct>("Chat", { chatMid: this.mid });
+		if (!this.raw.chatMid && this.mid) this.raw.chatMid = this.mid;
+		this.#partial = init.partial ?? !Chat.#isCompleteRaw(init.raw);
+	}
+
+	static #isCompleteRaw(raw: ChatStruct | undefined): boolean {
+		if (!raw?.chatName && !raw?.extra) return false;
+		// Group chats without the member list are incomplete.
+		if (raw.type === "GROUP" && !raw.extra?.groupExtra?.memberMids) return false;
+		return true;
+	}
+
+	/** Snapshot copy for Manager `update` old-values. */
+	_clone(): Chat {
+		const copy = new Chat({
+			client: this.#client,
+			raw: replaceStruct(this.raw),
+			mid: this.mid,
+			partial: this.#partial,
+		});
+		copy.#lastMessageAt = this.#lastMessageAt;
+		copy.#unreadCount = this.#unreadCount;
+		return copy;
 	}
 
 	/** ID-only partial instance; complete it with {@link fetch} or `_patch`. */
@@ -96,6 +128,10 @@ export class Chat {
 	}
 
 	/** Chat name, `""` when unknown (partial or unset). */
+	get type(): string {
+		return String(this.raw.type ?? "");
+	}
+
 	get name(): string {
 		return this.raw.chatName ?? "";
 	}
@@ -158,11 +194,13 @@ export class Chat {
 	 * utilization-type property names whose values changed.
 	 */
 	_patch(raw: ChatStruct, options: ChatPatchOptions = {}): Set<string> {
+		assertRawId("Chat", this.mid, raw.chatMid);
 		const before = snapshotProps(this, CHAT_PROPS);
 		this.raw = options.merge === false ? replaceStruct(raw) : mergeStructFields(this.raw, raw);
+		if (!this.raw.chatMid && this.mid) this.raw.chatMid = this.mid;
 		if (options.partial !== undefined) {
 			this.#partial = options.partial;
-		} else if (hasFieldBeyond(raw, "chatMid")) {
+		} else if (Chat.#isCompleteRaw(this.raw)) {
 			this.#partial = false;
 		}
 		return diffProps(before, snapshotProps(this, CHAT_PROPS));
@@ -173,6 +211,8 @@ export class Chat {
 	 * completing a partial. Returns `this`.
 	 */
 	async fetch(): Promise<Chat> {
+		const manager = this.#client.cache?.chats;
+		if (manager) return manager.fetch(this.mid, { force: true });
 		const raw = await this.#client.base.talk.getChat({
 			chatMid: this.mid,
 			withInvitees: true,
@@ -219,8 +259,14 @@ export class Chat {
 			relatedMessageId: input.relatedMessageId,
 			location: input.location,
 		});
+		if (typeof (sent as MessageStruct).$clone !== "function") {
+			return TalkMessage.fromRawTalk(sent as MessageStruct, this.#client);
+		}
 		const raw = replaceStruct(sent as MessageStruct);
 		raw.to = this.mid;
+		if (!raw.from) raw.from = this.#client.base.profile?.mid;
+		const cache = this.#client.cache;
+		if (cache) return cache.messages._add(raw);
 		return TalkMessage.fromRawTalk(raw, this.#client);
 	}
 
@@ -249,13 +295,24 @@ export class Chat {
 		chat: Partial<line.Chat>;
 		updatedAttribute: line.Pb1_O2;
 	}): Promise<Pb1_ZcStruct> {
-		return await this.#client.base.talk.updateChat({
+		const result = await this.#client.base.talk.updateChat({
 			request: {
 				updatedAttribute: options.updatedAttribute,
-				chat: options.chat,
+				chat: { ...options.chat, chatMid: this.mid },
 				reqSeq: await this.#client.base.getReqseq(),
 			},
 		});
+		if (typeof options.chat.chatName === "string") {
+			const manager = this.#client.cache?.chats;
+			if (manager && manager.get(this.mid) === this) {
+				const raw = replaceStruct(this.raw);
+				raw.chatName = options.chat.chatName;
+				manager._add(raw, { partial: this.#partial });
+			} else {
+				this.raw.chatName = options.chat.chatName;
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -307,6 +364,7 @@ export class Chat {
 	 * @returns A promise that resolves to an array of TalkMessage instances.
 	 */
 	async fetchMessages(limit: number = 10): Promise<TalkMessage[]> {
+		assertMessageLimit(limit);
 		const boxes = await this.#client.base.talk.getMessageBoxes({
 			messageBoxListRequest: {},
 		});
@@ -324,11 +382,31 @@ export class Chat {
 				messagesCount: limit,
 			},
 		});
-
-		return await Promise.all(
-			messages.map((message) => TalkMessage.fromRawTalk(message, this.#client)),
-		);
+		return this.#materialize(messages);
 	}
+
+	async #materialize(raws: MessageStruct[]): Promise<TalkMessage[]> {
+		const cache = this.#client.cache;
+		const out: TalkMessage[] = [];
+		const seen = new Set<string>();
+		for (const raw of raws) {
+			const decrypted = raw.contentMetadata?.get("e2eeVersion")
+				? await this.#client.base.e2ee.decryptE2EEMessage(raw)
+				: raw;
+			const key = decrypted.id ?? "";
+			if (key && seen.has(key)) continue;
+			if (key) seen.add(key);
+			out.push(
+				cache
+					? cache.messages._add(decrypted)
+					: await TalkMessage.fromRawTalk(decrypted, this.#client),
+			);
+		}
+		if (cache) await cache.evictMessages(this.mid);
+		return out;
+	}
+
+	#fetchOlderInFlight?: Promise<TalkMessage[]>;
 
 	/**
 	 * Fetches a page of messages older than the oldest known one.
@@ -341,12 +419,30 @@ export class Chat {
 	 * nothing cached for this chat yet) it starts from the message
 	 * box's last delivered message and keeps no cursor.
 	 *
+	 * Whether the server treats `endMessageId` as inclusive is not
+	 * confirmed on a real device; with the cache, messages already
+	 * cached are filtered out of the page, so an inclusive cursor
+	 * cannot make paging loop on the same page.
+	 *
 	 * @param limit The number of messages to fetch. Defaults to 10.
 	 * @returns The fetched page, newest first. Empty at end of history.
 	 */
 	async fetchOlderMessages(limit: number = 10): Promise<TalkMessage[]> {
+		assertMessageLimit(limit);
+		if (this.#fetchOlderInFlight) return this.#fetchOlderInFlight;
+		const promise = this.#fetchOlderMessages(limit);
+		this.#fetchOlderInFlight = promise;
+		try {
+			return await promise;
+		} finally {
+			if (this.#fetchOlderInFlight === promise) this.#fetchOlderInFlight = undefined;
+		}
+	}
+
+	async #fetchOlderMessages(limit: number): Promise<TalkMessage[]> {
 		const cache = this.#client.cache;
 		let endMessageId: MessageBoxV2MessageIdStruct | undefined;
+		let cursorMessageId: string | undefined;
 		if (cache) {
 			// Oldest cached message of this chat is the paging cursor.
 			let oldest: TalkMessage | undefined;
@@ -367,6 +463,7 @@ export class Chat {
 				// Message ids are 64-bit values far beyond
 				// Number.MAX_SAFE_INTEGER; parseInt silently rounds them
 				// and corrupts the pagination cursor.
+				cursorMessageId = oldest.id;
 				endMessageId = createRaw<MessageBoxV2MessageIdStruct>("MessageBoxV2MessageId", {
 					deliveredTime: oldest.deliveredTime,
 					messageId: BigInt(oldest.id),
@@ -392,19 +489,14 @@ export class Chat {
 				messagesCount: limit,
 			},
 		});
-		if (cache) {
-			const result: TalkMessage[] = [];
-			for (const raw of messages) {
-				const decrypted = raw.contentMetadata?.get("e2eeVersion")
-					? await this.#client.base.e2ee.decryptE2EEMessage(raw)
-					: raw;
-				result.push(cache.messages._add(decrypted));
-			}
-			return result;
-		}
-		return await Promise.all(
-			messages.map((message) => TalkMessage.fromRawTalk(message, this.#client)),
-		);
+		// With a cache cursor, drop already-cached messages (inclusive
+		// cursor) so paging always makes progress or ends.
+		const page = cache
+			? messages.filter(
+					(raw) => raw.id !== cursorMessageId && !cache.messages.has(`${this.mid}:${raw.id ?? ""}`),
+				)
+			: messages;
+		return this.#materialize(page);
 	}
 
 	/**
