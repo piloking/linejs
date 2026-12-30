@@ -2,6 +2,7 @@ import { assert, test } from "vite-plus/test";
 import { bytesToBase64 } from "../core/bytes.ts";
 import { Buffer } from "node:buffer";
 import { E2EE } from "./mod.ts";
+import { assertRejects } from "../../test/assert.ts";
 
 /** Builds an E2EE instance with a stub BaseClient that records which
  *  self-key id was looked up.  We don't try to mock a working GCM
@@ -101,8 +102,14 @@ function makeFakeMessage(opts: {
 }
 
 test("decryptE2EEDataMessage — received: looks up self-key by receiverKeyId (#88)", async () => {
-	const oldKey = { privKey: "AAAA", pubKey: "BBBB" };
-	const newKey = { privKey: "CCCC", pubKey: "DDDD" };
+	const oldKey = {
+		privKey: "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=",
+		pubKey: "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=",
+	};
+	const newKey = {
+		privKey: "Q0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0M=",
+		pubKey: "REREREREREREREREREREREREREREREREREREREREREQ=",
+	};
 	const { e2ee, seen, lookups } = makeE2EE({
 		keysByKeyId: { "9": oldKey, "11": newKey },
 		latestKey: newKey,
@@ -127,8 +134,14 @@ test("decryptE2EEDataMessage — received: looks up self-key by receiverKeyId (#
 });
 
 test("decryptE2EEDataMessage — sent: looks up self-key by senderKeyId (#88)", async () => {
-	const key7 = { privKey: "AAAA", pubKey: "BBBB" };
-	const key11 = { privKey: "CCCC", pubKey: "DDDD" };
+	const key7 = {
+		privKey: "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=",
+		pubKey: "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=",
+	};
+	const key11 = {
+		privKey: "Q0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0M=",
+		pubKey: "REREREREREREREREREREREREREREREREREREREREREQ=",
+	};
 	const { e2ee, seen, lookups } = makeE2EE({
 		keysByKeyId: { "7": key7, "11": key11 },
 		latestKey: key11,
@@ -149,8 +162,11 @@ test("decryptE2EEDataMessage — sent: looks up self-key by senderKeyId (#88)", 
 	);
 });
 
-test("decryptE2EEDataMessage — falls back to latest key when by-id miss (#88)", async () => {
-	const newKey = { privKey: "ZZZZ", pubKey: "YYYY" };
+test("decryptE2EEDataMessage — by-id miss is NoE2EEKey, no latest-key fallback (#88)", async () => {
+	const newKey = {
+		privKey: "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=",
+		pubKey: "WVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVk=",
+	};
 	const { e2ee, seen } = makeE2EE({
 		keysByKeyId: {}, // empty by-id store
 		latestKey: newKey,
@@ -163,9 +179,6 @@ test("decryptE2EEDataMessage — falls back to latest key when by-id miss (#88)"
 		from: "u-them",
 		to: "u-self",
 	});
-	await e2ee.decryptE2EEDataMessage(msg);
-	assert.deepEqual(
-		Buffer.from(newKey.privKey, "base64").toString("base64"),
-		bytesToBase64(seen.privK!),
-	);
+	await assertRejects(() => e2ee.decryptE2EEDataMessage(msg));
+	assert.equal(seen.privK, null);
 });

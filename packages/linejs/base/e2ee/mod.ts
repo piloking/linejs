@@ -29,6 +29,25 @@ function toBytes(value: string | Uint8Array): Uint8Array {
 	return typeof value === "string" ? utf8Encode(value) : Uint8Array.from(value);
 }
 
+function isValidBase64Key(value: unknown, length = 32): value is string {
+	if (typeof value !== "string" || !value) return false;
+	try {
+		return base64ToBytes(value).length === length;
+	} catch {
+		return false;
+	}
+}
+function bytesField(value: unknown, name: string): Uint8Array {
+	if (value instanceof Uint8Array) return Uint8Array.from(value);
+	if (typeof value === "string") {
+		try {
+			return base64ToBytes(value);
+		} catch {
+			/* fall through */
+		}
+	}
+	throw new InternalError("NoE2EEKey", `E2EE info field ${name} is missing or not base64/binary`);
+}
 interface GroupKey {
 	privKey: string;
 	keyId: number;
@@ -193,6 +212,7 @@ export async function chunkDigests(encData: Uint8Array): Promise<Uint8Array> {
 
 /** Clamps an X25519 private key in place (RFC 7748) and returns it. */
 export function clampX25519(key: Uint8Array): Uint8Array {
+	if (key.length !== 32) throw new TypeError("X25519 key must be 32 bytes");
 	key[0] &= 248;
 	key[31] &= 127;
 	key[31] |= 64;
@@ -201,6 +221,7 @@ export function clampX25519(key: Uint8Array): Uint8Array {
 
 /** Whether an X25519 private key is already clamped. */
 export function isClampedX25519(key: Uint8Array): boolean {
+	if (key.length !== 32) throw new TypeError("X25519 key must be 32 bytes");
 	return (key[0] & 7) === 0 && (key[31] & 192) === 64;
 }
 
@@ -237,6 +258,9 @@ export async function x25519Unclamped(
 	privateKey: Uint8Array,
 	publicKey: Uint8Array,
 ): Promise<Uint8Array> {
+	if (privateKey.length !== 32 || publicKey.length !== 32) {
+		throw new TypeError("X25519 keys must be 32 bytes");
+	}
 	const k = leToBigInt(privateKey);
 	const u = leToBigInt(publicKey) & ((1n << 255n) - 1n);
 	const x1 = modP(u);
@@ -287,6 +311,7 @@ export class E2EE {
 	private sequenceNumbers = new Map<string, bigint>();
 	/** Serialises sequence-number read-modify-write per destination. */
 	private sequenceChains = new Map<string, Promise<unknown>>();
+	private groupKeyRegistrations = new Map<string, Promise<never>>();
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
@@ -315,10 +340,17 @@ export class E2EE {
 					if (parsed <= SEQUENCE_NUMBER_MAX) {
 						current = parsed;
 					} else {
-						this.e2eeLog("nextE2EESequenceNumberStoredOutOfRange", to);
+						throw new InternalError(
+							"E2EEInvalidArgument",
+							`Stored E2EE sequence number out of range for ${to}`,
+						);
 					}
 				} else if (stored !== undefined && stored !== null) {
-					this.e2eeLog("nextE2EESequenceNumberStoredInvalid", to);
+					// Never silently restart at 0: that reuses sequence numbers.
+					throw new InternalError(
+						"E2EEInvalidArgument",
+						`Stored E2EE sequence number is corrupt for ${to}`,
+					);
 				}
 			}
 			const next = nextSequenceNumber(current);
@@ -346,7 +378,11 @@ export class E2EE {
 	 */
 	#resolveSequenceNumber(to: string, supplied: bigint | undefined): bigint {
 		if (supplied !== undefined) {
-			this.sequenceNumbers.set(to, supplied);
+			if (supplied < 0n || supplied > SEQUENCE_NUMBER_MAX) {
+				throw new InternalError("E2EEInvalidArgument", "V2 sequence number out of range");
+			}
+			const current = this.sequenceNumbers.get(to) ?? 0n;
+			if (supplied > current) this.sequenceNumbers.set(to, supplied);
 			return supplied;
 		}
 		const next = nextSequenceNumber(this.sequenceNumbers.get(to) ?? 0n);
@@ -371,7 +407,12 @@ export class E2EE {
 	}
 
 	private async saveE2EEUsableInfo(mid: string, info: E2EEUsableInfo): Promise<void> {
-		await this.client.storage?.set(`e2eeUsableInfo:${mid}`, { ...info });
+		// Persistence failure must not fail encryption with a key in hand.
+		try {
+			await this.client.storage?.set(`e2eeUsableInfo:${mid}`, { ...info });
+		} catch (e) {
+			this.e2eeLog("saveE2EEUsableInfoFailed", String(e));
+		}
 	}
 
 	/**
@@ -444,28 +485,40 @@ export class E2EE {
 		this.loginKey = undefined;
 	}
 
+	#selfKeyKeys(keyId: string | number): string[] {
+		const mid = this.client.profile?.mid;
+		return mid ? [`e2eeKeys:${mid}:${keyId}`, `e2eeKeys:${keyId}`] : [`e2eeKeys:${keyId}`];
+	}
+	#validSelfKey(value: LooseType, keyId?: string | number): boolean {
+		return (
+			!!value &&
+			typeof value === "object" &&
+			isValidBase64Key(value.privKey) &&
+			isValidBase64Key(value.pubKey) &&
+			(keyId === undefined || value.keyId === undefined || String(value.keyId) === String(keyId))
+		);
+	}
 	public async getE2EESelfKeyData(mid: string): Promise<LooseType> {
 		try {
 			const keyData = (await this.client.storage.get("e2eeKeys:" + mid)) as LooseType;
-			if (keyData && keyData.privKey && keyData.pubKey) {
-				// A new QR login can repair an old mislabelled key without deleting storage.
+			if (this.#validSelfKey(keyData)) {
 				const refreshed =
 					keyData.keyId === undefined
 						? undefined
 						: await this.getE2EESelfKeyDataByKeyId(keyData.keyId);
-				if (refreshed?.privKey && refreshed?.pubKey) return refreshed;
+				if (this.#validSelfKey(refreshed, keyData.keyId)) return refreshed;
 				return keyData;
 			}
 		} catch (_e) {
-			/* Do Nothing */
+			/* fall through to server key list */
 		}
 		const keys = await this.client.talk.getE2EEPublicKeys();
-		for (let i = 0; i < keys.length; i++) {
-			const key = keys[i];
+		for (const key of keys) {
 			const keyId = key.keyId ?? (key as unknown as { "2"?: string })[2];
+			if (keyId === undefined) continue;
 			const _keyData = await this.getE2EESelfKeyDataByKeyId(keyId);
 			if (_keyData) {
-				await this.saveE2EESelfKeyData(_keyData);
+				await this.saveE2EESelfKeyData(_keyData, mid).catch(() => {});
 				return _keyData;
 			}
 		}
@@ -475,17 +528,32 @@ export class E2EE {
 		);
 	}
 	public async getE2EESelfKeyDataByKeyId(keyId: string | number): Promise<LooseType> {
-		try {
-			return (await this.client.storage.get("e2eeKeys:" + keyId)) as LooseType;
-		} catch (_e) {
-			/* Do Nothing */
+		for (const storageKey of this.#selfKeyKeys(keyId)) {
+			try {
+				const value = (await this.client.storage.get(storageKey)) as LooseType;
+				if (this.#validSelfKey(value, keyId)) {
+					// Migrate legacy keyId-only entries to the account-scoped key.
+					const mid = this.client.profile?.mid;
+					if (mid && storageKey === `e2eeKeys:${keyId}`) {
+						await this.client.storage.set?.(`e2eeKeys:${mid}:${keyId}`, value)?.catch?.(() => {});
+					}
+					return value;
+				}
+			} catch (_e) {
+				/* try next */
+			}
 		}
+		return undefined;
 	}
 	public async saveE2EESelfKeyDataByKeyId(keyId: string | number, value: LooseType) {
-		await this.client.storage.set("e2eeKeys:" + keyId, value);
+		const mid = this.client.profile?.mid;
+		await this.client.storage.set(mid ? `e2eeKeys:${mid}:${keyId}` : `e2eeKeys:${keyId}`, value);
 	}
-	public async saveE2EESelfKeyData(value: LooseType) {
-		await this.client.storage.set("e2eeKeys:" + this.client.profile?.mid, value);
+	public async saveE2EESelfKeyData(value: LooseType, mid?: string) {
+		const owner = mid ?? this.client.profile?.mid;
+		if (!owner)
+			throw new InternalError("NoE2EEKey", "Cannot save E2EE self key without a profile mid");
+		await this.client.storage.set("e2eeKeys:" + owner, value);
 	}
 	public async getE2EELocalPublicKey(
 		mid: string,
@@ -502,7 +570,10 @@ export class E2EE {
 			const cacheKey = `e2eePublicKeys:${mid}:${keyId}`;
 			let key: string | undefined = undefined;
 			if (keyId !== undefined) {
-				key = (await this.client.storage.get(cacheKey)) as string;
+				const cached = await this.client.storage.get(cacheKey).catch(() => undefined);
+				if (isValidBase64Key(cached)) key = cached;
+				else if (cached !== undefined)
+					await this.client.storage.delete?.(cacheKey)?.catch?.(() => {});
 			}
 			let receiverKeyData: LINETypes.E2EENegotiationResult;
 			if (!key) {
@@ -520,7 +591,9 @@ export class E2EE {
 				});
 				if (keyId === undefined || receiverKeyId == keyId) {
 					key = bytesToBase64(toBytes(publicKey.keyData));
-					await this.client.storage.set(`e2eePublicKeys:${mid}:${receiverKeyId}`, key);
+					await this.client.storage
+						.set(`e2eePublicKeys:${mid}:${receiverKeyId}`, key)
+						.catch(() => {});
 				} else {
 					throw new InternalError(
 						"No E2EEKey",
@@ -606,8 +679,12 @@ export class E2EE {
 				continue;
 			}
 			const groupKey = cached as unknown as GroupKey;
-			if (Number(groupKey.keyId) === keyId) {
+			if (Number(groupKey.keyId) === keyId && isValidBase64Key(groupKey.privKey)) {
 				return groupKey;
+			}
+			if (Number(groupKey.keyId) === keyId) {
+				await this.client.storage.delete?.(cacheKey)?.catch?.(() => {});
+				continue;
 			}
 			this.e2eeLog("getE2EELocalPublicKeykeyIdMismatch", mid);
 		}
@@ -632,15 +709,21 @@ export class E2EE {
 		const aes_key = await this.getSHA256Sum(aesKey, "Key");
 		const aes_iv = this.xor(await this.getSHA256Sum(aesKey, "IV"));
 
-		this.e2eeLog("getE2EELocalPublicKeyAESInfo", {
-			aes_key,
-			aes_iv,
-			encryptedSharedKey,
-		});
+		if (
+			!Number.isInteger(groupKeyId) ||
+			!creator ||
+			!Number.isInteger(creatorKeyId) ||
+			!Number.isInteger(receiverKeyId) ||
+			encryptedSharedKey.length === 0
+		) {
+			throw new InternalError("NoE2EEKey", `Invalid E2EE group shared key for ${mid}`);
+		}
 		const plainText = await aesCbcDecrypt(aes_key, aes_iv, encryptedSharedKey);
 		this.e2eeLog("getE2EELocalPublicKeyDecryptedLength", plainText.length);
+		if (plainText.length !== 32) {
+			throw new InternalError("NoE2EEKey", `Invalid E2EE group key length for ${mid}`);
+		}
 		const decrypted = bytesToBase64(plainText);
-		this.e2eeLog("getE2EELocalPublicKeyDecrypted", decrypted);
 		const data: GroupKey = {
 			privKey: decrypted,
 			keyId: groupKeyId,
@@ -652,20 +735,42 @@ export class E2EE {
 			specVersion: e2eeGroupSharedKey.specVersion,
 			allowedTypes: normalizeAllowedTypes(e2eeGroupSharedKey.allowedTypes),
 		});
-		await this.client.storage.set(`e2eeGroupKeys:${mid}:${groupKeyId}`, { ...data });
+		await this.client.storage
+			.set(`e2eeGroupKeys:${mid}:${groupKeyId}`, { ...data })
+			.catch(() => {});
 		// Consumers that predate the per-keyId slot only know the unsuffixed
 		// one, so keep it pointing at the key used most recently.
-		await this.client.storage.set(`e2eeGroupKeys:${mid}`, { ...data });
+		await this.client.storage.set(`e2eeGroupKeys:${mid}`, { ...data }).catch(() => {});
 		return data;
 	}
 	public async tryRegisterE2EEGroupKey(chatMid: string): Promise<LINETypes.Pb1_U3> {
+		const existing = this.groupKeyRegistrations.get(chatMid);
+		if (existing) return existing as Promise<never>;
+		const run = this.#tryRegisterE2EEGroupKey(chatMid);
+		this.groupKeyRegistrations.set(chatMid, run as Promise<never>);
+		try {
+			return await run;
+		} finally {
+			this.groupKeyRegistrations.delete(chatMid);
+		}
+	}
+	async #tryRegisterE2EEGroupKey(chatMid: string): Promise<LINETypes.Pb1_U3> {
 		const e2eePublicKeys = await this.client.talk.getLastE2EEPublicKeys({
 			chatMid,
 		});
 		const members: string[] = [];
 		const keyIds: number[] = [];
 		const encryptedSharedKeys: Uint8Array[] = [];
-		const selfKeyId = e2eePublicKeys[this.client.profile!.mid].keyId;
+		const selfMid = this.client.profile?.mid;
+		if (!selfMid)
+			throw new InternalError("NoE2EEKey", "E2EE group key registration requires a profile");
+		const selfEntry = e2eePublicKeys[selfMid];
+		if (!selfEntry)
+			throw new InternalError(
+				"NoE2EEKey",
+				"Self member is absent from E2EE group key registration",
+			);
+		const selfKeyId = selfEntry.keyId;
 		const selfKeyData = await this.getE2EESelfKeyDataByKeyId(selfKeyId);
 		if (!selfKeyData) {
 			throw new InternalError(
@@ -683,6 +788,9 @@ export class E2EE {
 				const key = e2eePublicKeys[mid];
 				members.push(mid);
 				const { keyId, keyData } = key;
+				if (!Number.isInteger(keyId) || !keyData || toBytes(keyData).length !== 32) {
+					throw new InternalError("NoE2EEKey", `Invalid E2EE public key for group member ${mid}`);
+				}
 				keyIds.push(keyId);
 
 				const aesKey = await this.generateSharedSecret(selfKey, toBytes(keyData));
@@ -780,10 +888,47 @@ export class E2EE {
 		  }
 		| undefined
 	> {
-		if (data.encryptedKeyChain) {
-			const encryptedKeyChain = base64ToBytes(data.encryptedKeyChain);
+		if (data === undefined || data === null || data === "") return undefined;
+		if (typeof data === "string") {
+			try {
+				data = JSON.parse(data);
+			} catch {
+				throw new InternalError(
+					"NoE2EEKey",
+					"E2EE info is not valid JSON; refusing to register a new key",
+				);
+			}
+		} else if (false) {
+			const plain: Record<string, unknown> = {};
+			for (const name of ["encryptedKeyChain", "keyId", "publicKey", "e2eeVersion"]) {
+				try {
+					plain[name] = data.$get(name);
+				} catch {
+					/* unnamed struct */
+				}
+			}
+			data = plain;
+		} else if (data instanceof Map) {
+			data = Object.fromEntries(data);
+		}
+		if (
+			!data ||
+			typeof data !== "object" ||
+			!data.encryptedKeyChain ||
+			!data.publicKey ||
+			data.keyId === undefined
+		) {
+			// Present but unreadable (e.g. unnamed fid struct): never fall
+			// through to registering a fresh key and losing history.
+			throw new InternalError(
+				"NoE2EEKey",
+				"E2EE info present but unreadable; refusing to register a new key",
+			);
+		}
+		if (true) {
+			const encryptedKeyChain = bytesField(data.encryptedKeyChain, "encryptedKeyChain");
 			const keyId = data.keyId;
-			const publicKey = base64ToBytes(data.publicKey);
+			const publicKey = bytesField(data.publicKey, "publicKey");
 			const e2eeVersion = data.e2eeVersion;
 			const keys = await this.decryptKeyChainEntries(publicKey, secret, encryptedKeyChain);
 			const selected = keys.find((key) => String(key.keyId) === String(keyId));
@@ -795,7 +940,7 @@ export class E2EE {
 			this.loginKey = { keyId, privKey };
 			// Keep historical generations under their own IDs, never the selected ID.
 			for (const key of keys) {
-				await this.client.storage.set("e2eeKeys:" + key.keyId, {
+				await this.saveE2EESelfKeyDataByKeyId(key.keyId, {
 					keyId: key.keyId,
 					privKey: bytesToBase64(key.privKey),
 					pubKey: bytesToBase64(key.pubKey),
@@ -960,21 +1105,11 @@ export class E2EE {
 		}
 	}
 	public getIntBytes(i: number): Uint8Array {
-		const j = 4;
-		let res: Uint8Array;
-
-		if (j ** 2 === 16) {
-			const buffer = new ArrayBuffer(4);
-			const view = new DataView(buffer);
-			view.setInt32(0, i);
-			res = new Uint8Array(buffer);
-		} else {
-			const buffer = new ArrayBuffer(8);
-			const view = new DataView(buffer);
-			view.setBigInt64(0, BigInt(i));
-			res = new Uint8Array(buffer);
-		}
-		return res;
+		if (!Number.isInteger(i))
+			throw new InternalError("E2EEInvalidArgument", "key id must be an integer");
+		const buffer = new ArrayBuffer(4);
+		new DataView(buffer).setInt32(0, i);
+		return new Uint8Array(buffer);
 	}
 
 	public async encryptE2EEMessage(
@@ -983,13 +1118,20 @@ export class E2EE {
 		contentType: LINETypes.ContentType = 0,
 		specVersion = 2,
 	): Promise<Uint8Array[]> {
-		contentType = ContentType(contentType) ?? 0;
-		const _from = this.client.profile?.mid as string;
-		const selfKeyData = await this.getE2EESelfKeyData(_from);
-
-		if (to.length === 0 || ![0, 1, 2].includes(this.client.getToType(to) ?? -1)) {
+		const contentTypeValue = ContentType(contentType);
+		if (contentTypeValue === undefined || contentTypeValue === null) {
+			throw new InternalError("E2EEInvalidArgument", `Unknown contentType: ${contentType}`);
+		}
+		contentType = contentTypeValue;
+		if (!to || ![0, 1, 2].includes(this.client.getToType(to) ?? -1)) {
 			throw new InternalError("Invalid mid", to);
 		}
+		const _from = this.client.profile?.mid as string;
+		if (!_from) throw new InternalError("NoE2EEKey", "E2EE encryption requires a profile");
+		if (specVersion !== 1 && specVersion !== 2) {
+			throw new InternalError("Not support E2EE", `specVersion ${specVersion}`);
+		}
+		const selfKeyData = await this.getE2EESelfKeyData(_from);
 
 		const senderKeyId = selfKeyData.keyId;
 		let receiverKeyId, keyData;
@@ -1209,6 +1351,46 @@ export class E2EE {
 		return [salt, encData, sign, bSenderKeyId, bReceiverKeyId];
 	}
 
+	#normalizeLocation(location: Location): Record<string, unknown> {
+		const names = [
+			"title",
+			"address",
+			"latitude",
+			"longitude",
+			"phone",
+			"categoryId",
+			"provider",
+			"accuracy",
+			"altitudeMeters",
+		] as const;
+		const out: Record<string, unknown> = {};
+		const src: Record<string, unknown> = false
+			? (location as LooseType).$toPlain()
+			: (location as unknown as Record<string, unknown>);
+		names.forEach((name, i) => {
+			const value = src[name] ?? src[String(i + 1)];
+			if (value !== undefined) out[name] = value;
+		});
+		// Unknown fids are dropped rather than emitted in a form the
+		// receiver cannot parse; provider is always numeric.
+		if (typeof out.provider === "string") {
+			const providers: Record<string, number> = {
+				GOOGLE: 0,
+				BAIDU: 1,
+				FOURSQUARE: 2,
+				YAHOOJAPAN: 3,
+				KINGWAY: 4,
+			};
+			if (!(out.provider in providers))
+				throw new InternalError(
+					"E2EEInvalidArgument",
+					`Unknown location provider: ${out.provider}`,
+				);
+			out.provider = providers[out.provider];
+		}
+		return out;
+	}
+
 	public async encryptE2EELocationMessage(
 		senderKeyId: number,
 		receiverKeyId: number,
@@ -1258,7 +1440,11 @@ export class E2EE {
 		nonce: Uint8Array,
 		aad: Uint8Array,
 	): Promise<Uint8Array> {
-		this.e2eeLog("createCipheriv", { data, gcmKey, nonce, aad });
+		this.e2eeLog("createCipheriv", {
+			dataLength: data.length,
+			nonceLength: nonce.length,
+			aadLength: aad.length,
+		});
 		return await aesGcmEncrypt(gcmKey, nonce, data, aad);
 	}
 
@@ -1281,6 +1467,61 @@ export class E2EE {
 		return specVersion;
 	}
 
+	#validateDecryptInput(messageObj: Message): {
+		chunks: Uint8Array[];
+		contentType: number;
+		toType: LooseType;
+	} {
+		const specVersion = this.#specVersionOrThrow(messageObj);
+		void specVersion;
+		if (!messageObj.from || !messageObj.to) {
+			throw new InternalError("E2EEInvalidArgument", "E2EE message missing from/to");
+		}
+		const rawChunks = messageObj.chunks ?? [];
+		if (!Array.isArray(rawChunks) || rawChunks.length < 5) {
+			throw new InternalError("E2EEInvalidArgument", "E2EE message needs at least 5 chunks");
+		}
+		const chunks = rawChunks.map((chunk: LooseType) =>
+			typeof chunk === "string" ? utf8Encode(chunk) : chunk,
+		);
+		for (const chunk of chunks.slice(0, 5)) {
+			if (!(chunk instanceof Uint8Array) || chunk.length === 0) {
+				throw new InternalError("E2EEInvalidArgument", "E2EE chunk is missing or not binary");
+			}
+		}
+		if (chunks[3].length > 8 || chunks[4].length > 8) {
+			throw new InternalError("E2EEInvalidArgument", "E2EE key id chunk too long");
+		}
+		const ctRaw = messageObj.contentType as LooseType;
+		const contentType =
+			typeof ctRaw === "string"
+				? LINETypes.enums.ContentType[ctRaw as keyof typeof LINETypes.enums.ContentType]
+				: ctRaw;
+		if (typeof contentType !== "number" || !Number.isInteger(contentType)) {
+			throw new InternalError("E2EEInvalidArgument", `Unknown contentType: ${ctRaw}`);
+		}
+		const toType = messageObj.toType as LooseType;
+		if (!(
+			toType === LINETypes.enums.MIDType.USER ||
+			toType === "USER" ||
+			toType === LINETypes.enums.MIDType.GROUP ||
+			toType === "GROUP" ||
+			toType === LINETypes.enums.MIDType.ROOM ||
+			toType === "ROOM"
+		)) {
+			throw new InternalError("E2EEInvalidArgument", `Unknown toType: ${toType}`);
+		}
+		return { chunks, contentType, toType };
+	}
+	#assertPlaintextObject(decrypted: LooseType): Record<string, LooseType> {
+		if (!decrypted || typeof decrypted !== "object" || Array.isArray(decrypted)) {
+			throw new InternalError("E2EEInvalidPlaintext", "E2EE plaintext is not a JSON object");
+		}
+		return decrypted;
+	}
+
+	/** Decrypts NONE/LOCATION in place. Other content types are
+	 * returned still-encrypted (chunks intact), not plaintext. */
 	public async decryptE2EEMessage(messageObj: Message): Promise<Message> {
 		// Like the apps: UNKNOWN version or fewer than 5 chunks means this
 		// is not decrypted here at all; the message is returned unchanged
@@ -1299,10 +1540,11 @@ export class E2EE {
 		) {
 			const [text, meta] = await this.decryptE2EETextMessage(messageObj);
 			messageObj.text = text;
-			messageObj.contentMetadata = {
-				...messageObj.contentMetadata,
-				...meta,
-			};
+			messageObj.contentMetadata = Object.assign(
+				Object.create(null),
+				messageObj.contentMetadata,
+				meta,
+			);
 		} else if (
 			(messageObj.contentType === "LOCATION" ||
 				messageObj.contentType === LINETypes.enums.ContentType.LOCATION) &&
@@ -1331,9 +1573,7 @@ export class E2EE {
 			typeof messageObj.contentType === "string"
 				? LINETypes.enums.ContentType[messageObj.contentType]
 				: messageObj.contentType;
-		const chunks = messageObj.chunks.map((chunk) =>
-			typeof chunk === "string" ? utf8Encode(chunk) : chunk,
-		);
+		const { chunks } = this.#validateDecryptInput(messageObj);
 		const senderKeyId = byte2int(chunks[3]);
 		const receiverKeyId = byte2int(chunks[4]);
 		this.e2eeLog("decryptE2EETextMessageSenderKeyId", senderKeyId);
@@ -1383,6 +1623,10 @@ export class E2EE {
 		} else {
 			decrypted = await this.decryptE2EEMessageV1(chunks, privK, pubK, isGroupKey);
 		}
+		this.#assertPlaintextObject(decrypted);
+		if (decrypted.text !== undefined && typeof decrypted.text !== "string") {
+			throw new InternalError("E2EEInvalidPlaintext", "E2EE text is not a string");
+		}
 		const text = decrypted.text || "";
 		const meta: Record<string, string> = {};
 		for (const key in decrypted) {
@@ -1391,11 +1635,13 @@ export class E2EE {
 			}
 			if (Object.prototype.hasOwnProperty.call(decrypted, key)) {
 				const val = decrypted[key];
-				if (typeof val === "string") {
-					meta[key] = val;
-				} else {
-					meta[key] = JSON.stringify(val);
-				}
+				const metaValue = typeof val === "string" ? val : JSON.stringify(val);
+				Object.defineProperty(meta, key, {
+					value: metaValue,
+					enumerable: true,
+					writable: true,
+					configurable: true,
+				});
 			}
 		}
 		return [text, meta];
@@ -1416,9 +1662,7 @@ export class E2EE {
 			typeof messageObj.contentType === "string"
 				? LINETypes.enums.ContentType[messageObj.contentType]
 				: messageObj.contentType;
-		const chunks = messageObj.chunks.map((chunk) =>
-			typeof chunk === "string" ? utf8Encode(chunk) : chunk,
-		);
+		const { chunks } = this.#validateDecryptInput(messageObj);
 
 		const senderKeyId = byte2int(chunks[3]);
 		const receiverKeyId = byte2int(chunks[4]);
@@ -1431,9 +1675,9 @@ export class E2EE {
 		if (toType === LINETypes.enums.MIDType.USER || toType === "USER") {
 			// #88: pin self-key by id from envelope.
 			const selfKeyId = isSelf ? senderKeyId : receiverKeyId;
-			let selfKey = await this.getE2EESelfKeyDataByKeyId(selfKeyId);
+			const selfKey = await this.getE2EESelfKeyDataByKeyId(selfKeyId);
 			if (!selfKey) {
-				selfKey = await this.getE2EESelfKeyData(this.client.profile!.mid as string);
+				throw new InternalError("NoE2EEKey", `No E2EE self key for keyId ${selfKeyId}`);
 			}
 			privK = base64ToBytes(selfKey.privKey);
 			pubK = await this.getE2EELocalPublicKey(
@@ -1467,7 +1711,11 @@ export class E2EE {
 			decrypted = await this.decryptE2EEMessageV1(chunks, privK, pubK, isGroupKey);
 		}
 
-		return decrypted.location || undefined;
+		this.#assertPlaintextObject(decrypted);
+		if (!decrypted.location || typeof decrypted.location !== "object") {
+			throw new InternalError("E2EEInvalidPlaintext", "E2EE location is missing");
+		}
+		return this.#normalizeLocation(decrypted.location) as never;
 	}
 	public async decryptE2EEDataMessage(
 		messageObj: Message,
@@ -1484,9 +1732,7 @@ export class E2EE {
 			typeof messageObj.contentType === "string"
 				? LINETypes.enums.ContentType[messageObj.contentType]
 				: messageObj.contentType;
-		const chunks = messageObj.chunks.map((chunk) =>
-			typeof chunk === "string" ? utf8Encode(chunk) : chunk,
-		);
+		const { chunks } = this.#validateDecryptInput(messageObj);
 
 		const senderKeyId = byte2int(chunks[3]);
 		const receiverKeyId = byte2int(chunks[4]);
@@ -1497,9 +1743,9 @@ export class E2EE {
 		if (toType === LINETypes.enums.MIDType.USER || toType === "USER") {
 			// #88: pin self-key by id from envelope.
 			const selfKeyId = isSelf ? senderKeyId : receiverKeyId;
-			let selfKey = await this.getE2EESelfKeyDataByKeyId(selfKeyId);
+			const selfKey = await this.getE2EESelfKeyDataByKeyId(selfKeyId);
 			if (!selfKey) {
-				selfKey = await this.getE2EESelfKeyData(this.client.profile?.mid as string);
+				throw new InternalError("NoE2EEKey", `No E2EE self key for keyId ${selfKeyId}`);
 			}
 			privK = base64ToBytes(selfKey.privKey);
 			pubK = await this.getE2EELocalPublicKey(
@@ -1534,7 +1780,7 @@ export class E2EE {
 			decrypted = await this.decryptE2EEMessageV1(chunks, privK, pubK, isGroupKey);
 		}
 
-		return decrypted || {};
+		return this.#assertPlaintextObject(decrypted);
 	}
 
 	public async decryptE2EEMessageV1(
@@ -1544,11 +1790,7 @@ export class E2EE {
 		/** True when `privK` is a group shared key. */
 		isGroupKey = false,
 	): Promise<LooseType> {
-		this.e2eeLog("decryptE2EEMessageV1_arg", {
-			chunks,
-			privK,
-			pubK,
-		});
+		this.e2eeLog("decryptE2EEMessageV1_arg", { chunkCount: chunks?.length });
 		if (!chunks || chunks.length < 5) {
 			throw new InternalError("E2EEInvalidArgument", "E2EE message needs at least 5 chunks");
 		}
@@ -1586,11 +1828,7 @@ export class E2EE {
 		if (!timingSafeEqualBytes(sign, expectedSign)) {
 			throw new InternalError("E2EESignatureError", "E2EE V1 signature verification failed");
 		}
-		this.e2eeLog("decryptE2EEMessageV1", {
-			aes_key,
-			aes_iv,
-			message,
-		});
+		this.e2eeLog("decryptE2EEMessageV1", { messageLength: message.length });
 
 		let decrypted: Uint8Array;
 		try {
@@ -1599,7 +1837,7 @@ export class E2EE {
 			decrypted = await aesCbcDecrypt(aes_key, aes_iv, message, { padding: false });
 		}
 
-		this.e2eeLog("decryptE2EEMessageV1DecryptedMessage", utf8Decode(decrypted));
+		this.e2eeLog("decryptE2EEMessageV1DecryptedMessage", decrypted.length);
 		return this.#parseE2EEPlaintext(decrypted);
 	}
 
@@ -1607,7 +1845,11 @@ export class E2EE {
 	#parseE2EEPlaintext(decrypted: Uint8Array): LooseType {
 		const text = utf8Decode(decrypted);
 		validateE2EEPlaintextJson(text);
-		return JSON.parse(text);
+		const parsed = JSON.parse(text);
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+			throw new InternalError("E2EEInvalidPlaintext", "E2EE plaintext is not a JSON object");
+		}
+		return parsed;
 	}
 
 	public async decryptE2EEMessageV2(
@@ -1682,7 +1924,7 @@ export class E2EE {
 			}
 			throw error;
 		}
-		this.e2eeLog("decryptE2EEMessageV2DecryptedMessage", decrypted);
+		this.e2eeLog("decryptE2EEMessageV2DecryptedMessage", decrypted.length);
 		return this.#parseE2EEPlaintext(decrypted);
 	}
 
@@ -1704,35 +1946,31 @@ export class E2EE {
 		return [secretKey, `?secret=${secret}&e2eeVersion=${version}`];
 	}
 
-	public async registerE2EEKeyPair(): Promise<
-		{ keyId: number; privKey: Uint8Array; pubKey: Uint8Array; e2eeVersion: number } | undefined
-	> {
+	public async registerE2EEKeyPair(): Promise<{
+		keyId: number;
+		privKey: Uint8Array;
+		pubKey: Uint8Array;
+		e2eeVersion: number;
+	}> {
 		const privKey = clampX25519(randomBytes(32));
 		const pubKey = await x25519PublicKey(privKey);
-		try {
-			const registered = await this.client.talk.registerE2EEPublicKey({
-				publicKey: {
-					version: 1,
-					keyId: 0,
-					keyData: pubKey,
-					createdTime: 0,
-				},
-			});
-			const keyId = registered.keyId;
-			const keyData = {
-				keyId,
-				privKey: bytesToBase64(privKey),
-				pubKey: bytesToBase64(pubKey),
-				e2eeVersion: 1,
-			};
-			await this.client.storage.set("e2eeKeys:" + keyId, keyData);
-			await this.saveE2EESelfKeyData(keyData);
-			this.e2eeLog("registerE2EEKeyPairSuccess", { keyId });
-			return { keyId, privKey, pubKey, e2eeVersion: 1 };
-		} catch (e) {
-			this.e2eeLog("registerE2EEKeyPairFailed", e);
-			return undefined;
+		const registered = await this.client.talk.registerE2EEPublicKey({
+			publicKey: { version: 1, keyId: 0, keyData: pubKey, createdTime: 0 },
+		});
+		const keyId = registered.keyId;
+		if (!Number.isInteger(keyId)) {
+			throw new InternalError("NoE2EEKey", "E2EE key registration returned no keyId");
 		}
+		const keyData = {
+			keyId,
+			privKey: bytesToBase64(privKey),
+			pubKey: bytesToBase64(pubKey),
+			e2eeVersion: 1,
+		};
+		await this.saveE2EESelfKeyDataByKeyId(keyId as number, keyData);
+		if (this.client.profile?.mid) await this.saveE2EESelfKeyData(keyData);
+		this.e2eeLog("registerE2EEKeyPairSuccess", { keyId });
+		return { keyId: keyId as number, privKey, pubKey, e2eeVersion: 1 };
 	}
 
 	// for e2ee next
@@ -1753,39 +1991,7 @@ export class E2EE {
 		return await aesCtrCrypt(aesKey, nonce, data);
 	}
 
-	async __encryptAESCTR(
-		aesKey: Uint8Array,
-		nonce: Uint8Array,
-		data: Uint8Array,
-	): Promise<Uint8Array> {
-		return await aesCtrCrypt(aesKey, nonce, data);
-	}
-
-	async ___encryptAESCTR(
-		aesKey: Uint8Array,
-		nonce: Uint8Array,
-		data: Uint8Array,
-	): Promise<Uint8Array> {
-		return await aesCtrCrypt(aesKey, nonce, data);
-	}
-
 	async _decryptAESCTR(
-		aesKey: Uint8Array,
-		nonce: Uint8Array,
-		data: Uint8Array,
-	): Promise<Uint8Array> {
-		return await aesCtrCrypt(aesKey, nonce, data);
-	}
-
-	async ___decryptAESCTR(
-		aesKey: Uint8Array,
-		nonce: Uint8Array,
-		data: Uint8Array,
-	): Promise<Uint8Array> {
-		return await aesCtrCrypt(aesKey, nonce, data);
-	}
-
-	async __decryptAESCTR(
 		aesKey: Uint8Array,
 		nonce: Uint8Array,
 		data: Uint8Array,
@@ -1829,7 +2035,7 @@ export class E2EE {
 			keyMaterial = randomBytes(32);
 		}
 		const keys = await this.deriveKeyMaterial(keyMaterial);
-		const encData = await this.__encryptAESCTR(keys.encKey, keys.nonce, rawData);
+		const encData = await this._encryptAESCTR(keys.encKey, keys.nonce, rawData);
 		const sign = await this.signData(
 			options.chunked ? await chunkDigests(encData) : encData,
 			keys.macKey,
@@ -1869,7 +2075,7 @@ export class E2EE {
 				"HMAC verification failed: ciphertext was tampered with or keyMaterial is wrong",
 			);
 		}
-		return await this.___decryptAESCTR(keys.encKey, keys.nonce, encData);
+		return await this._decryptAESCTR(keys.encKey, keys.nonce, encData);
 	}
 
 	/**
@@ -1921,19 +2127,13 @@ export class E2EE {
 export default E2EE;
 
 function byte2int(t: Uint8Array) {
+	if (!t || t.length === 0 || t.length > 8) {
+		throw new InternalError("E2EEInvalidArgument", "Invalid E2EE key id chunk");
+	}
 	let e = 0;
 	const s = t.length;
 	for (let i = 0; i < s; i++) {
 		e = 256 * e + t[i];
 	}
 	return e;
-}
-
-function _bin2bytes(k: string) {
-	const e: number[] = [];
-	for (let i = 0; i < k.length / 2; i++) {
-		const _i = parseInt(k.substring(i * 2, i * 2 + 2), 16);
-		e.push(_i);
-	}
-	return new Uint8Array(e);
 }

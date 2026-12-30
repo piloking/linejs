@@ -2,17 +2,13 @@ import type { LooseType } from "../types.ts";
 
 export interface Storage {
 	Key: string;
-	// Values are stored as-is (structured clone in IndexedDB, JSON in
-	// file/localStorage backends): callers must not JSON-stringify
-	// objects before set(), and get() returns the object itself.
+	// Values must be plain JSON-shaped data (structured clone in
+	// IndexedDB/memory, JSON in file backends): bigint, Map,
+	// Uint8Array and ThriftStruct values are NOT representable in
+	// every backend and must be encoded (e.g. base64 / envelope)
+	// by the caller. Backends clone on read/write where supported.
 	// Arrays are included for list-shaped values (e.g. sync state).
-	Value:
-		| string
-		| number
-		| boolean
-		| null
-		| Record<string | number, LooseType>
-		| LooseType[];
+	Value: string | number | boolean | null | Record<string | number, LooseType> | LooseType[];
 }
 
 /**
@@ -49,7 +45,14 @@ export abstract class BaseStorage {
 	public abstract clear(): Promise<void>;
 
 	/**
-	 * @description Migrate all data to another storage.
+	 * @description Migrate all data to another storage. The target is
+	 * cleared first so stale keys from another account cannot survive.
+	 * Not atomic: a failure mid-migrate leaves a partial copy.
 	 */
 	public abstract migrate(storage: BaseStorage): Promise<void>;
+
+	/** All KV entries, where the backend can enumerate them. */
+	public getAll?():
+		| Promise<Record<Storage["Key"], Storage["Value"]>>
+		| Record<Storage["Key"], Storage["Value"]>;
 }

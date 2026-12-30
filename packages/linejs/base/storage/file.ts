@@ -2,37 +2,82 @@
 // it is kept out of storage/mod.ts so the base import graph has no
 // node:fs in it.
 import * as fs from "node:fs";
+import * as path from "node:path";
 import { BaseStorage, type Storage } from "./base.ts";
 
+function parseData(text: string, file: string): Record<Storage["Key"], Storage["Value"]> {
+	let data: unknown;
+	try {
+		data = JSON.parse(text);
+	} catch (e) {
+		throw new Error(`FileStorage: corrupt JSON in ${file}: ${(e as Error).message}`);
+	}
+	if (!data || typeof data !== "object" || Array.isArray(data)) {
+		throw new Error(`FileStorage: expected a JSON object in ${file}`);
+	}
+	return data as Record<Storage["Key"], Storage["Value"]>;
+}
+function assertJsonValue(value: unknown, seen = new Set<object>()): void {
+	if (value === null || ["string", "number", "boolean"].includes(typeof value)) {
+		if (typeof value === "number" && !Number.isFinite(value))
+			throw new TypeError("FileStorage: non-finite numbers are not JSON values");
+		return;
+	}
+	if (Array.isArray(value)) {
+		if (seen.has(value)) throw new TypeError("FileStorage: circular values are not JSON values");
+		seen.add(value);
+		for (const v of value) assertJsonValue(v, seen);
+		seen.delete(value);
+		return;
+	}
+	if (typeof value === "object") {
+		const proto = Object.getPrototypeOf(value);
+		if (proto !== Object.prototype && proto !== null) {
+			throw new TypeError(
+				"FileStorage: only plain JSON values can be stored (bigint/Map/Uint8Array/struct would be lossy)",
+			);
+		}
+		if (seen.has(value as object))
+			throw new TypeError("FileStorage: circular values are not JSON values");
+		seen.add(value as object);
+		for (const v of Object.values(value as object)) assertJsonValue(v, seen);
+		seen.delete(value as object);
+		return;
+	}
+	throw new TypeError(`FileStorage: ${typeof value} values are not JSON values`);
+}
+
 /**
- * @classdesc File Storage for LINE Client
- * @constructor
+ * File Storage for LINE Client. JSON object file; writes are atomic
+ * (temp file + rename) and errors propagate instead of overwriting
+ * existing data.
  */
 export class FileStorage extends BaseStorage {
 	private writeLock: Promise<void> = Promise.resolve();
 	private path: string;
-
-	/**
-	 * @description Construct a FileStorage with the given path and data.
-	 *
-	 * @param {string} path - The path to the file.
-	 * @param {string} [extendData] - The data to extend the file with. If the file does not exist, it will be created with the given data. If the file does exist, the data will be appended to the file. If no data is given, the file will be created with an empty object.
-	 */
-	constructor(path: string, extendData?: string) {
+	constructor(filePath: string, extendData?: string) {
 		super();
-		this.path = path;
-
+		this.path = filePath;
+		if (extendData !== undefined) parseData(extendData, filePath);
 		try {
-			fs.readFileSync(this.path, "utf-8");
-
-			if (extendData) {
-				fs.writeFileSync(this.path, extendData, "utf-8");
-			}
-		} catch (_e) {
-			fs.writeFileSync(this.path, extendData || "{}", "utf-8");
+			parseData(fs.readFileSync(this.path, "utf-8"), this.path);
+			if (extendData !== undefined) this.writeSync(extendData);
+		} catch (e) {
+			if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+			fs.mkdirSync(path.dirname(path.resolve(this.path)), { recursive: true });
+			this.writeSync(extendData || "{}");
 		}
 	}
-
+	private writeSync(text: string): void {
+		const tmp = `${this.path}.tmp-${process.pid}-${Date.now()}`;
+		fs.writeFileSync(tmp, text, "utf-8");
+		fs.renameSync(tmp, this.path);
+	}
+	private async writeAll(data: Record<Storage["Key"], Storage["Value"]>): Promise<void> {
+		const tmp = `${this.path}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+		await fs.promises.writeFile(tmp, JSON.stringify(data), "utf-8");
+		await fs.promises.rename(tmp, this.path);
+	}
 	private async withLock<T>(fn: () => Promise<T>): Promise<T> {
 		let resolve!: () => void;
 		const next = new Promise<void>((r) => {
@@ -47,53 +92,36 @@ export class FileStorage extends BaseStorage {
 			resolve();
 		}
 	}
-
 	public async set(key: Storage["Key"], value: Storage["Value"]): Promise<void> {
+		assertJsonValue(value);
 		await this.withLock(async () => {
 			const data = await this.getAll();
 			data[key] = value;
-			await new Promise((resolve) => {
-				fs.writeFile(this.path, JSON.stringify(data), "utf-8", resolve);
-			});
+			await this.writeAll(data);
 		});
 	}
-
 	public async get(key: Storage["Key"]): Promise<Storage["Value"] | undefined> {
-		const data = await this.getAll();
-		return data[key];
+		return (await this.getAll())[key];
 	}
-
 	public async delete(key: Storage["Key"]): Promise<void> {
 		await this.withLock(async () => {
 			const data = await this.getAll();
 			delete data[key];
-			await new Promise((resolve) => {
-				fs.writeFile(this.path, JSON.stringify(data), "utf-8", resolve);
-			});
+			await this.writeAll(data);
 		});
 	}
-
 	public async clear(): Promise<void> {
 		await this.withLock(async () => {
-			await new Promise((resolve) => {
-				fs.writeFile(this.path, "{}", "utf-8", resolve);
-			});
+			await this.writeAll({});
 		});
 	}
-
 	public async getAll(): Promise<Record<Storage["Key"], Storage["Value"]>> {
-		const file = await new Promise<string>((resolve) => {
-			fs.readFile(this.path, "utf-8", (_e, data) => resolve(data));
-		});
-		return JSON.parse(file || "{}");
+		const file = await fs.promises.readFile(this.path, "utf-8");
+		return parseData(file, this.path);
 	}
 	public async migrate(storage: BaseStorage): Promise<void> {
 		const kv = await this.getAll();
-		for (const key in kv) {
-			if (Object.prototype.hasOwnProperty.call(kv, key)) {
-				const value = kv[key];
-				await storage.set(key, value);
-			}
-		}
+		await storage.clear();
+		for (const [key, value] of Object.entries(kv)) await storage.set(key, value);
 	}
 }
