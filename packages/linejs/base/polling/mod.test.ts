@@ -501,3 +501,37 @@ test("fallback polling runs only while push is down", async () => {
 	polling.stopLegyPusher();
 	await loop;
 });
+
+test("listen without authToken errors the stream instead of hanging", async () => {
+	const base = new BaseClient({ device: "IOSIPAD" });
+	const polling = new Polling(base);
+	const stream = polling.listenTalkEvents();
+	const reader = stream.getReader();
+	await assertRejects(() => reader.read(), /no authToken/);
+});
+
+test("updateSyncData never rewinds talk cursors", () => {
+	const base = new BaseClient({ device: "IOSIPAD" });
+	const polling = new Polling(base);
+	polling.updateSyncData({ talk: { revision: 20n } });
+	polling.updateSyncData({ talk: { revision: 15n } });
+	polling.updateSyncData({ talk: { revision: undefined } });
+	assert.deepEqual(polling.sync.talk.revision, 20n);
+	polling.updateSyncData({ talk: { revision: 0 } }, { force: true });
+	assert.deepEqual(polling.sync.talk.revision, 0);
+});
+
+test("loadSyncData is single-flight", async () => {
+	const base = new BaseClient({ device: "IOSIPAD" });
+	let reads = 0;
+	base.storage.get = async () => {
+		reads++;
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		return { v: 1, square: "sq", talk: { revision: "42" } };
+	};
+	const polling = new Polling(base);
+	const [a, b] = await Promise.all([polling.loadSyncData(), polling.loadSyncData()]);
+	assert.deepEqual(reads, 1);
+	assert.deepEqual(a.talk.revision, 42n);
+	assert.deepEqual(b.square, "sq");
+});
