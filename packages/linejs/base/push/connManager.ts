@@ -44,7 +44,6 @@ export class ConnManager {
 	subscriptionIds: Record<number, number> = {};
 	signOnRequests: Record<number, LooseType[]> = {};
 	onPingCallback: (id: number) => void;
-	onSignReqResp: Record<number, LooseType> = {};
 	onSignOnResponse: (reqId: number, isFin: boolean, data: Uint8Array) => void;
 	onPushResponse: (frame: LegyH2PushFrame) => void;
 	_eventSynced = false;
@@ -55,6 +54,11 @@ export class ConnManager {
 	opStream: ReadableStreamWriter<Operation>;
 	sqStream: ReadableStreamWriter<SquareEvent>;
 	#initializePromise: Promise<Conn> | null = null;
+	#initializeArgs: string | null = null;
+	#readArgs: string | null = null;
+	#nextSignOnId = 1;
+	#squareFetchQueue: Promise<void> = Promise.resolve();
+	#subscriptionRefresh: Promise<void> | null = null;
 	#readPromise: Promise<void> | null = null;
 
 	constructor(base: BaseClient) {
@@ -99,74 +103,80 @@ export class ConnManager {
 	}
 
 	createAsyncReadableStream<T>(): ReadableStreamWriter<T> {
+		// Single ordered queue (cap 1000, oldest dropped with a log):
+		// enqueue never overtakes queued chunks. close() flushes the
+		// queue to the current reader before ending it, then renews;
+		// error() discards the queue, errors the reader, then renews;
+		// renew() ends the previous reader instead of orphaning it;
+		// cancel() renews so later enqueues have a live stream.
+		const managerLog = (text: string) => this.log(text);
 		let controller: ReadableStreamDefaultController<T> | null = null;
-
 		const chunks: T[] = [];
-		const stream = new ReadableStream<T>(
-			{
-				start(c) {
-					controller = c;
+		let closing = false;
+		const drain = () => {
+			while (controller && chunks.length && (controller.desiredSize ?? 0) > 0) {
+				controller.enqueue(chunks.shift()!);
+			}
+			if (closing && controller && chunks.length === 0) {
+				const done = controller;
+				controller = null;
+				closing = false;
+				done.close();
+				writer.stream = makeStream();
+			}
+		};
+		const makeStream = () =>
+			new ReadableStream<T>(
+				{
+					start(c) {
+						controller = c;
+						drain();
+					},
+					pull() {
+						drain();
+					},
+					cancel() {
+						controller = null;
+						closing = false;
+						writer.stream = makeStream();
+					},
 				},
-				pull(c) {
-					if (chunks.length) {
-						c.enqueue(chunks.shift()!);
-					}
-				},
-				cancel() {
-					controller = null;
-					writer.renew();
-				},
-			},
-			{
-				highWaterMark: 200,
-				size() {
-					return 1;
-				},
-			},
-		);
-
-		const writer = {
-			stream,
+				{ highWaterMark: 200, size: () => 1 },
+			);
+		const writer: ReadableStreamWriter<T> = {
+			stream: makeStream(),
 			enqueue(chunk: T) {
-				const data = chunk;
-				if (controller && (controller.desiredSize ?? 0) > 0) {
-					controller.enqueue(data);
-				} else {
-					chunks.push(data);
+				if (chunks.length >= 1000) {
+					chunks.shift();
+					try { managerLog("push stream queue full; oldest event dropped"); } catch {}
 				}
+				chunks.push(chunk);
+				drain();
 			},
 			close() {
-				controller?.close();
-				controller = null;
-				this.renew();
+				closing = true;
+				drain();
+				if (!controller) {
+					closing = false;
+					chunks.length = 0;
+					writer.stream = makeStream();
+				}
 			},
 			error(err: LooseType) {
+				chunks.length = 0;
+				closing = false;
 				controller?.error(err);
 				controller = null;
-				this.renew();
+				writer.stream = makeStream();
 			},
 			renew() {
-				this.stream = new ReadableStream<T>(
-					{
-						start(c) {
-							controller = c;
-						},
-						pull(c) {
-							if (chunks.length) {
-								c.enqueue(chunks.shift()!);
-							}
-						},
-						cancel() {
-							controller = null;
-						},
-					},
-					{
-						highWaterMark: 200,
-						size() {
-							return 1;
-						},
-					},
-				);
+				chunks.length = 0;
+				closing = false;
+				try {
+					controller?.close();
+				} catch {}
+				controller = null;
+				writer.stream = makeStream();
 			},
 		};
 		return writer;
@@ -184,7 +194,18 @@ export class ConnManager {
 	async initializeConn(state = 1, initServices = [3, 6, 8, 9, 10]): Promise<Conn> {
 		// Single-flight: concurrent callers share one subscription
 		// request instead of each issuing their own /PUSH/1/subs.
-		if (this.#initializePromise) return this.#initializePromise;
+		// Differing arguments are logged, not silently dropped.
+		const argsKey = `${state}:${initServices.join(",")}`;
+		if (this.#initializePromise) {
+			if (this.#initializeArgs !== argsKey) {
+				this.log(
+					`initializeConn already running with ${this.#initializeArgs}; ignoring ${argsKey}`,
+				);
+			}
+			return this.#initializePromise;
+		}
+		this.#initializeArgs = argsKey;
+		this._eventSynced = false;
 		const initialize = (async (): Promise<Conn> => {
 			// Terminate the previous connection before replacing it.
 			// Overwriting `conns[0]` without closing left the old fetch
@@ -195,10 +216,8 @@ export class ConnManager {
 			await Promise.all(previous.map((conn) => conn.close?.().catch(() => {})));
 			const _conn = new Conn(this);
 			this.signOnRequests = {};
-			if (state === 1) {
-				this.conns[0] = _conn;
-				this.authToken = this.client.authToken!;
-			}
+			this.conns[0] = _conn;
+			this.authToken = this.client.authToken ?? null;
 			const tosendHeaders: Record<string, string> = this.client.request.getHeader();
 			tosendHeaders["content-type"] = "application/octet-stream";
 			tosendHeaders["accept"] = "application/octet-stream";
@@ -215,12 +234,19 @@ export class ConnManager {
 		} finally {
 			if (this.#initializePromise === initialize) {
 				this.#initializePromise = null;
+				this.#initializeArgs = null;
 			}
 		}
 	}
 
 	buildRequest(service: number, data: Uint8Array): Uint8Array {
 		const len = data.length;
+		if (len > 0xffff) {
+			throw new RangeError(`push request payload of ${len} bytes exceeds the u16 length field`);
+		}
+		if (!Number.isInteger(service) || service < 0 || service > 0xff) {
+			throw new RangeError("push service type must be a byte");
+		}
 		const out = new Uint8Array(2 + 1 + len);
 		out[0] = (len >> 8) & 0xff;
 		out[1] = len & 0xff;
@@ -236,7 +262,10 @@ export class ConnManager {
 	): Promise<{ payload: Uint8Array<ArrayBuffer>; id: number }> {
 		this.log("buildAndSendSignOnRequest", { serviceType, kwargs });
 		const cl = this.client;
-		const id = Object.keys(this.signOnRequests).length + 1;
+		// Request ids are 15-bit on the wire (top bit is isFin).
+		let id = this.#nextSignOnId;
+		while (id in this.signOnRequests) id = (id % 0x7fff) + 1;
+		this.#nextSignOnId = (id % 0x7fff) + 1;
 		const idBuf = new Uint8Array(2);
 		idBuf[0] = (id >> 8) & 0xff;
 		idBuf[1] = id & 0xff;
@@ -257,6 +286,9 @@ export class ConnManager {
 			req = cl.thrift.writeThrift(gen_sync_args(kwargs), "sync", TCompactProtocol);
 			methodName = "sync";
 		}
+		if (req.length > 0xffff) {
+			throw new RangeError(`sign-on payload of ${req.length} bytes exceeds the u16 length field`);
+		}
 		const header = new Uint8Array(2 + 1 + 1 + 2 + req.length);
 		header.set(idBuf, 0);
 		header[2] = serviceType & 0xff;
@@ -264,7 +296,7 @@ export class ConnManager {
 		header[4] = (req.length >> 8) & 0xff;
 		header[5] = req.length & 0xff;
 		header.set(req, 6);
-		this.signOnRequests[id] = [serviceType, methodName, null];
+		this.signOnRequests[id] = [serviceType, methodName, conn];
 		this.log(`[H2][PUSH] send sign-on-request. requestId:${id}, service:${serviceType}`);
 		await conn.writeRequest(2, header);
 		return { payload: header, id };
@@ -282,6 +314,11 @@ export class ConnManager {
 			return;
 		}
 		const entry = this.signOnRequests[reqId];
+		delete this.signOnRequests[reqId];
+		if (entry[2] && this.conns[0] && entry[2] !== this.conns[0]) {
+			this.log(`[PUSH] sign-on response for a stale connection ignored: ${reqId}`);
+			return;
+		}
 		const serviceType: number = entry[0];
 		const methodName: string | undefined = entry[1];
 
@@ -337,6 +374,16 @@ export class ConnManager {
 
 				this.#updateSync({ square: syncToken });
 				this.subscriptionId = subscriptionId;
+				if (resp.success.continuationToken) {
+					const run = this.#squareFetchQueue.then(() =>
+						this.#fetchSquarePages(subscriptionId, resp.success.continuationToken),
+					);
+					this.#squareFetchQueue = run.then(
+						() => {},
+						() => {},
+					);
+					await run;
+				}
 
 				if (!this._eventSynced) {
 					this.log(`myEvents start(${subscriptionId}) : syncToken:${syncToken}`);
@@ -409,7 +456,13 @@ export class ConnManager {
 					if (response.operationResponse && response.operationResponse.operations) {
 						this.#noteOperations(response.operationResponse.operations);
 						for (const event of response.operationResponse.operations) {
-							talk.revision = event.revision;
+							if (
+								event.revision !== undefined &&
+								(talk.revision === undefined ||
+									BigInt(event.revision) > BigInt(talk.revision))
+							) {
+								talk.revision = event.revision;
+							}
 							this.opStream.enqueue(event);
 						}
 					}
@@ -426,6 +479,12 @@ export class ConnManager {
 					};
 
 					this.log(`request talk fetcher:`, ex_val);
+					if (!response.operationResponse?.operations?.length) {
+						// Empty sync answered immediately: pace the
+						// next sign-on instead of busy-looping RPCs.
+						await new Promise((resolve) => setTimeout(resolve, 1000));
+						if (this.conns[0] !== _conn) return;
+					}
 					await this.buildAndSendSignOnRequest(_conn, serviceType, ex_val);
 					return;
 				} /*else if (detectedMethod === "fetchOps") {
@@ -482,52 +541,67 @@ export class ConnManager {
 					`[PUSH] receives invalid sign-on-response frame. requestId:${reqId}, service:${serviceType}`,
 				);
 			}
-		} catch (_e) {
-			return;
+		} catch (error) {
+			this.log(`[PUSH] sign-on response handling failed: ${error}`, { error });
+			return false;
+		}
+	}
+
+	// Fetch square events page by page (continuationToken included),
+	// enqueueing in order and advancing the sync cursor per page.
+	async #fetchSquarePages(
+		subscriptionId: number,
+		continuationToken?: string,
+	): Promise<void> {
+		const seen = new Set<string>();
+		for (let page = 0; page < 100; page++) {
+			const res = await this.client.square.fetchMyEvents({
+				subscriptionId,
+				syncToken: this.client.poll.sync.square,
+				continuationToken,
+				limit: 100,
+			});
+			const { events, syncToken, subscription } = res;
+			if (!events || !syncToken) throw new Error("fetchMyEvents response incomplete");
+			for (const ev of events) this.sqStream.enqueue(ev);
+			this.#updateSync({ square: syncToken });
+			if (subscription?.subscriptionId != null) {
+				this.subscriptionId = Number(subscription.subscriptionId);
+				this.subscriptionIds[this.subscriptionId] = Date.now() / 1000;
+			}
+			continuationToken = res.continuationToken;
+			if (!continuationToken || seen.has(continuationToken)) break;
+			seen.add(continuationToken);
 		}
 	}
 
 	async _OnPushResponse(pushFrame: LegyH2PushFrame) {
 		this.log("_OnPushResponse", pushFrame);
-		if (pushFrame.serviceType === 3 && pushFrame.pushPayload) {
+		if (pushFrame.serviceType !== 3 || !pushFrame.pushPayload) return;
+		// Serialize square fetches: concurrent frames must not fetch
+		// with the same syncToken and duplicate events / rewind it.
+		const run = this.#squareFetchQueue.then(async () => {
 			try {
 				this.subscriptionId = this.client.thrift.readThriftStruct(
 					pushFrame.pushPayload,
 					TCompactProtocol,
 				)[1];
-				const res = await this.client.square.fetchMyEvents({
-					subscriptionId: this.subscriptionId,
-					syncToken: this.client.poll.sync.square,
-					limit: 100,
-				});
-				const { events, syncToken, subscription } = res;
-
-				for (const ev of events) {
-					this.sqStream.enqueue(ev);
-				}
-				this.#updateSync({ square: syncToken });
-
-				this.subscriptionId = Number(subscription.subscriptionId);
-
+				await this.#fetchSquarePages(this.subscriptionId);
 				this.log("SQ_fetchMyEvents", {
-					syncToken,
+					syncToken: this.client.poll.sync.square,
 					subscriptionId: this.subscriptionId,
 				});
 			} catch (error) {
-				// Conn calls this handler without awaiting it, so a failed
-				// fetchMyEvents (e.g. a request timeout) used to surface as an
-				// unhandled rejection and take the host process down. Report it
-				// the way the pusher reports its other errors; the next push
-				// frame for service 3 retries the fetch.
 				try {
 					this.log("fetchMyEvents failed", { error });
-				} catch {
-					// `log` fans out to user-supplied listeners. Letting one
-					// throw here would reject this handler and put back the
-					// unhandled rejection.
-				}
+				} catch {}
 			}
-		}
+		});
+		this.#squareFetchQueue = run.then(
+			() => {},
+			() => {},
+		);
+		await run;
 	}
 
 	_OnPingCallback(pingId: number) {
@@ -537,13 +611,27 @@ export class ConnManager {
 		for (const k of Object.keys(this.subscriptionIds)) {
 			const id = Number(k);
 			const t2 = this.subscriptionIds[id];
-			if (t1 - t2 >= 3000) {
-				this.subscriptionIds[id] = Date.now() / 1000;
-				refreshIds.push(id);
-			}
+			if (t1 - t2 >= 3000) refreshIds.push(id);
 		}
-		if (refreshIds.length) {
-			this.log(`?refresh square subscriptionId: ${refreshIds}`);
+		if (refreshIds.length && !this.#subscriptionRefresh) {
+			// Actually refresh; timestamps advance only on success so
+			// a failure is retried on a later ping instead of the
+			// subscription silently expiring.
+			this.#subscriptionRefresh = (async () => {
+				try {
+					await this.client.square.refreshSubscriptions({
+						request: { subscriptions: refreshIds.map((id) => BigInt(id)) },
+					});
+					for (const id of refreshIds) {
+						this.subscriptionIds[id] = Date.now() / 1000;
+					}
+					this.log(`refreshed square subscriptionId: ${refreshIds}`);
+				} catch (error) {
+					this.log("square subscription refresh failed", { error });
+				} finally {
+					this.#subscriptionRefresh = null;
+				}
+			})();
 		}
 		if (pingId % 3 === 0) {
 			this.client.talk
@@ -573,10 +661,17 @@ export class ConnManager {
 		}
 	}
 
-	async InitAndRead(initServices: number[] = [3, 5]): Promise<void> {
+	async InitAndRead(initServices: number[] = [3, 8]): Promise<void> {
 		// Single-flight: a second caller joins the running read instead
 		// of writing another sign-on sequence / read loop on the conn.
-		if (this.#readPromise) return this.#readPromise;
+		const argsKey = initServices.join(",");
+		if (this.#readPromise) {
+			if (this.#readArgs !== argsKey) {
+				this.log(`InitAndRead already running with ${this.#readArgs}; ignoring ${argsKey}`);
+			}
+			return this.#readPromise;
+		}
+		this.#readArgs = argsKey;
 		const read = this.#initAndRead(initServices);
 		this.#readPromise = read;
 		try {
@@ -584,6 +679,7 @@ export class ConnManager {
 		} finally {
 			if (this.#readPromise === read) {
 				this.#readPromise = null;
+				this.#readArgs = null;
 			}
 		}
 	}
@@ -600,7 +696,13 @@ export class ConnManager {
 		const _conn = this.conns[0];
 		try {
 			const FLAG = 0;
-			const statusPayload = new Uint8Array([0, FLAG, this._pingInterval]);
+			const pingInterval =
+				Number.isInteger(this._pingInterval) &&
+				this._pingInterval >= 0 &&
+				this._pingInterval <= 0xff
+					? this._pingInterval
+					: 30;
+			const statusPayload = new Uint8Array([0, FLAG, pingInterval]);
 			await _conn.writeRequest(0, statusPayload);
 			this.log(`send status frame. flag:${FLAG}, pi:${this._pingInterval}`);
 

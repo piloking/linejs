@@ -269,3 +269,69 @@ test("initializeConn is single-flight and aborts the previous pending subscripti
 	manager.closeAll();
 	assert.isTrue(signals[1].aborted);
 });
+
+test("createAsyncReadableStream preserves order across renew and close", async () => {
+	const stub = stubClient({});
+	const manager = new ConnManager(stub.client as never);
+	const writer = manager.createAsyncReadableStream<number>();
+	for (let i = 0; i < 205; i++) writer.enqueue(i);
+	const reader = writer.stream.getReader();
+	const first: number[] = [];
+	for (let i = 0; i < 205; i++) first.push((await reader.read()).value!);
+	assert.deepEqual(first, Array.from({ length: 205 }, (_, i) => i));
+	writer.enqueue(999);
+	writer.close();
+	assert.deepEqual((await reader.read()).value, 999);
+	assert.deepEqual((await reader.read()).done, true);
+});
+
+test("sign-on request ids are freed on response and stay within 15 bits", async () => {
+	const stub = stubClient({});
+	const manager = new ConnManager(stub.client as never);
+	const sent: Uint8Array[] = [];
+	const conn = {
+		writeRequest: (_type: number, data: Uint8Array) => {
+			sent.push(data);
+			return Promise.resolve();
+		},
+	};
+	manager.conns = [conn as never];
+	(manager as never as { thrift: unknown }).thrift = undefined;
+	(stub.client as never as { thrift: unknown }).thrift = {
+		writeThrift: () => new Uint8Array([0]),
+	};
+	for (let i = 0; i < 3; i++) {
+		const { id } = await manager.buildAndSendSignOnRequest(conn as never, 3, {});
+		assert.isOk(id >= 1 && id <= 0x7fff);
+		// Unknown service response path still frees the entry via
+		// the stale/unknown handling; simulate by direct response
+		// to a service-3 frame with garbage (logged, entry freed).
+		await manager._OnSignOnResponse(id, true, new Uint8Array([0]));
+		assert.deepEqual(id in manager.signOnRequests, false);
+	}
+	assert.throws(() => manager.buildRequest(3, new Uint8Array(70_000)), /u16/);
+});
+
+test("_OnPushResponse serializes square fetches", async () => {
+	let active = 0;
+	let maxActive = 0;
+	const tokens: unknown[] = [];
+	const stub = stubClient({
+		fetchMyEvents: async () => {
+			active++;
+			maxActive = Math.max(maxActive, active);
+			tokens.push((stub.client.poll.sync as Record<string, unknown>).square);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			active--;
+			return {
+				events: [{ id: tokens.length }],
+				syncToken: `tok${tokens.length}`,
+				subscription: { subscriptionId: 1 },
+			};
+		},
+	});
+	const manager = new ConnManager(stub.client as never);
+	await Promise.all([manager._OnPushResponse(squarePush), manager._OnPushResponse(squarePush)]);
+	assert.deepEqual(maxActive, 1);
+	assert.deepEqual(tokens, ["before", "tok1"]);
+});
