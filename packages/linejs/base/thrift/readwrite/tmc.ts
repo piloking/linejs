@@ -44,6 +44,13 @@ import { bytesToHex } from "../../core/bytes.ts";
  * `../object/mod.ts` (`decodeTmcStruct`). An unknown ttype throws:
  * its encoded length is unknowable, so it cannot be captured.
  * There is no TMC encoder; re-encoding goes through compact.
+ *
+ * Known limits (audit A-23): Huffman type-sequence leftovers cannot
+ * be distinguished from final-byte padding (padding 0 bits decode
+ * as i64 codes), so unconsumed types are not an error. String-table
+ * prefix bytes are rendered latin1; real prefixes are ASCII id
+ * letters, and a non-ASCII prefix would not survive UTF-8
+ * re-encoding as a string field.
  */
 
 /** One decoded field: fid, wire ttype (16/17 normalized to 11), value. */
@@ -121,8 +128,12 @@ const TTYPE_OF_COMPACT: Record<number, number> = {
 };
 
 export class TMoreCompactProtocol {
-	/** Top-level struct fields in wire order. */
-	public fields: TmcField[] = [];
+	#fields: TmcField[] = [];
+
+	/** Top-level struct fields in wire order (a copy; audit A-35). */
+	get fields(): TmcField[] {
+		return [...this.#fields];
+	}
 
 	#data: Uint8Array = new Uint8Array(0);
 	#pos = 0;
@@ -133,7 +144,7 @@ export class TMoreCompactProtocol {
 
 	constructor(inputData?: Uint8Array) {
 		if (inputData) {
-			this.fields = this.#parse(inputData);
+			this.#fields = this.#parse(inputData);
 		}
 	}
 
@@ -229,6 +240,9 @@ export class TMoreCompactProtocol {
 		let rest = bitmap;
 		let fid = 0;
 		while (rest !== 0n) {
+			// fid is an i16 on every other wire; a bitmap bit beyond
+			// that would truncate on re-encode (audit A-23).
+			if (fid > 32767) throw new Error(`tmc: fid out of range: ${fid}`);
 			if ((rest & 1n) !== 0n) {
 				const { ttype, value } = this.#readValue(this.#nextType(), depth);
 				fields.push({ fid, ttype, value });

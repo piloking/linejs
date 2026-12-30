@@ -77,6 +77,9 @@ test("writeStruct encodes BYTE and I16 fields", () => {
 		Protocols[3],
 	);
 	assert.deepEqual(hex(bytes), "030001ff" + "060002012c" + "08000300000007" + "00");
+	// BYTE is signed on the wire: 255 decodes as -1.
+	const parsed = decodeStruct(bytes, undefined, Protocols[3]);
+	assert.deepEqual([parsed.$get(1), parsed.$get(2), parsed.$get(3)], [-1, 300, 7]);
 });
 
 test("writeStruct round-trips BYTE and I16 collection elements", () => {

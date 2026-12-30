@@ -1600,6 +1600,28 @@ export function reinterpretStruct(value: ThriftStructLike, structName: string): 
 }
 
 /**
+ * Shared string/binary rule for both decode paths (audit A-33):
+ * known string fields decode to string (invalid UTF-8 stays bytes
+ * so the round trip is exact); binary and unknown fields keep
+ * Uint8Array, no UTF-8 heuristic.
+ */
+function stringBytesToRaw(bytes: Uint8Array, spec: ValueSpec | FieldSpec | undefined): unknown {
+	if (spec?.binary || spec === undefined) return bytes;
+	try {
+		return utf8Decoder.decode(bytes);
+	} catch {
+		return bytes;
+	}
+}
+
+/** Shared enum rule: name when the schema knows the enum. */
+function enumToRaw(value: number, spec: ValueSpec | FieldSpec | undefined): string | number {
+	return spec?.struct !== undefined && isEnumSchema(spec.struct)
+		? enumName(spec.struct, value)
+		: value;
+}
+
+/**
  * Convert one raw TMC value to the in-memory raw form, mirroring
  * `readRawValue` for the compact/binary direct decode: the wire
  * ttype is authoritative, the schema spec only drives enum naming,
@@ -1647,24 +1669,11 @@ function tmcValueToRaw(
 				),
 			);
 		}
-		case ThriftType.STRING: {
-			// Pseudo-types 16/17 already decoded to string. Wire bytes:
-			// known string fields decode to string (invalid UTF-8 stays
-			// bytes so the round trip is exact); binary fields and
-			// unknown fields keep Uint8Array, no UTF-8 heuristic.
-			if (typeof value === "string") return value;
-			const bytes = value as Uint8Array;
-			if (spec?.binary || spec === undefined) return bytes;
-			try {
-				return utf8Decoder.decode(bytes);
-			} catch {
-				return bytes;
-			}
-		}
+		case ThriftType.STRING:
+			// Pseudo-types 16/17 already decoded to string.
+			return typeof value === "string" ? value : stringBytesToRaw(value as Uint8Array, spec);
 		case ThriftType.I32:
-			return spec?.struct !== undefined && isEnumSchema(spec.struct)
-				? enumName(spec.struct, value as number)
-				: value;
+			return enumToRaw(value as number, spec);
 		case ThriftType.BOOL:
 		case ThriftType.BYTE:
 		case ThriftType.I16:
@@ -1755,26 +1764,12 @@ function readRawValue(
 				entries,
 			);
 		}
-		case ThriftType.STRING: {
-			const bytes = proto.readBinary();
-			// Known string fields decode to string (invalid UTF-8 stays
-			// bytes so the round trip is exact); binary fields and
-			// unknown fields keep Uint8Array, no UTF-8 heuristic.
-			if (spec?.binary || spec === undefined) return bytes;
-			try {
-				return utf8Decoder.decode(bytes);
-			} catch {
-				return bytes;
-			}
-		}
+		case ThriftType.STRING:
+			return stringBytesToRaw(proto.readBinary(), spec);
 		case ThriftType.I64:
 			return proto.readI64();
-		case ThriftType.I32: {
-			const value = proto.readI32();
-			return spec?.struct !== undefined && isEnumSchema(spec.struct)
-				? enumName(spec.struct, value)
-				: value;
-		}
+		case ThriftType.I32:
+			return enumToRaw(proto.readI32(), spec);
 		case ThriftType.BOOL:
 			return proto.readBool();
 		case ThriftType.BYTE:

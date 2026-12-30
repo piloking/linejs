@@ -3,7 +3,7 @@
  * Run: node packages/linejs/base/thrift/object/bench.ts
  * (Node 24 type stripping; not part of the test suite.)
  */
-import { Protocols } from "../readwrite/declares.ts";
+import { Protocols, type NestedArray } from "../readwrite/declares.ts";
 import { writeStruct } from "../readwrite/write.ts";
 import { decodeStruct, type StructOf } from "./mod.ts";
 
@@ -20,7 +20,7 @@ const nested = [
 	[11, 17, "preview"],
 	[13, 18, [11, 11, { KEY1: "v1", KEY2: "v2", KEY3: "v3" }]],
 	[11, 21, "related-id"],
-] as never;
+] as NestedArray;
 const bytes = writeStruct(nested, Protocols[4]);
 const plain = {
 	from: "u1234567890abcdef",
@@ -56,19 +56,24 @@ const messages: StructOf<"Message">[] = Array.from({ length: 50 }, () =>
 ) as StructOf<"Message">[];
 const plains = Array.from({ length: 50 }, () => ({ ...plain }));
 
-// DTO-style read: 12 fields x 50 messages.
+// DTO-style read: the same 12 fields x 50 messages on both sides;
+// the struct side reads through fname accessors only.
 bench("plain DTO read 50x12 fields", 2000, () => {
 	let sum = 0;
 	for (const p of plains) {
 		sum +=
 			p.from.length +
 			p.to.length +
+			p.toType.length +
 			p.id.length +
 			Number(p.createdTime % 1000n) +
+			Number(p.deliveredTime % 1000n) +
 			p.text.length +
+			(p.hasContent ? 1 : 0) +
+			p.contentType.length +
 			p.contentPreview.length +
-			p.relatedMessageId.length +
-			(p.hasContent ? 1 : 0);
+			Object.keys(p.contentMetadata).length +
+			p.relatedMessageId.length;
 	}
 	return sum;
 });
@@ -78,12 +83,16 @@ bench("struct DTO read 50x12 fields", 2000, () => {
 		sum +=
 			(m.from?.length ?? 0) +
 			(m.to?.length ?? 0) +
+			(String(m.toType ?? "").length) +
 			(m.id?.length ?? 0) +
 			Number((m.createdTime ?? 0n) % 1000n) +
+			Number((m.deliveredTime ?? 0n) % 1000n) +
 			(m.text?.length ?? 0) +
-			((m.$get("contentPreview") as string)?.length ?? 0) +
-			((m.$get("relatedMessageId") as string)?.length ?? 0) +
-			(m.hasContent ? 1 : 0);
+			(m.hasContent ? 1 : 0) +
+			String(m.contentType ?? "").length +
+			(m.contentPreview?.length ?? 0) +
+			(m.contentMetadata?.size ?? 0) +
+			(m.relatedMessageId?.length ?? 0);
 	}
 	return sum;
 });

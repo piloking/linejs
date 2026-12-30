@@ -338,3 +338,9 @@ test("tmc — corrupt input throws (trailing, truncated, bad table index)", () =
 		TMoreCompactProtocol.decode(Uint8Array.from([0x82, 0x21, 0x00, 0x04, 0x73, 0x79, 0x6e, 0x63])),
 	);
 });
+
+// Audit A-23: bitmap fid beyond i16 must not decode (it would
+// truncate on compact/binary re-encode).
+test("tmc rejects fid beyond i16", () => {
+	assert.throws(() => TMoreCompactProtocol.decode(encodeTmc([[40000, 8, 1]])), /fid out of range/);
+});

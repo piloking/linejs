@@ -14,6 +14,8 @@ for (const value of [true, false]) {
 			[2, 12, value],
 		);
 		const wire = encodeStruct(order, Protocols[4]);
-		assert.deepEqual(Boolean(decodeStruct(wire, "PurchaseOrder", Protocols[4]).$get(12)), value);
+		const decoded = decodeStruct(wire, "PurchaseOrder", Protocols[4]);
+		assert.strictEqual(decoded.$get(12), value);
+		assert.strictEqual(decoded.enableLinePointAutoExchange, value);
 	});
 }

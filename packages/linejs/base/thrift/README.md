@@ -1,47 +1,31 @@
-# Thrift read/write and rename
+# Thrift layer
 
-## How to use
+v4: thrift values are `ThriftStruct` instances (see
+[`object/README.md`](./object/README.md)). The plain-object read /
+rename path and the generated `struct.ts` writers are deleted.
 
 ```ts
-import * as thrift from "thrift";
-import { Thrift } from "./mod.ts";
+import {
+	createStruct,
+	decodeMessage,
+	encodeMessage,
+	Protocols,
+} from "@evex-dev/linejs/thrift";
 
-const thriftFile = `
-struct test_arg {
-    1: testRequest request;
-}
-
-struct testRequest {
-    1: string testText;
-}
-
-struct test_result {
-    0: testResponse success;
-}
-
-struct testResponse {
-    1: string text;
-    2: i32 num;
-}
-`;
-
-const client = new Thrift();
-
-parser.add_def(thriftFile);
-
-const reqdata: Uint8Array = client.writeThrift(
-	[[12, 1, [[11, 1, "text"]]]],
-	"test",
-	thrift.TCompactProtocol,
-);
-
-const response = await fetch("https://example.com/api/", {
-	body: reqdata,
-	method: "POST",
-});
-
-const resdata = client.rename_data(client.readThrift(new Uint8Array(await response.arrayBuffer())));
-
-console.log(resdata.data);
-// { "text" : "~" , "num" : ~ }
+const req = createStruct("Message", { text: "hi", toType: "USER" });
+const bytes = encodeMessage(req, "sendMessage", Protocols[4]);
+const res = decodeMessage(responseBytes, "sendMessage_result", Protocols[4]);
+res.data.$fields(); // wire order, unknown fids/ttypes retained
 ```
+
+Layout:
+
+- `object/mod.ts` — `ThriftStruct` / `ThriftList` / `ThriftMap`,
+  schema-driven decode (compact/binary/TMoreCompact), envelope
+  storage form, plain init conversion.
+- `readwrite/protocol.ts` — in-house TBinary/TCompact protocols.
+- `readwrite/write.ts` — NestedArray writer (low-level, hand-built
+  payloads).
+- `readwrite/tmc.ts` — TMoreCompact decoder (decode only).
+- `readwrite/declares.ts` — `Protocols`, `NestedArray`, message
+  header generation.
