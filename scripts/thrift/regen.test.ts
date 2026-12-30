@@ -33,9 +33,11 @@ const linejsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
  *  `packages/linejs` so relative paths keep their usual meaning; the fmt
  *  settings themselves come from the workspace root. */
 async function vpFmt(paths: string[]): Promise<void> {
+	// Prefer the workspace-local vp binary; pnpm may not be on PATH.
+	const localVp = join(linejsRoot, "node_modules/.bin/vp");
 	const result = spawnSync(
-		process.platform === "win32" ? "pnpm.cmd" : "pnpm",
-		["exec", "vp", "fmt", ...paths, "--write"],
+		localVp,
+		["fmt", ...paths, "--write"],
 		{
 			cwd: resolve(linejsRoot, "packages/linejs"),
 			encoding: "utf8",
@@ -43,7 +45,7 @@ async function vpFmt(paths: string[]): Promise<void> {
 	);
 	if (result.error) throw result.error;
 	if (result.status !== 0) {
-		throw new Error(`vp fmt failed: ${result.stderr ?? ""}`);
+		throw new Error(`vp fmt failed: ${result.stdout ?? ""}\n${result.stderr ?? ""}`);
 	}
 }
 
