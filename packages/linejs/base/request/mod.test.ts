@@ -416,3 +416,63 @@ test("request — EXCEPTION mtype surfaces as TApplicationException", async () =
 	assert.include(error.message, "Unrecognized type 0");
 	assert.notInclude(error.message, "liffException");
 });
+
+test("request — MUST_REFRESH after refresh throws instead of returning undefined", async () => {
+	const body = writeThrift([[12, 1, [[8, 1, 119]]]], "getProfile", Protocols[4]);
+	let calls = 0;
+	let refreshes = 0;
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: () => {
+			calls++;
+			return Promise.resolve(new Response(new Uint8Array(body)));
+		},
+	});
+	await base.storage.set("refreshToken", "rt");
+	base.auth.tryRefreshToken = async () => {
+		refreshes++;
+	};
+	const error = await assertRejects(() =>
+		base.request.request([], "getProfile", 4, true, "/S4", {}, 30_000, { retry: false }),
+	);
+	assert.include(error.message, "MUST_REFRESH_V3_TOKEN after refresh");
+	assert.deepEqual(calls, 2);
+	assert.deepEqual(refreshes, 1);
+});
+
+test("request — NOT_AUTHORIZED_DEVICE clears the token and emits end", async () => {
+	const body = writeThrift([[12, 1, [[8, 1, 8]]]], "getProfile", Protocols[4]);
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: () => Promise.resolve(new Response(new Uint8Array(body))),
+	});
+	base.authToken = "token";
+	let ends = 0;
+	base.on("end", () => ends++);
+	await assertRejects(() => base.request.request([], "getProfile", 4, true, "/S4"));
+	assert.deepEqual(base.authToken, undefined);
+	assert.deepEqual(ends, 1);
+});
+
+test("request — logs redact tokens and a throwing log listener is harmless", async () => {
+	const body = writeThrift([[11, 0, "ok"]], "getProfile", Protocols[4]);
+	const base = new BaseClient({
+		device: "DESKTOPWIN",
+		fetch: () =>
+			Promise.resolve(
+				new Response(new Uint8Array(body), {
+					headers: { "x-line-next-access": "NEXT-SECRET" },
+				}),
+			),
+	});
+	base.authToken = "ACCESS-SECRET";
+	const logs: string[] = [];
+	base.on("log", (log) => logs.push(JSON.stringify(log, BaseClient.jsonReplacer)));
+	base.on("log", () => {
+		throw new Error("listener boom");
+	});
+	assert.deepEqual(await base.request.request([], "getProfile", 4, true, "/S4"), "ok");
+	const joined = logs.join("\n");
+	assert.notInclude(joined, "ACCESS-SECRET");
+	assert.notInclude(joined, "NEXT-SECRET");
+});

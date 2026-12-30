@@ -103,10 +103,8 @@ export class RelationService implements BaseService {
 		trackingMetaType?: number;
 		trackingMetaHint?: string;
 	}): Promise<LINETypes.addFriendByMid_result["success"]> {
-		const { mid, reference, trackingMetaType, trackingMetaHint } = {
-			trackingMetaType: 5,
-			...options,
-		};
+		const { mid, reference, trackingMetaHint } = options;
+		const trackingMetaType = options.trackingMetaType ?? 5;
 		return await this.client.request.request(
 			[
 				[
@@ -202,4 +200,11 @@ export class RelationService implements BaseService {
 			trackingMetaHint: options.phone,
 		});
 	}
+}
+
+function requireMid(value: unknown, field: string): string {
+	if (typeof value !== "string" || !value) {
+		throw new Error(`relation lookup returned no ${field}`);
+	}
+	return value;
 }

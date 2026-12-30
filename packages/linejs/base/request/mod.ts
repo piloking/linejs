@@ -43,9 +43,6 @@ export interface RequestOptions {
 }
 
 /**
- * Request Client
- */
-/**
  * @class RequestClient
  * @description A client for making requests to the LINE API.
  *
@@ -89,7 +86,16 @@ export class RequestClient {
 		"/CH3": "ChannelException",
 		"/CH4": "ChannelException",
 		"/SQ1": "SquareException",
+		"/SQLV1": "SquareException",
 		"/LIFF1": "LiffException",
+		"/AS4": "AuthException",
+		"/EXT/auth/tokenrefresh/v1": "AccessTokenRefreshException",
+		"/ACCT/authfactor/eap/v1": "AccountEapConnectException",
+		"/EXT/auth/feature-user/api/primary/password/update": "PasswordUpdateException",
+		"/SHOPA": "ShopException",
+		"/BP1": "BotException",
+		"/RE4": "TalkException",
+		"/V4": "OaChatException",
 		"/api/v3p/rs": "TalkException",
 		"/api/v4p/rs": "TalkException",
 		"/api/v3/TalkService.do": "TalkException",
@@ -226,7 +232,7 @@ export class RequestClient {
 	 * @param {string} [overrideMethod="POST"] - The method of the request.
 	 * @param {boolean | string} [parse=true] - Whether to parse the response.
 	 * @param {boolean} [isReRequest=false] - Is Re-Request.
-	 * @param {number} [timeout=this.timeOutMs] - The timeout milliseconds of the request.
+	 * @param {number} [timeout]  - The timeout milliseconds of the request.
 	 * @returns {Promise<ParsedThrift>} The response.
 	 * @throws {InternalError} If the request fails or timeout.
 	 */
@@ -243,6 +249,7 @@ export class RequestClient {
 		signal?: AbortSignal,
 	): Promise<ParsedThrift> {
 		throwIfAborted(signal);
+		const pathKey = path.split("?")[0];
 		const protocol = Protocols[protocolType];
 		this.#syncEndpointFromField();
 		const host = this.endpoint;
@@ -252,8 +259,9 @@ export class RequestClient {
 			...appendHeaders,
 		};
 
+		// The argument value is not logged: login/refresh arguments
+		// carry secrets and log listeners are user code.
 		this.client.log("writeThrift", {
-			value,
 			methodName,
 			protocolType,
 		});
@@ -264,7 +272,7 @@ export class RequestClient {
 			methodName,
 			path: `https://${this.endpoint}${path}`,
 			method: overrideMethod,
-			headers,
+			headers: redactHeaders(headers),
 			timeout,
 			body: Trequest,
 		});
@@ -277,8 +285,7 @@ export class RequestClient {
 			method: overrideMethod,
 			headers,
 			signal: fetchSignal(),
-			// @ts-expect-error: will fix cuz typescript version change
-			body: Trequest,
+			body: Trequest as BodyInit,
 		});
 		let response: Response;
 		const useEncrypted = this.shouldUseLegyEncryptedRequest(path, headers);
@@ -303,8 +310,7 @@ export class RequestClient {
 						method: overrideMethod,
 						headers,
 						signal: fetchSignal(),
-						// @ts-expect-error: will fix cuz typescript version change
-						body: Trequest,
+						body: Trequest as BodyInit,
 					}),
 				);
 			}
@@ -336,7 +342,9 @@ export class RequestClient {
 		const body = await response.arrayBuffer();
 		const parsedBody = new Uint8Array(body);
 		this.client.log("response", {
-			...response,
+			status: response.status,
+			statusText: response.statusText,
+			headers: redactHeaders(Object.fromEntries(response.headers)),
 			parsedBody,
 			methodName,
 		});
@@ -386,12 +394,12 @@ export class RequestClient {
 			hasError = true;
 		}
 		if (parse === true) {
-			this.client.thrift.rename_data(res, square.includes(path));
+			this.client.thrift.rename_data(res, square.includes(pathKey));
 		} else if (typeof parse === "string") {
 			res.data.success = this.client.thrift.rename_thrift(parse, res.data[0]);
 			delete res.data[0];
 			if (res.data[1]) {
-				const structName = RequestClient.EXCEPTION_TYPES[path] || "TalkException";
+				const structName = RequestClient.EXCEPTION_TYPES[pathKey] || "TalkException";
 				if (structName) {
 					res.data.e = this.client.thrift.rename_thrift(structName, res.data[1]);
 				} else {
@@ -403,7 +411,7 @@ export class RequestClient {
 			res.data.success = res.data[0];
 			delete res.data[0];
 			if (res.data[1]) {
-				const structName = RequestClient.EXCEPTION_TYPES[path] || "TalkException";
+				const structName = RequestClient.EXCEPTION_TYPES[pathKey] || "TalkException";
 				if (structName) {
 					res.data.e = this.client.thrift.rename_thrift(structName, res.data[1]);
 				} else {
@@ -423,6 +431,10 @@ export class RequestClient {
 			(await this.client.storage.get("refreshToken")),
 		);
 
+		if (res.data.e?.code === "NOT_AUTHORIZED_DEVICE" && !isRefresh) {
+			delete this.client.authToken;
+			this.client.emit("end", this.client.profile);
+		}
 		if (res.data.e && !isRefresh) {
 			throw attachHttpInfo(
 				new InternalError(
@@ -435,10 +447,6 @@ export class RequestClient {
 			);
 		}
 		if (hasError && !isRefresh) {
-			if (res.data.e?.code === "NOT_AUTHORIZED_DEVICE") {
-				delete this.client.authToken;
-				this.client.emit("end", this.client.profile!);
-			}
 			throw attachHttpInfo(
 				new InternalError(
 					"RequestError",
@@ -450,6 +458,17 @@ export class RequestClient {
 			);
 		}
 
+		if (isRefresh && isReRequest) {
+			throw attachHttpInfo(
+				new InternalError(
+					"RequestError",
+					`Request internal failed, ${methodName}(${path}) -> MUST_REFRESH_V3_TOKEN after refresh`,
+					res.data.e,
+				),
+				response.status,
+				retryAfterMs,
+			);
+		}
 		if (isRefresh && !isReRequest) {
 			throwIfAborted(signal);
 			await this.client.auth.tryRefreshToken();
@@ -536,4 +555,16 @@ function isLegyTalkPath(path: string): boolean {
 		path === "/CA5" ||
 		path === "/ECA5"
 	);
+}
+
+/** Copy of headers with credential values replaced, for logging. */
+function redactHeaders(headers: Record<string, string | undefined>): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const [key, value] of Object.entries(headers)) {
+		if (value === undefined) continue;
+		out[key] = /^(x-line-access|x-line-next-access|x-lt|x-lcs|authorization)$/i.test(key)
+			? "[AuthToken]"
+			: value;
+	}
+	return out;
 }
