@@ -78,9 +78,9 @@ export interface CachedManagerHooks<T, Raw extends ThriftStructLike> {
 	/** entityがpartialか。fetch要否・永続化可否・partial上書き防止に使う。 */
 	isPartial?(entity: T): boolean;
 	/**
-	 * cache適用後の永続化。`_add` は同期APIなので完了は待たない
-	 * (fire-and-forget)。設計 §7 の「storage書き込み後にイベント」は
-	 * cache適用+書き込み開始までを保証し、完了待ちはしない。
+	 * cache適用後の永続化。`_add` は同期APIなので完了は待たないが、同一IDの書き込みは
+	 * 直列化され、削除はキュー済みputの後に実行される。完了待ちは
+	 * `flush()`。イベントは書き込み開始後に出る。
 	 * 失敗 (同期throw・reject) は `onPersistError` へ渡す。
 	 */
 	onPersist?(entity: T, raw: Raw): Promise<void> | void;
@@ -119,6 +119,7 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 > {
 	readonly cache: Collection<string, T> = new Collection();
 	readonly #hooks: CachedManagerHooks<T, Raw>;
+	#persistChains = new Map<string, Promise<void>>();
 
 	constructor(hooks: CachedManagerHooks<T, Raw>) {
 		super();
@@ -170,7 +171,7 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 			const oldSnapshot = this.#snapshot(existing);
 			const changed = this.#hooks.patch(existing, raw, { partial });
 			if (!this.#isPartial(existing, partial)) {
-				this.#persist(existing, raw);
+				this.#persist(id, existing, raw);
 			}
 			if (changed.size > 0) {
 				this.emit("update", oldSnapshot, existing, changed);
@@ -183,7 +184,7 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 		}
 		this.cache.set(id, entity);
 		if (!this.#isPartial(entity, partial)) {
-			this.#persist(entity, raw);
+			this.#persist(id, entity, raw);
 		}
 		this.emit("create", entity);
 		return entity;
@@ -212,6 +213,9 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 		}
 		this.emit("delete", entity);
 		try {
+			// A queued put for this id must land before the delete, or a
+			// slow backend could resurrect the record after unsend/evict.
+			await this.#persistChains.get(id)?.catch(() => {});
 			await this.#hooks.onDeletePersist?.(id, entity);
 		} finally {
 			// storage削除が失敗してもcacheからは除去する (失敗は伝播する)。
@@ -308,14 +312,42 @@ export class CachedManager<T, Raw extends ThriftStructLike> extends TypedEventEm
 		return Object.assign(Object.create(Object.getPrototypeOf(entity)), entity) as T;
 	}
 
-	#persist(entity: T, raw: Raw): void {
-		try {
-			const result = this.#hooks.onPersist?.(entity, raw);
-			result?.catch((error: unknown) => {
+	/** Wait for all queued persistence writes to settle. */
+	async flush(): Promise<void> {
+		await Promise.allSettled([...this.#persistChains.values()]);
+	}
+
+	#persist(id: string, entity: T, raw: Raw): void {
+		const start = (): Promise<void> | undefined => {
+			try {
+				const result = this.#hooks.onPersist?.(entity, raw);
+				if (!result) return undefined;
+				return result.catch((error: unknown) => {
+					this.#hooks.onPersistError?.(error, entity);
+				});
+			} catch (error) {
 				this.#hooks.onPersistError?.(error, entity);
+				return undefined;
+			}
+		};
+		const previous = this.#persistChains.get(id);
+		if (!previous) {
+			const run = start();
+			if (!run) return;
+			this.#persistChains.set(id, run);
+			void run.finally(() => {
+				if (this.#persistChains.get(id) === run) this.#persistChains.delete(id);
 			});
-		} catch (error) {
-			this.#hooks.onPersistError?.(error, entity);
+			return;
 		}
+		const run = previous
+			.catch(() => {})
+			.then(async () => {
+				await start();
+			});
+		this.#persistChains.set(id, run);
+		void run.finally(() => {
+			if (this.#persistChains.get(id) === run) this.#persistChains.delete(id);
+		});
 	}
 }

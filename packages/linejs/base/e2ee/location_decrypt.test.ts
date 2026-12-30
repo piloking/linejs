@@ -2,6 +2,7 @@ import { assert, test } from "vite-plus/test";
 import { bytesToBase64 } from "../core/bytes.ts";
 import { Buffer } from "node:buffer";
 import { E2EE } from "./mod.ts";
+import { assertRejects } from "../../test/assert.ts";
 
 /** Verifies the envelope arguments that reach `decryptE2EEMessageV2` when
  *  decrypting a LOCATION message: the AAD content type must be the numeric
@@ -108,8 +109,14 @@ function makeFakeMessage(opts: {
 }
 
 test("decryptE2EELocationMessage — received: numeric AAD contentType + peer key selected", async () => {
-	const oldKey = { privKey: "AAAA", pubKey: "BBBB" };
-	const newKey = { privKey: "CCCC", pubKey: "DDDD" };
+	const oldKey = {
+		privKey: "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=",
+		pubKey: "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=",
+	};
+	const newKey = {
+		privKey: "Q0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0M=",
+		pubKey: "REREREREREREREREREREREREREREREREREREREREREQ=",
+	};
 	const { e2ee, seen, byIdLookups, localPubKeyLookups } = makeE2EE({
 		keysByKeyId: { "9": oldKey, "11": newKey },
 		latestKey: newKey,
@@ -134,8 +141,14 @@ test("decryptE2EELocationMessage — received: numeric AAD contentType + peer ke
 });
 
 test("decryptE2EELocationMessage — sent: isSelf derived from from-mid", async () => {
-	const key7 = { privKey: "AAAA", pubKey: "BBBB" };
-	const key11 = { privKey: "CCCC", pubKey: "DDDD" };
+	const key7 = {
+		privKey: "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=",
+		pubKey: "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI=",
+	};
+	const key11 = {
+		privKey: "Q0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0M=",
+		pubKey: "REREREREREREREREREREREREREREREREREREREREREQ=",
+	};
 	const { e2ee, seen, byIdLookups, localPubKeyLookups } = makeE2EE({
 		keysByKeyId: { "7": key7, "11": key11 },
 		latestKey: key11,
@@ -157,8 +170,11 @@ test("decryptE2EELocationMessage — sent: isSelf derived from from-mid", async 
 	assert.deepEqual(localPubKeyLookups, [["u-them", 11]]);
 });
 
-test("decryptE2EELocationMessage — falls back to latest key on by-id miss", async () => {
-	const latestKey = { privKey: "ZZZZ", pubKey: "YYYY" };
+test("decryptE2EELocationMessage — by-id miss is NoE2EEKey, no latest-key fallback", async () => {
+	const latestKey = {
+		privKey: "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=",
+		pubKey: "WVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVlZWVk=",
+	};
 	const { e2ee, seen, byIdLookups } = makeE2EE({
 		keysByKeyId: {}, // empty by-id store
 		latestKey,
@@ -169,10 +185,7 @@ test("decryptE2EELocationMessage — falls back to latest key on by-id miss", as
 		from: "u-them",
 		to: "u-self",
 	});
-	await e2ee.decryptE2EELocationMessage(msg);
-	assert.isOk(byIdLookups.includes("9"));
-	assert.deepEqual(
-		Buffer.from(latestKey.privKey, "base64").toString("base64"),
-		bytesToBase64(seen.privK!),
-	);
+	await assertRejects(() => e2ee.decryptE2EELocationMessage(msg));
+	assert.isOk(byIdLookups.includes("9") || byIdLookups.includes("u-self:9"));
+	assert.equal(seen.privK, null);
 });

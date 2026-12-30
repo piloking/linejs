@@ -2,20 +2,16 @@ import type { LooseType } from "../types.ts";
 
 export interface Storage {
 	Key: string;
-	// Plain JSON-shaped values only. Backends differ beyond that:
-	// FileStorage persists JSON and rejects non-plain values
-	// (bigint/Uint8Array/Map/class instances) instead of degrading
-	// them to `{}`; MemoryStorage deep-copies plain data on set/get
-	// so references are not shared. Callers must not JSON-stringify
+	// Plain JSON-shaped values only: bigint, Map, Uint8Array and
+	// ThriftStruct values are NOT representable in every backend
+	// (structured clone in IndexedDB/memory, JSON in file) and
+	// must be encoded (e.g. base64 / envelope) by the caller.
+	// FileStorage rejects non-plain values instead of degrading
+	// them to `{}`; MemoryStorage deep-copies on set/get so
+	// references are not shared. Callers must not JSON-stringify
 	// objects before set(). Arrays are included for list-shaped
 	// values (e.g. sync state).
-	Value:
-		| string
-		| number
-		| boolean
-		| null
-		| Record<string | number, LooseType>
-		| LooseType[];
+	Value: string | number | boolean | null | Record<string | number, LooseType> | LooseType[];
 }
 
 /**
@@ -52,7 +48,14 @@ export abstract class BaseStorage {
 	public abstract clear(): Promise<void>;
 
 	/**
-	 * @description Migrate all data to another storage.
+	 * @description Migrate all data to another storage. The target is
+	 * cleared first so stale keys from another account cannot survive.
+	 * Not atomic: a failure mid-migrate leaves a partial copy.
 	 */
 	public abstract migrate(storage: BaseStorage): Promise<void>;
+
+	/** All KV entries, where the backend can enumerate them. */
+	public getAll?():
+		| Promise<Record<Storage["Key"], Storage["Value"]>>
+		| Record<Storage["Key"], Storage["Value"]>;
 }

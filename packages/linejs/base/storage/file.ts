@@ -28,14 +28,17 @@ function parseData(text: string, filePath: string): Data {
  * would silently degrade to `{}` or throw inside JSON.stringify;
  * reject them up front instead (audit base #17).
  */
-function assertJsonValue(value: unknown, where: string): void {
+function assertJsonValue(value: unknown, where: string, seen = new Set<object>()): void {
 	if (value === null || typeof value === "string" || typeof value === "boolean") return;
 	if (typeof value === "number") {
 		if (!Number.isFinite(value)) throw new TypeError(`FileStorage: ${where} is not finite`);
 		return;
 	}
 	if (Array.isArray(value)) {
-		value.forEach((item, i) => assertJsonValue(item, `${where}[${i}]`));
+		if (seen.has(value)) throw new TypeError(`FileStorage: ${where} is circular`);
+		seen.add(value);
+		value.forEach((item, i) => assertJsonValue(item, `${where}[${i}]`, seen));
+		seen.delete(value);
 		return;
 	}
 	if (typeof value === "object") {
@@ -45,15 +48,21 @@ function assertJsonValue(value: unknown, where: string): void {
 				`FileStorage: ${where} is not plain JSON data (${value.constructor?.name ?? "object"})`,
 			);
 		}
-		for (const [key, item] of Object.entries(value)) assertJsonValue(item, `${where}.${key}`);
+		if (seen.has(value)) throw new TypeError(`FileStorage: ${where} is circular`);
+		seen.add(value);
+		for (const [key, item] of Object.entries(value)) {
+			assertJsonValue(item, `${where}.${key}`, seen);
+		}
+		seen.delete(value);
 		return;
 	}
 	throw new TypeError(`FileStorage: ${where} has non-JSON type ${typeof value}`);
 }
 
 /**
- * @classdesc File Storage for LINE Client
- * @constructor
+ * File Storage for LINE Client. JSON object file; writes are atomic
+ * (temp file + rename) and errors propagate instead of overwriting
+ * existing data.
  */
 export class FileStorage extends BaseStorage {
 	private writeLock: Promise<void> = Promise.resolve();
@@ -90,7 +99,7 @@ export class FileStorage extends BaseStorage {
 	}
 
 	private writeSync(text: string): void {
-		const tmp = `${this.path}.tmp-${process.pid}-${this.tmpCounter++}`;
+		const tmp = `${this.path}.tmp-${process.pid}-${this.tmpCounter++}-${Math.random().toString(36).slice(2)}`;
 		try {
 			fs.writeFileSync(tmp, text, "utf-8");
 			fs.renameSync(tmp, this.path);
@@ -107,7 +116,7 @@ export class FileStorage extends BaseStorage {
 	private async writeAll(data: Data): Promise<void> {
 		// Atomic replace: a crash mid-write leaves the old file, not
 		// truncated JSON that the next constructor would reset.
-		const tmp = `${this.path}.tmp-${process.pid}-${this.tmpCounter++}`;
+		const tmp = `${this.path}.tmp-${process.pid}-${this.tmpCounter++}-${Math.random().toString(36).slice(2)}`;
 		try {
 			await fs.promises.mkdir(path.dirname(path.resolve(this.path)), { recursive: true });
 			await fs.promises.writeFile(tmp, JSON.stringify(data), "utf-8");
@@ -117,7 +126,6 @@ export class FileStorage extends BaseStorage {
 			throw error;
 		}
 	}
-
 	private async withLock<T>(fn: () => Promise<T>): Promise<T> {
 		let resolve!: () => void;
 		const next = new Promise<void>((r) => {
@@ -132,7 +140,6 @@ export class FileStorage extends BaseStorage {
 			resolve();
 		}
 	}
-
 	public async set(key: Storage["Key"], value: Storage["Value"]): Promise<void> {
 		assertJsonValue(value, `value for "${key}"`);
 		await this.withLock(async () => {
@@ -141,12 +148,9 @@ export class FileStorage extends BaseStorage {
 			await this.writeAll(data);
 		});
 	}
-
 	public async get(key: Storage["Key"]): Promise<Storage["Value"] | undefined> {
-		const data = await this.getAll();
-		return data[key];
+		return (await this.getAll())[key];
 	}
-
 	public async delete(key: Storage["Key"]): Promise<void> {
 		await this.withLock(async () => {
 			const data = await this.getAll();
@@ -154,7 +158,6 @@ export class FileStorage extends BaseStorage {
 			await this.writeAll(data);
 		});
 	}
-
 	public async clear(): Promise<void> {
 		await this.withLock(async () => {
 			await this.writeAll({});
@@ -177,8 +180,7 @@ export class FileStorage extends BaseStorage {
 
 	public async migrate(storage: BaseStorage): Promise<void> {
 		const kv = await this.getAll();
-		for (const [key, value] of Object.entries(kv)) {
-			await storage.set(key, value);
-		}
+		await storage.clear();
+		for (const [key, value] of Object.entries(kv)) await storage.set(key, value);
 	}
 }

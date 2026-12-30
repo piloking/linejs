@@ -208,8 +208,9 @@ function cacheStorageSuite(name: string, make: () => CacheBaseStorage): void {
 			await storage.putMany("messages", MESSAGES);
 
 			const kvOnly = new MemoryStorage();
-			await storage.migrate(kvOnly);
-			assert.strictEqual(await kvOnly.get("cert"), "abc");
+			// Cache records must not be silently dropped.
+			await assertRejects(storage.migrate(kvOnly));
+			assert.strictEqual(await kvOnly.get("cert"), undefined);
 
 			const cacheTarget = new MemoryCacheStorage();
 			await storage.migrate(cacheTarget);
