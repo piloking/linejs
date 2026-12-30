@@ -42,18 +42,18 @@ test("decodeMpKey rejects wrong length", () => {
 	assert.deepEqual(threw, true);
 });
 
-test("decodeStnpkPublicKey extracts a trailing uncompressed SEC1 point", () => {
-	const spkiLike = new Uint8Array(91);
-	spkiLike[0] = 0x30;
-	spkiLike[spkiLike.length - 65] = 0x04;
-	for (let i = spkiLike.length - 64; i < spkiLike.length; i++) {
-		spkiLike[i] = i & 0xff;
-	}
-	const b64 = btoa(String.fromCharCode(...spkiLike));
-	const key = decodeStnpkPublicKey(b64);
+test("decodeStnpkPublicKey parses a real EC SPKI and rejects RSA", async () => {
+	const { generateKeyPairSync } = await import("node:crypto");
+	const ec = generateKeyPairSync("ec", { namedCurve: "P-256" });
+	const spki = ec.publicKey.export({ type: "spki", format: "der" });
+	const key = decodeStnpkPublicKey(Buffer.from(spki).toString("base64"));
 	assert.deepEqual(key.length, 65);
 	assert.deepEqual(key[0], 0x04);
-	assert.deepEqual(key, spkiLike.subarray(spkiLike.length - 65));
+	const rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
+	const rsaSpki = rsa.publicKey.export({ type: "spki", format: "der" });
+	assert.throws(() => decodeStnpkPublicKey(Buffer.from(rsaSpki).toString("base64")));
+	// base64url without padding is accepted for mpkey.
+	assert.deepEqual(decodeMpKey(Buffer.alloc(33, 2).toString("base64url")).length, 33);
 });
 
 test("ECDH roundtrip — two parties get the same shared secret", () => {

@@ -144,6 +144,9 @@ export interface PlanetTransportOpts {
 	preferIpv6?: boolean;
 	/** @deprecated Ignored: registration requires the final relay answer. */
 	groupDataSessionAfterProvisional?: boolean;
+	/**
+	 * @internal Test hook. Receives plaintext; never set in production.
+	 */
 	wireSend?: (
 		packet: Uint8Array,
 		endpoint: {
@@ -292,14 +295,31 @@ function audioMediaKeyMode(mode: MediaKdfMode): Exclude<PlanetMediaKeyMode, "aut
 	return `audio-${mode}` as Exclude<PlanetMediaKeyMode, "auto">;
 }
 
+function parseCommParam(commParam: string | undefined): { mpkey?: string } {
+	try {
+		return JSON.parse(commParam || "{}");
+	} catch {
+		throw new Error("CallRoute.commParam is not valid JSON");
+	}
+}
+
+function checkRouteFields(host: string | undefined, port: number | undefined, token: string | undefined) {
+	if (!host?.split(",")[0]?.trim()) throw new Error("CallRoute.voipAddress missing");
+	if (!port || !Number.isInteger(port) || port < 1 || port > 65535) {
+		throw new Error("CallRoute.voipUdpPort invalid");
+	}
+	if (!token) throw new Error("CallRoute token missing");
+}
+
 function parseRoute(r: IncomingCallRoute & { stid?: string; stnpk?: string }): CallRouteParsed {
-	const commParam = JSON.parse(r.commParam || "{}");
+	checkRouteFields(r.voipAddress, r.voipUdpPort, r.fromToken);
+	const commParam = parseCommParam(r.commParam);
 	const mpkeyB64 = commParam.mpkey;
 	if (!mpkeyB64) throw new Error("CallRoute.commParam.mpkey missing");
 	return {
-		cscfHost: r.voipAddress!.split(",")[0],
+		cscfHost: r.voipAddress!.split(",")[0]!.trim(),
 		cscfPort: r.voipUdpPort!,
-		cscfHost6: r.voipAddress6?.split(",")[0],
+		cscfHost6: r.voipAddress6?.split(",")[0]?.trim() || undefined,
 		peerPub: decodeMpKey(mpkeyB64),
 		toMid: r.toMid!,
 		fromToken: r.fromToken!,
@@ -311,13 +331,14 @@ function parseRoute(r: IncomingCallRoute & { stid?: string; stnpk?: string }): C
 }
 
 function parseGroupRoute(r: LINETypes.GroupCallRoute): CallRouteParsed {
-	const commParam = JSON.parse(r.commParam || "{}");
+	checkRouteFields(r.voipAddress, r.voipUdpPort, r.token);
+	const commParam = parseCommParam(r.commParam);
 	const mpkeyB64 = commParam.mpkey;
 	if (!mpkeyB64) throw new Error("GroupCallRoute.commParam.mpkey missing");
 	return {
-		cscfHost: r.voipAddress.split(",")[0],
-		cscfPort: r.voipUdpPort,
-		cscfHost6: r.voipAddress6?.split(",")[0],
+		cscfHost: r.voipAddress!.split(",")[0]!.trim(),
+		cscfPort: r.voipUdpPort!,
+		cscfHost6: r.voipAddress6?.split(",")[0]?.trim() || undefined,
 		peerPub: decodeMpKey(mpkeyB64),
 		toMid: r.hostMid ?? "",
 		fromToken: r.token,
@@ -328,7 +349,7 @@ function parseGroupRoute(r: LINETypes.GroupCallRoute): CallRouteParsed {
 		orionIp: r.orionAddress,
 		mixIp: r.polarisAddress,
 		mixPort: r.polarisUdpPort,
-		mediaHost: r.voipAddress.split(",")[0],
+		mediaHost: r.voipAddress.split(",")[0]!.trim(),
 		mediaPort: r.voipUdpPort,
 	};
 }
@@ -336,7 +357,10 @@ function parseGroupRoute(r: LINETypes.GroupCallRoute): CallRouteParsed {
 function isGroupRoute(
 	r: IncomingCallRoute | LINETypes.CallRoute | LINETypes.GroupCallRoute,
 ): r is LINETypes.GroupCallRoute {
-	return "token" in r && !("toMid" in r);
+	// Value-based: plain objects may omit fields, and ThriftStruct
+	// accessors exist regardless of whether the field is set.
+	const rec = r as { token?: string; toMid?: string };
+	return !!rec.token && !rec.toMid;
 }
 
 const HEADER_LEN = 6;
@@ -824,7 +848,6 @@ export class PlanetTransport implements CallTransport {
 	#bootstrapSeed?: Uint8Array;
 	#sendLabel = 0;
 	#callUuid?: string;
-	#callUuid16?: Uint8Array;
 	#localMediaOffer?: PlanetLocalMediaOffer;
 	#localMediaChanId = 1n;
 	#srtpSend?: SrtpCryptoContext;
@@ -847,8 +870,8 @@ export class PlanetTransport implements CallTransport {
 		timestamp: number;
 		index: number;
 	};
-	#rtpQueue: Uint8Array[] = [];
-	#rtpWaiters: Array<(packet: Uint8Array | null) => void> = [];
+	#rtpQueue: Array<{ wire: Uint8Array; source?: { host: string; port: number } }> = [];
+	#rtpWaiters: Array<(entry: { wire: Uint8Array; source?: { host: string; port: number } } | null) => void> = [];
 	#keepaliveTimer?: ReturnType<typeof setTimeout>;
 	#srcChanId = 1n;
 	#setupSent = false;
@@ -878,7 +901,21 @@ export class PlanetTransport implements CallTransport {
 	#rmtNonce = 0n;
 	#nonceLearned = false;
 
-	#pending: Array<(env: PlanetIncomingMessage | Error) => void> = [];
+	#pending: Array<{
+		pred?: (env: PlanetIncomingMessage) => boolean;
+		resolve: (env: PlanetIncomingMessage | Error) => void;
+	}> = [];
+	#connecting = false;
+	#inviteDone = false;
+	#answerDone = false;
+	#sendChain: Promise<void> = Promise.resolve();
+	#receiving = false;
+	#stableDeviceId = randomBase64(32);
+	#bootstrapSeen = new Set<string>();
+	#recvSeqSeen = new Set<number>();
+	#recvSeqMax = -1;
+	#sendCount = 0;
+	#autoReplySeen = new Set<string>();
 	#queued: PlanetIncomingMessage[] = [];
 
 	#endReason?: PlanetEndReason;
@@ -890,7 +927,15 @@ export class PlanetTransport implements CallTransport {
 	#incomingAbort?: () => void;
 
 	constructor(opts: PlanetTransportOpts) {
-		this.#opts = opts;
+		this.#opts = {
+			...opts,
+			credential: opts.credential ? copyBytes(opts.credential) : undefined,
+			features: opts.features?.map((feature) => copyBytes(feature)),
+			setupOffer: opts.setupOffer ? copyBytes(opts.setupOffer) : undefined,
+		};
+		if (opts.groupDataSessionAfterProvisional !== undefined) {
+			this.#debug({ type: "deprecated_opt_ignored", opt: "groupDataSessionAfterProvisional" });
+		}
 		this.#ended = new Promise((resolve) => {
 			this.#resolveEnded = resolve;
 		});
@@ -912,7 +957,7 @@ export class PlanetTransport implements CallTransport {
 		this.#rtpQueue = [];
 		this.#queued = [];
 		for (const waiter of this.#pending.splice(0)) {
-			waiter(callEndedError(reason));
+			waiter.resolve(callEndedError(reason));
 		}
 		for (const waiter of this.#rtpWaiters.splice(0)) waiter(null);
 		this.#resolveEnded(reason);
@@ -942,6 +987,20 @@ export class PlanetTransport implements CallTransport {
 	async connect(opts: {
 		route: IncomingCallRoute | LINETypes.CallRoute | LINETypes.GroupCallRoute;
 	}): Promise<void> {
+		if (this.#sock || this.#connecting) {
+			throw new Error("PlanetTransport: already connected/connecting");
+		}
+		this.#connecting = true;
+		try {
+			await this.#connectInner(opts);
+		} finally {
+			this.#connecting = false;
+		}
+	}
+
+	async #connectInner(opts: {
+		route: IncomingCallRoute | LINETypes.CallRoute | LINETypes.GroupCallRoute;
+	}): Promise<void> {
 		this.#incoming = undefined;
 		this.#rmtNonce = 0n;
 		this.#nonceLearned = false;
@@ -955,7 +1014,6 @@ export class PlanetTransport implements CallTransport {
 		this.#sessId = new Uint8Array(0);
 		this.#bootstrapSeed = newSessionId();
 		this.#sendLabel = crypto.getRandomValues(new Uint16Array(1))[0];
-		this.#callUuid16 = crypto.getRandomValues(new Uint8Array(16));
 		this.#callUuid = crypto.randomUUID();
 		this.#msgIdCounter = randomVarint2();
 		this.#tranSeq = randomNativeTranSeq();
@@ -968,6 +1026,13 @@ export class PlanetTransport implements CallTransport {
 		}
 		this.#nextSeq = randomInitialFrameSeq();
 		this.#setupSent = false;
+		this.#inviteDone = false;
+		this.#answerDone = false;
+		this.#bootstrapSeen.clear();
+		this.#recvSeqSeen.clear();
+		this.#recvSeqMax = -1;
+		this.#sendCount = 0;
+		this.#autoReplySeen.clear();
 		this.#groupJoined = false;
 		this.#groupDataSessionSent = false;
 		this.#groupAudioSsrc = undefined;
@@ -1040,12 +1105,18 @@ export class PlanetTransport implements CallTransport {
 					resolve();
 				});
 			});
-			sock.on("message", (buf, rinfo) =>
+			if (this.#closed) {
+				this.#sock = undefined;
+				await new Promise<void>((res) => sock.close(() => res()));
+				throw new Error("PlanetTransport closed during connect");
+			}
+			sock.on("message", (buf, rinfo) => {
+				if (this.#sock !== sock) return;
 				this.#onWire(new Uint8Array(buf), {
 					host: rinfo.address,
 					port: rinfo.port,
-				}),
-			);
+				});
+			});
 		}
 	}
 
@@ -1071,8 +1142,9 @@ export class PlanetTransport implements CallTransport {
 							? ((wire[8] << 24) | (wire[9] << 16) | (wire[10] << 8) | wire[11]) >>> 0
 							: undefined,
 				});
-				this.#updateRtpEndpointFromSource(source);
-				this.#enqueueRtp(wire);
+				// Endpoint learning happens in receive() only after
+				// SRTP authentication succeeds.
+				this.#enqueueRtp(wire, source);
 				return;
 			}
 			if (wire.length < HEADER_LEN + 16) {
@@ -1111,12 +1183,10 @@ export class PlanetTransport implements CallTransport {
 					head: bytesToHex(pt, 48),
 					decodeError: e instanceof Error ? e.message : String(e),
 				});
-				const w = this.#pending.shift();
-				if (w) w(incoming);
-				else this.#queued.push(incoming);
+				this.#deliverIncoming(incoming);
 				return;
 			}
-			this.#debug({ type: "plain_shape", outer: fieldShape(outer) });
+			if (this.#opts.debug) this.#debug({ type: "plain_shape", outer: fieldShape(outer) });
 			if (
 				outer.length === 1 &&
 				outer[0]?.value instanceof Uint8Array &&
@@ -1180,21 +1250,21 @@ export class PlanetTransport implements CallTransport {
 								?.length,
 						});
 					}
-					if (msg.mc.bodyTag === MC_MSG.DATA_REQ) {
+					if (msg.mc.bodyTag === MC_MSG.DATA_REQ && this.#autoReplyOnce("mc-data", msg)) {
 						void this.#sendMcDataRsp(
 							incoming as PlanetIncomingMessage & {
 								message: ReturnType<typeof decodePlanetMsg>;
 							},
 						).catch(() => {});
 					}
-					if (msg.mc.bodyTag === MC_MSG.JOIN_REQ) {
+					if (msg.mc.bodyTag === MC_MSG.JOIN_REQ && this.#autoReplyOnce("mc-join", msg)) {
 						void this.#sendMcJoinRsp(
 							incoming as PlanetIncomingMessage & {
 								message: ReturnType<typeof decodePlanetMsg>;
 							},
 						).catch(() => {});
 					}
-					if (msg.mc.bodyTag === MC_MSG.CHANGE_REQ) {
+					if (msg.mc.bodyTag === MC_MSG.CHANGE_REQ && this.#autoReplyOnce("mc-change", msg)) {
 						void this.#sendMcChangeRsp(
 							incoming as PlanetIncomingMessage & {
 								message: ReturnType<typeof decodePlanetMsg>;
@@ -1209,12 +1279,12 @@ export class PlanetTransport implements CallTransport {
 					mc: msg.mc?.bodyName ?? "",
 					mcTag: msg.mc?.bodyTag ?? 0,
 				});
-				if (msg.hdr?.sessId?.length) this.#sessId = msg.hdr.sessId;
+				if (msg.hdr?.sessId?.length && !this.#sessId?.length) this.#sessId = msg.hdr.sessId;
 				if (msg.hdr?.locNonce !== undefined && !this.#nonceLearned) {
 					this.#rmtNonce = msg.hdr.locNonce;
 					this.#nonceLearned = true;
 				}
-				if (msg.cc?.bodyTag === CC_MSG.INFO_REQ && msg.cc.bodyBytes) {
+				if (msg.cc?.bodyTag === CC_MSG.INFO_REQ && msg.cc.bodyBytes && this.#autoReplyOnce("info", msg)) {
 					void this.#sendInfoRsp(
 						incoming as PlanetIncomingMessage & {
 							message: ReturnType<typeof decodePlanetMsg>;
@@ -1265,20 +1335,44 @@ export class PlanetTransport implements CallTransport {
 				// Keep the raw reply flowing even if a newer message type is unknown.
 			}
 
-			const w = this.#pending.shift();
-			if (w) w(incoming);
-			else this.#queued.push(incoming);
+			this.#deliverIncoming(incoming);
 		} catch (_e) {
 			this.#debug({ type: "recv_error" });
 			// Probably SRTP media or malformed — ignore
 		}
 	}
 
-	#enqueueRtp(packet: Uint8Array) {
+	/** True once per (kind, tranId) — retransmissions get no second auto-reply. */
+	#autoReplyOnce(kind: string, msg: ReturnType<typeof decodePlanetMsg>): boolean {
+		const tranId = msg.hdr?.tranId;
+		const key = `${kind}:${tranId ? bytesToHex(tranId, tranId.length) : ""}:${msg.hdr?.tranSeq ?? ""}`;
+		if (this.#autoReplySeen.has(key)) return false;
+		if (this.#autoReplySeen.size >= 256) {
+			this.#autoReplySeen.delete(this.#autoReplySeen.values().next().value!);
+		}
+		this.#autoReplySeen.add(key);
+		return true;
+	}
+
+	#deliverIncoming(incoming: PlanetIncomingMessage) {
+		const index = this.#pending.findIndex((w) => !w.pred || w.pred(incoming));
+		if (index !== -1) {
+			const [waiter] = this.#pending.splice(index, 1);
+			waiter!.resolve(incoming);
+		} else {
+			if (this.#queued.length >= 256) this.#queued.shift();
+			this.#queued.push(incoming);
+		}
+	}
+
+	#enqueueRtp(packet: Uint8Array, source?: { host: string; port: number }) {
 		if (this.#endReason) return;
 		const waiter = this.#rtpWaiters.shift();
-		if (waiter) waiter(packet);
-		else this.#rtpQueue.push(packet);
+		if (waiter) waiter({ wire: packet, source });
+		else {
+			if (this.#rtpQueue.length >= 256) this.#rtpQueue.shift();
+			this.#rtpQueue.push({ wire: packet, source });
+		}
 	}
 
 	#updateRtpEndpointFromSource(source: { host: string; port: number } | undefined) {
@@ -1305,7 +1399,7 @@ export class PlanetTransport implements CallTransport {
 		});
 	}
 
-	#takeRtp(): Promise<Uint8Array | null> {
+	#takeRtp(): Promise<{ wire: Uint8Array; source?: { host: string; port: number } } | null> {
 		if (this.#endReason) return Promise.resolve(null);
 		const queued = this.#rtpQueue.shift();
 		if (queued) return Promise.resolve(queued);
@@ -1349,14 +1443,24 @@ export class PlanetTransport implements CallTransport {
 
 	#decryptWire(wire: Uint8Array): Uint8Array | null {
 		if (wire.length < HEADER_LEN + 16) return null;
+		const seq = readObservedSequence(wire);
+		// Replay window over the 16-bit frame sequence.
+		if (this.#recvSeqSeen.has(seq)) return null;
+		let pt: Uint8Array | null = null;
 		if (looksBootstrapFrame(wire)) {
-			const bootstrap = this.#decryptBootstrapWire(wire);
-			if (bootstrap) return bootstrap;
-			return this.#recvKeys ? this.#decryptWithKeys(wire, this.#recvKeys, HEADER_LEN) : null;
+			pt = this.#decryptBootstrapWire(wire);
+			if (!pt && this.#recvKeys) pt = this.#decryptWithKeys(wire, this.#recvKeys, HEADER_LEN);
+		} else {
+			pt = this.#recvKeys ? this.#decryptWithKeys(wire, this.#recvKeys, HEADER_LEN) : null;
+			if (!pt) pt = this.#decryptBootstrapWire(wire);
 		}
-		const regular = this.#recvKeys ? this.#decryptWithKeys(wire, this.#recvKeys, HEADER_LEN) : null;
-		if (regular) return regular;
-		return this.#decryptBootstrapWire(wire);
+		if (!pt) return null;
+		this.#recvSeqSeen.add(seq);
+		if (this.#recvSeqSeen.size > 1024) {
+			// Keep only the newest half (insertion order).
+			for (const old of [...this.#recvSeqSeen].slice(0, 512)) this.#recvSeqSeen.delete(old);
+		}
+		return pt;
 	}
 
 	#deriveSendKeys(seed: Uint8Array, label: number): TransportKeys {
@@ -1377,9 +1481,15 @@ export class PlanetTransport implements CallTransport {
 		if (wire.length < BOOTSTRAP_CIPHER_OFFSET + 16) return null;
 		const label = ((wire[HEADER_LEN] << 8) | wire[HEADER_LEN + 1]) & 0xffff;
 		const seed = copyBytes(wire.subarray(HEADER_LEN + 2, HEADER_LEN + 18));
+		const bootstrapId = `${label}:${bytesToHex(seed, seed.length)}`;
+		if (this.#bootstrapSeen.has(bootstrapId)) return null;
 		const keys = this.#deriveRecvKeys(seed, label);
 		const plaintext = this.#decryptWithKeys(wire, keys, BOOTSTRAP_CIPHER_OFFSET);
 		if (!plaintext) return null;
+		// A replayed/old bootstrap must not roll recvKeys back once a
+		// regular session is established.
+		if (this.#recvKeys && this.#bootstrapSeen.size > 0) return null;
+		this.#bootstrapSeen.add(bootstrapId);
 		this.#recvKeys = keys;
 		return plaintext;
 	}
@@ -1494,6 +1604,12 @@ export class PlanetTransport implements CallTransport {
 		if ((!this.#sock && !this.#opts.wireSend) || !this.#route) {
 			throw new Error("not connected");
 		}
+		if (plaintext.length > 2047) {
+			throw new Error(`PLANET plaintext too long: ${plaintext.length} > 2047 (11-bit length field)`);
+		}
+		if (++this.#sendCount > 60_000) {
+			throw new Error("PLANET frame sequence would wrap; close and reconnect");
+		}
 		const seq = this.#nextSeq++;
 		const prefix = opts.bootstrap ? this.#bootstrapPrefix() : new Uint8Array(0);
 		const sec = opts.bootstrap ? buildBootstrapSecHeader(plaintext.length) : new Uint8Array(0);
@@ -1552,15 +1668,21 @@ export class PlanetTransport implements CallTransport {
 		await this.#sendTransportPlaintext(packPinholeProbeReport(), { raw: true });
 	}
 
-	#waitForIncoming(timeoutMs: number): Promise<PlanetIncomingMessage> {
+	#waitForIncoming(
+		timeoutMs: number,
+		pred?: (env: PlanetIncomingMessage) => boolean,
+	): Promise<PlanetIncomingMessage> {
 		if (this.#endReason) return Promise.reject(callEndedError(this.#endReason));
-		const queued = this.#queued.shift();
-		if (queued) return Promise.resolve(queued);
+		const queuedIndex = this.#queued.findIndex((env) => !pred || pred(env));
+		if (queuedIndex !== -1) return Promise.resolve(this.#queued.splice(queuedIndex, 1)[0]!);
 		return new Promise((res, rj) => {
-			const waiter = (env: PlanetIncomingMessage | Error) => {
-				clearTimeout(t);
-				if (env instanceof Error) rj(env);
-				else res(env);
+			const waiter = {
+				pred,
+				resolve: (env: PlanetIncomingMessage | Error) => {
+					clearTimeout(t);
+					if (env instanceof Error) rj(env);
+					else res(env);
+				},
 			};
 			const t = setTimeout(() => {
 				const index = this.#pending.indexOf(waiter);
@@ -1579,17 +1701,15 @@ export class PlanetTransport implements CallTransport {
 			message: ReturnType<typeof decodePlanetMsg>;
 		}
 	> {
-		const deadline = Date.now() + timeoutMs;
-		while (true) {
-			const remaining = Math.max(1, deadline - Date.now());
-			const incoming = await this.#waitForIncoming(remaining);
-			if (incoming.message?.cc?.bodyTag === bodyTag && incoming.message.cc.bodyBytes) {
-				return incoming as PlanetIncomingMessage & {
-					message: ReturnType<typeof decodePlanetMsg>;
-				};
-			}
-			if (Date.now() >= deadline) throw new Error("PLANET reply timeout");
-		}
+		// Predicate wait: non-matching cc messages stay queued for their
+		// own waiter instead of being discarded.
+		const incoming = await this.#waitForIncoming(
+			timeoutMs,
+			(env) => env.message?.cc?.bodyTag === bodyTag && !!env.message.cc.bodyBytes,
+		);
+		return incoming as PlanetIncomingMessage & {
+			message: ReturnType<typeof decodePlanetMsg>;
+		};
 	}
 
 	async #sendSetup(opts: { to: string }): Promise<void> {
@@ -1607,7 +1727,7 @@ export class PlanetTransport implements CallTransport {
 			ua: packPlanetUserAgent(
 				this.#opts.userAgent ?? defaultAndroidUserAgent(this.#opts.deviceInfo),
 			),
-			devId: this.#opts.deviceId ?? randomBase64(32),
+			devId: this.#opts.deviceId ?? this.#stableDeviceId,
 			commTypeFlags: 1,
 			capas: this.#opts.capabilities ?? [1, 2, 3, 6, 7],
 			// Native LINE sends a 311-byte structured media/security offer here.
@@ -1699,6 +1819,9 @@ export class PlanetTransport implements CallTransport {
 		signal?.throwIfAborted();
 		if (
 			!this.#route ||
+			call.route.voipAddress?.split(",")[0]?.trim() !== this.#route.cscfHost ||
+			call.route.voipUdpPort !== this.#route.cscfPort ||
+			!tagEquals(decodeMpKey(JSON.parse(call.route.commParam || "{}").mpkey ?? ""), this.#route.peerPub) ||
 			call.localMid !== this.#opts.localMid ||
 			call.callerMid !== this.#route.toMid ||
 			call.route.fromToken !== this.#route.fromToken ||
@@ -1791,7 +1914,8 @@ export class PlanetTransport implements CallTransport {
 	}
 
 	/** Send a fresh E2EE audio answer; only a final correlated CONN enables media. */
-	async acceptIncomingDetailed(): Promise<{ mediaReady: true }> {
+	async acceptIncomingDetailed(signal?: AbortSignal): Promise<{ mediaReady: true }> {
+		signal?.throwIfAborted();
 		this.#assertIncomingActive();
 		if (this.#incoming?.phase !== "verified") {
 			throw new Error("incoming answer state invalid");
@@ -1846,6 +1970,14 @@ export class PlanetTransport implements CallTransport {
 				? addrEndpoint(response.mAddr)
 				: this.#incoming.sessionEndpoint;
 			if (!endpoint) throw new Error("incoming media endpoint unresolved");
+			if (
+				response.mAddr &&
+				/^(127\.|::1$|0\.0\.0\.0$)/.test(endpoint.host) &&
+				!/^(127\.|::1$)/.test(this.#route?.cscfHost ?? "")
+			) {
+				throw new Error("incoming media endpoint is loopback");
+			}
+			signal?.throwIfAborted();
 			const mediaReady = await this.#configureMedia(this.#incoming.peer, response, {
 				...endpoint,
 				source: response.mAddr ? "mAddr" : "session",
@@ -1861,11 +1993,38 @@ export class PlanetTransport implements CallTransport {
 	}
 
 	async inviteDetailed(opts: { to: string }): Promise<PlanetInviteResult> {
+		if (this.#inviteDone || this.#setupSent) throw new Error("invite already sent");
+		this.#inviteDone = true;
+		try {
+			return await this.#inviteDetailedInner(opts);
+		} catch (error) {
+			this.#inviteDone = false;
+			this.#setupSent = false;
+			throw error;
+		}
+	}
+
+	async #inviteDetailedInner(opts: { to: string }): Promise<PlanetInviteResult> {
 		await this.#sendSetup(opts);
-		const reply = await this.#waitForCc(CC_MSG.SETUP_RSP, this.#opts.timeoutMs ?? 10000);
-		const setupBytes = reply.message.cc?.bodyBytes;
-		if (!setupBytes) throw new Error("PLANET setup_rsp missing body");
-		const setupRsp = decodeCcSetupRsp(setupBytes);
+		const deadline = Date.now() + (this.#opts.timeoutMs ?? 10000);
+		let reply: PlanetIncomingMessage & { message: ReturnType<typeof decodePlanetMsg> };
+		let setupRsp: ReturnType<typeof decodeCcSetupRsp>;
+		while (true) {
+			reply = await this.#waitForCc(
+				CC_MSG.SETUP_RSP,
+				Math.max(1, deadline - Date.now()),
+			);
+			const setupBytes = reply.message.cc?.bodyBytes;
+			if (!setupBytes) throw new Error("PLANET setup_rsp missing body");
+			setupRsp = decodeCcSetupRsp(setupBytes);
+			if (setupRsp.result !== undefined || setupRsp.relCode !== undefined) break;
+			if (Date.now() >= deadline) throw new Error("PLANET reply timeout");
+		}
+		if (setupRsp.result !== 0 || setupRsp.relCode) {
+			throw new Error(
+				`PLANET setup rejected: result=${setupRsp.result} relCode=${setupRsp.relCode}`,
+			);
+		}
 		await this.#sendPinholeProbes();
 		await this.#sendKeepalive();
 		this.#startKeepalive(setupRsp.aliveRptInterval);
@@ -1901,7 +2060,7 @@ export class PlanetTransport implements CallTransport {
 			ua: packPlanetUserAgent(
 				this.#opts.userAgent ?? defaultAndroidUserAgent(this.#opts.deviceInfo),
 			),
-			devId: this.#opts.deviceId ?? randomBase64(32),
+			devId: this.#opts.deviceId ?? this.#stableDeviceId,
 			commTypeFlags: 1,
 			capas: this.#opts.capabilities ?? [1, 2, 3, 6, 4, 5],
 			offer,
@@ -2047,6 +2206,17 @@ export class PlanetTransport implements CallTransport {
 	}
 
 	async joinGroupDetailed(opts: { roomId: string }): Promise<PlanetGroupJoinResult> {
+		if (this.#groupJoined || this.#setupSent) throw new Error("joinGroup already sent");
+		try {
+			return await this.#joinGroupDetailedInner(opts);
+		} catch (error) {
+			this.#groupJoined = false;
+			this.#setupSent = false;
+			throw error;
+		}
+	}
+
+	async #joinGroupDetailedInner(opts: { roomId: string }): Promise<PlanetGroupJoinResult> {
 		await this.#sendParticipate(opts);
 		const deadline = Date.now() + (this.#opts.timeoutMs ?? 10000);
 		let reply:
@@ -2104,9 +2274,11 @@ export class PlanetTransport implements CallTransport {
 			oCapas: [],
 			features: [],
 		});
-		await this.#sendPinholeProbes();
-		await this.#sendKeepalive();
-		this.#startKeepalive(participateRsp.aliveRptInterval);
+		if (mediaReady) {
+			await this.#sendPinholeProbes();
+			await this.#sendKeepalive();
+			this.#startKeepalive(participateRsp.aliveRptInterval);
+		}
 		return {
 			plaintext: reply.plaintext,
 			message: reply.message,
@@ -2126,7 +2298,14 @@ export class PlanetTransport implements CallTransport {
 			autoConnRsp?: boolean;
 		} = {},
 	): Promise<PlanetAnswerResult> {
-		const reply = await this.#waitForCc(CC_MSG.CONN_REQ, opts.timeoutMs ?? 60000);
+		if (!this.#setupSent || this.#groupJoined || this.#incoming) {
+			throw new Error("waitForAnswer requires a prior invite");
+		}
+		if (this.#answerDone) throw new Error("waitForAnswer already completed");
+		const reply = await this.#waitForCc(
+			CC_MSG.CONN_REQ,
+			opts.timeoutMs ?? this.#opts.timeoutMs ?? 60000,
+		);
 		const connReqBytes = reply.message.cc?.bodyBytes;
 		if (!connReqBytes) throw new Error("PLANET conn_req missing body");
 		const connReq = decodeCcConnReq(connReqBytes);
@@ -2135,6 +2314,7 @@ export class PlanetTransport implements CallTransport {
 		const mediaReady = await this.#configureMedia(peerAnswerOffer ?? peerOffer, connReq);
 		this.#remoteCcChanId = reply.message.cc?.hdr?.srcChanId ?? this.#remoteCcChanId;
 		this.#remoteMediaChanId = connReq.mChanId ?? this.#remoteMediaChanId;
+		this.#answerDone = true;
 		let connRspSent = false;
 		if (opts.autoConnRsp ?? true) {
 			await this.#sendConnRsp(reply, connReq);
@@ -2619,11 +2799,11 @@ export class PlanetTransport implements CallTransport {
 			configured ??
 			(aliveRptIntervalSec && aliveRptIntervalSec > 0 ? aliveRptIntervalSec * 1000 : undefined);
 		if (this.#closed || !intervalMs || intervalMs <= 0) return;
-		const delayMs = Math.max(10, Math.floor(intervalMs));
+		const delayMs = Math.min(3_600_000, Math.max(1000, Math.floor(intervalMs)));
 		const tick = () => {
 			if (this.#closed) return;
 			void this.#sendKeepalive()
-				.catch(() => {})
+				.catch((e) => this.#debug({ type: "keepalive_fail", reason: String(e) }))
 				.finally(() => {
 					if (!this.#closed) this.#keepaliveTimer = setTimeout(tick, delayMs);
 				});
@@ -2698,6 +2878,12 @@ export class PlanetTransport implements CallTransport {
 	}
 
 	async send(opusPacket: Uint8Array, opts: { timestampStep?: number } = {}): Promise<void> {
+		const run = this.#sendChain.then(() => this.#sendInner(opusPacket, opts));
+		this.#sendChain = run.catch(() => {});
+		await run;
+	}
+
+	async #sendInner(opusPacket: Uint8Array, opts: { timestampStep?: number } = {}): Promise<void> {
 		if (this.#endReason) throw callEndedError(this.#endReason);
 		if (!this.#srtpSend || !this.#rtp) {
 			throw new Error("PlanetTransport.send: media not established");
@@ -2744,8 +2930,7 @@ export class PlanetTransport implements CallTransport {
 				bodyLen: wire.length,
 				plaintext: opusPacket,
 			});
-			await this.#sendGroupDataRtpControl();
-			await this.#sendGroupRtcpFeedback();
+			await this.#sendGroupSecondary();
 			return;
 		}
 		if (!this.#sock) throw new Error("PlanetTransport.send: socket closed");
@@ -2754,8 +2939,22 @@ export class PlanetTransport implements CallTransport {
 				e ? rj(e) : res(),
 			),
 		);
-		await this.#sendGroupDataRtpControl();
-		await this.#sendGroupRtcpFeedback();
+		await this.#sendGroupSecondary();
+	}
+
+	/** Group data/RTCP are secondary: failure must not fail (and thus
+	 *  duplicate on retry) the audio packet already sent. */
+	async #sendGroupSecondary(): Promise<void> {
+		try {
+			await this.#sendGroupDataRtpControl();
+		} catch (e) {
+			this.#debug({ type: "group_data_send_fail", reason: String(e) });
+		}
+		try {
+			await this.#sendGroupRtcpFeedback();
+		} catch (e) {
+			this.#debug({ type: "group_rtcp_send_fail", reason: String(e) });
+		}
 	}
 
 	#nextAudioRtpTimestamp(timestampStep: number): number {
@@ -2878,33 +3077,42 @@ export class PlanetTransport implements CallTransport {
 		if (!this.#srtpRecv) {
 			throw new Error("PlanetTransport.receive: media not established");
 		}
-		while (true) {
-			const wire = await this.#takeRtp();
-			if (!wire) return;
-			try {
-				const decrypted = await this.#decryptMediaRtp(wire);
-				if (this.#endReason) return;
-				const parsed = parseRtp(decrypted.rtp);
-				this.#debug({
-					type: "media_recv",
-					bytes: wire.length,
-					payloadBytes: parsed.payload.length,
-					payloadType: parsed.payloadType,
-					ssrc: parsed.ssrc,
-					mediaKeyMode: decrypted.mode,
-					mediaKeySwitched: decrypted.switched,
-				});
-				yield parsed.payload;
-			} catch (e) {
-				this.#debug({
-					type: "media_decrypt_fail",
-					bytes: wire.length,
-					rtpPayloadType: wire.length > 1 ? wire[1] & 0x7f : undefined,
-					rtpSecondByte: wire.length > 1 ? wire[1] : undefined,
-					reason: e instanceof Error ? e.message : String(e),
-				});
-				// Drop unauthenticated media.
+		if (this.#receiving) throw new Error("PlanetTransport.receive: already receiving");
+		this.#receiving = true;
+		try {
+			while (true) {
+				const entry = await this.#takeRtp();
+				if (!entry) return;
+				const wire = entry.wire;
+				try {
+					const decrypted = await this.#decryptMediaRtp(wire);
+					if (this.#endReason) return;
+					const parsed = parseRtp(decrypted.rtp);
+					if (this.#rtp && parsed.payloadType !== this.#rtp.payloadType) continue;
+					// Authenticated packet: now the source may be learned.
+					this.#updateRtpEndpointFromSource(entry.source);
+					this.#debug({
+						type: "media_recv",
+						bytes: wire.length,
+						payloadBytes: parsed.payload.length,
+						payloadType: parsed.payloadType,
+						ssrc: parsed.ssrc,
+						mediaKeyMode: decrypted.mode,
+						mediaKeySwitched: decrypted.switched,
+					});
+					yield parsed.payload;
+				} catch (e) {
+					this.#debug({
+						type: "media_decrypt_fail",
+						bytes: wire.length,
+						rtpPayloadType: wire.length > 1 ? wire[1] & 0x7f : undefined,
+						reason: e instanceof Error ? e.message : String(e),
+					});
+					// Drop unauthenticated media.
+				}
 			}
+		} finally {
+			this.#receiving = false;
 		}
 	}
 }

@@ -44,7 +44,7 @@ test("parseCandidate accepts the full 'a=candidate:' prefix", () => {
 	assert.deepEqual(c?.type, "host");
 });
 
-test("gatherIceCandidates: live host + srflx via Google STUN", async () => {
+test.skipIf(!process.env.LINEJS_LIVE_TESTS)("gatherIceCandidates: live host + srflx via Google STUN", async () => {
 	const { socket, candidates } = await gatherIceCandidates({
 		stunHost: "stun.l.google.com",
 		stunPort: 19302,
@@ -59,4 +59,11 @@ test("gatherIceCandidates: live host + srflx via Google STUN", async () => {
 	if (srflx) {
 		assert.deepEqual(srflx.relatedPort, host!.port);
 	}
+});
+
+test("parseCandidate validates transport and numeric fields", () => {
+	assert.deepEqual(parseCandidate("candidate:1 1 tcp 100 192.0.2.1 9 typ host")?.transport, "tcp");
+	assert.deepEqual(parseCandidate("candidate:1 1 udp NaN 192.0.2.1 9 typ host"), null);
+	assert.deepEqual(parseCandidate("candidate:1 1 udp 100 192.0.2.1 70000 typ host"), null);
+	assert.deepEqual(parseCandidate("candidate:1 1 udp 100 192.0.2.1 9 typ bogus"), null);
 });

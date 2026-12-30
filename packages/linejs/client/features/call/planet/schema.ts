@@ -32,30 +32,8 @@ export const WireType = {
 } as const;
 export type WireType = (typeof WireType)[keyof typeof WireType];
 
-export function encodeVarint(v: bigint | number): Uint8Array {
-	let x = typeof v === "bigint" ? v : BigInt(v);
-	const out: number[] = [];
-	while (x > 0x7fn) {
-		out.push(Number((x & 0x7fn) | 0x80n));
-		x >>= 7n;
-	}
-	out.push(Number(x));
-	return new Uint8Array(out);
-}
-
-export function decodeVarint(buf: Uint8Array, off: number): [bigint, number] {
-	let v = 0n,
-		shift = 0n,
-		i = off;
-	while (i < buf.length) {
-		const b = BigInt(buf[i]);
-		v |= (b & 0x7fn) << shift;
-		shift += 7n;
-		i++;
-		if ((b & 0x80n) === 0n) break;
-	}
-	return [v, i - off];
-}
+export { decodeVarint, encodeVarint } from "./varint.ts";
+import { decodeVarint, encodeVarint } from "./varint.ts";
 
 function fixed64(v: bigint): Uint8Array {
 	const o = new Uint8Array(8);
@@ -1313,6 +1291,7 @@ export function decodeFields(buf: Uint8Array): DecodedField[] {
 		i += kl;
 		const tag = Number(k >> 3n);
 		const wt = Number(k & 7n) as WireType;
+		if (tag === 0) throw new Error("decodeFields: tag 0 is invalid");
 		if (wt === WireType.Varint) {
 			const [v, vl] = decodeVarint(buf, i);
 			i += vl;
@@ -1320,12 +1299,17 @@ export function decodeFields(buf: Uint8Array): DecodedField[] {
 		} else if (wt === WireType.LengthDelim) {
 			const [len, ll] = decodeVarint(buf, i);
 			i += ll;
+			if (len > BigInt(buf.length - i)) {
+				throw new Error("decodeFields: length-delimited field exceeds buffer");
+			}
 			out.push({ tag, wireType: wt, value: buf.subarray(i, i + Number(len)) });
 			i += Number(len);
 		} else if (wt === WireType.Fixed64) {
+			if (i + 8 > buf.length) throw new Error("decodeFields: fixed64 truncated");
 			out.push({ tag, wireType: wt, value: readFixed64(buf, i) });
 			i += 8;
 		} else if (wt === WireType.Fixed32) {
+			if (i + 4 > buf.length) throw new Error("decodeFields: fixed32 truncated");
 			out.push({ tag, wireType: wt, value: buf.subarray(i, i + 4) });
 			i += 4;
 		} else throw new Error(`decodeFields: unknown wire type ${wt}`);

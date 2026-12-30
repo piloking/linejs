@@ -41,11 +41,22 @@ function token(value: unknown): value is string {
 	return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 }
 function hosts(value: unknown): value is string {
-	return (
-		typeof value === "string" &&
-		value.length <= 1024 &&
-		value.split(",").every((h) => /^[A-Za-z0-9:.\-]{1,253}$/.test(h))
-	);
+	if (typeof value !== "string" || !value || value.length > 1024) return false;
+	return value.split(",").every((h) => {
+		if (!h || h.length > 253 || h.includes("..") || h.startsWith(".") || h.endsWith(".")) {
+			return false;
+		}
+		if (/^[0-9.]+$/.test(h)) {
+			// IPv4: exactly four 0-255 octets.
+			const parts = h.split(".");
+			return parts.length === 4 && parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+		}
+		if (h.includes(":")) {
+			// IPv6 literal (zone ids rejected).
+			return /^[0-9A-Fa-f:]+$/.test(h) && h.split(":").every((p) => p.length <= 4);
+		}
+		return /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/.test(h);
+	});
 }
 function absent(value: unknown): boolean {
 	return value === undefined || value === "";
@@ -97,8 +108,10 @@ export function parseIncomingAudioCall(
 		return;
 	}
 	if (typeof op.createdTime !== "number" && typeof op.createdTime !== "bigint") return;
-	const createdAt = Number(op.createdTime);
-	if (!Number.isSafeInteger(createdAt) || createdAt <= 0) return;
+	// Normalize to epoch ms: values below 1e11 are epoch seconds.
+	const rawCreatedAt = Number(op.createdTime);
+	if (!Number.isSafeInteger(rawCreatedAt) || rawCreatedAt <= 0) return;
+	const createdAt = rawCreatedAt < 100_000_000_000 ? rawCreatedAt * 1000 : rawCreatedAt;
 	return {
 		callId: p.vs,
 		callerMid: op.param1,

@@ -58,7 +58,16 @@ export function bufferSource(opts: {
 }): AudioSource {
 	const channels = opts.channels ?? 1;
 	const frameMs = opts.frameDurationMs ?? 20;
-	const frameSamples = Math.floor((opts.sampleRate * frameMs) / 1000) * channels;
+	if (!Number.isFinite(opts.sampleRate) || opts.sampleRate <= 0) {
+		throw new Error("bufferSource: sampleRate must be positive");
+	}
+	if (!Number.isInteger(channels) || channels < 1) {
+		throw new Error("bufferSource: channels must be a positive integer");
+	}
+	if (!Number.isFinite(frameMs) || frameMs <= 0) {
+		throw new Error("bufferSource: frameDurationMs must be positive");
+	}
+	const frameSamples = Math.max(1, Math.floor((opts.sampleRate * frameMs) / 1000)) * channels;
 	return {
 		async *frames(o) {
 			for (let i = 0; i < opts.samples.length; i += frameSamples) {
@@ -243,6 +252,7 @@ export function decodeWavSync(bytes: Uint8Array): {
 	if (bytes[8] !== 0x57 || bytes[9] !== 0x41 || bytes[10] !== 0x56 || bytes[11] !== 0x45)
 		throw new Error("decodeWavSync: not a WAVE file");
 	let off = 12;
+	if (bytes.length < 12) throw new Error("decodeWavSync: too short");
 	let fmt: {
 		channels: number;
 		sampleRate: number;
@@ -259,8 +269,20 @@ export function decodeWavSync(bytes: Uint8Array): {
 			if (size < 16 || start + 16 > bytes.length) {
 				throw new Error("decodeWavSync: invalid fmt chunk");
 			}
+			let audioFormat = dv.getUint16(start, true);
+			if (audioFormat === 0xfffe && size >= 40 && start + 40 <= bytes.length) {
+				// WAVE_FORMAT_EXTENSIBLE: SubFormat GUID starts at fmt+24;
+				// KSDATAFORMAT_SUBTYPE_PCM is {00000001-0000-0010-8000-00aa00389b71}.
+				const guidTail = [0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71];
+				if (
+					dv.getUint32(start + 24, true) === 1 &&
+					guidTail.every((b, i) => bytes[start + 28 + i] === b)
+				) {
+					audioFormat = 1;
+				}
+			}
 			fmt = {
-				audioFormat: dv.getUint16(start, true),
+				audioFormat,
 				channels: dv.getUint16(start + 2, true),
 				sampleRate: dv.getUint32(start + 4, true),
 				bitsPerSample: dv.getUint16(start + 14, true),
@@ -271,14 +293,18 @@ export function decodeWavSync(bytes: Uint8Array): {
 			// to a non-seekable stream. In that case the real data is the
 			// remaining bytes in the buffer.
 			dataLen = Math.min(size, Math.max(0, bytes.length - start));
-			break;
+			if (size === 0xffffffff) break; // placeholder: data runs to EOF
 		}
+		if (start + size > bytes.length && id !== "data") break;
 		off = start + size + (size % 2); // chunks are 2-aligned
 	}
 	if (!fmt) throw new Error("decodeWavSync: no fmt chunk");
 	if (dataOff < 0) throw new Error("decodeWavSync: no data chunk");
 	if (fmt.audioFormat !== 1) {
 		throw new Error(`decodeWavSync: audioFormat=${fmt.audioFormat} not PCM; use a real decoder`);
+	}
+	if (fmt.channels < 1 || fmt.sampleRate < 1) {
+		throw new Error("decodeWavSync: channels/sampleRate must be positive");
 	}
 	if (fmt.bitsPerSample !== 16) {
 		throw new Error(`decodeWavSync: ${fmt.bitsPerSample}-bit samples not supported (need 16)`);
@@ -302,7 +328,13 @@ export function resampleLinear(
 	toRate: number,
 	channels: number,
 ): Int16Array {
-	if (fromRate === toRate) return samples;
+	if (!Number.isFinite(fromRate) || fromRate <= 0 || !Number.isFinite(toRate) || toRate <= 0) {
+		throw new Error("resampleLinear: rates must be positive");
+	}
+	if (!Number.isInteger(channels) || channels < 1) {
+		throw new Error("resampleLinear: channels must be a positive integer");
+	}
+	if (fromRate === toRate) return samples.slice();
 	const ratio = toRate / fromRate;
 	const framesIn = Math.floor(samples.length / channels);
 	const framesOut = Math.floor(framesIn * ratio);
