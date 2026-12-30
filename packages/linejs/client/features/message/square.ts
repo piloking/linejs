@@ -19,12 +19,94 @@ import type { DecorationsData, MentionTarget, Mid } from "./types.ts";
 const hasContents = ["IMAGE", "VIDEO", "AUDIO", "FILE"];
 export interface SquareThreadMessageInit {
 	client: Client;
-	raw: Message;
+	/** Full (or partial-field) raw struct. Omit for an ID-only partial. */
+	raw?: Message;
+	/** Message id. Required when `raw` is omitted; defaults to `raw.message.id`. */
+	id?: string;
+	/** Force the partial flag. Defaults to `true` iff `raw` is omitted. */
+	partial?: boolean;
 }
 
 export interface SquareMessageInit {
 	client: Client;
-	raw: Message;
+	/** Full (or partial-field) raw struct. Omit for an ID-only partial. */
+	raw?: Message;
+	/** Message id. Required when `raw` is omitted; defaults to `raw.message.id`. */
+	id?: string;
+	/** Force the partial flag. Defaults to `true` iff `raw` is omitted. */
+	partial?: boolean;
+}
+
+export interface SquareMessagePatchOptions {
+	/**
+	 * Field-merge into the current raw instead of replacing it.
+	 * Messages are replaced wholesale by default: a newer copy of the
+	 * same message is complete, and fields it omits must not linger.
+	 * @default false
+	 */
+	merge?: boolean;
+	/**
+	 * Force the partial flag after patching. Defaults to clearing it when
+	 * the new raw carries anything beyond the message id.
+	 */
+	partial?: boolean;
+}
+
+/** Utilization-type properties tracked for `_patch` change detection. */
+const SQUARE_MESSAGE_PROPS = [
+	"partial",
+	"text",
+	"contentType",
+	"createdTime",
+	"contentMetadata",
+	"relatedMessageId",
+	"reactions",
+	"state",
+	"revision",
+] as const;
+
+function snapshotProps(obj: object, props: readonly string[]): Map<string, unknown> {
+	const out = new Map<string, unknown>();
+	for (const prop of props) {
+		out.set(prop, (obj as Record<string, unknown>)[prop]);
+	}
+	return out;
+}
+
+function diffProps(before: Map<string, unknown>, after: Map<string, unknown>): Set<string> {
+	const changed = new Set<string>();
+	for (const [prop, value] of after) {
+		const old = before.get(prop);
+		if (Object.is(old, value)) continue;
+		const encode = (v: unknown) =>
+			JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `bigint:${x}` : x));
+		if (encode(old) !== encode(value)) changed.add(prop);
+	}
+	return changed;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+	const proto: unknown = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Field-merge `next` into `old`: absent/`undefined` fields keep old
+ * values, nested structs merge recursively (bounded depth, so map
+ * fields like `memberMids` still replace wholesale), arrays replace.
+ */
+function mergeFields<T extends object>(old: T, next: Partial<T>, levels = 3): T {
+	const merged: Record<string, unknown> = { ...(old as Record<string, unknown>) };
+	for (const [key, value] of Object.entries(next)) {
+		if (value === undefined) continue;
+		const oldValue = merged[key];
+		merged[key] =
+			levels > 1 && isPlainObject(oldValue) && isPlainObject(value)
+				? mergeFields(oldValue, value, levels - 1)
+				: value;
+	}
+	return merged as unknown as T;
 }
 
 /**
@@ -33,6 +115,7 @@ export interface SquareMessageInit {
 export class SquareMessage {
 	#client: Client;
 	raw: Message;
+	#partial: boolean;
 
 	readonly isSquare = true;
 	readonly isTalk = false;
@@ -40,7 +123,52 @@ export class SquareMessage {
 
 	constructor(init: SquareMessageInit) {
 		this.#client = init.client;
-		this.raw = init.raw;
+		this.raw = init.raw ?? ({ message: { id: init.id ?? "" } } as Message);
+		this.#partial = init.partial ?? init.raw === undefined;
+	}
+
+	/** ID-only partial instance; complete it via `_patch`. */
+	static partial(client: Client, id: string): SquareMessage {
+		return new SquareMessage({ client, id, partial: true });
+	}
+
+	/**
+	 * `true` while only the id is known. Utilization getters return
+	 * defaults (`""`/`0`/`{}`/`[]`) instead of `undefined` either way:
+	 * absorbing raw optionality is the client layer's job.
+	 */
+	get partial(): boolean {
+		return this.#partial;
+	}
+
+	/** Message id, `""` when unknown. */
+	get id(): string {
+		return this.raw.message?.id ?? "";
+	}
+
+	/**
+	 * Applies a new raw struct to this instance in place (identity is
+	 * preserved for cache Managers; wholesale replacement by default)
+	 * and returns the set of utilization-type property names whose
+	 * values changed.
+	 */
+	_patch(raw: Partial<Message>, options: SquareMessagePatchOptions = {}): Set<string> {
+		const before = snapshotProps(this, SQUARE_MESSAGE_PROPS);
+		if (options.merge) {
+			this.raw = mergeFields(this.raw, raw);
+		} else {
+			this.raw = { ...raw } as Message;
+		}
+		this.#authorIsMe = undefined;
+		if (options.partial !== undefined) {
+			this.#partial = options.partial;
+		} else if (
+			Object.keys(raw).some((key) => key !== "message") ||
+			Object.keys(raw.message ?? {}).some((key) => key !== "id")
+		) {
+			this.#partial = false;
+		}
+		return diffProps(before, snapshotProps(this, SQUARE_MESSAGE_PROPS));
 	}
 
 	/**
@@ -367,12 +495,12 @@ export class SquareMessage {
 		if (!hasContents.includes(this.raw.message.contentType as string)) {
 			throw new TypeError("message have no contents");
 		}
-		if (this.raw.message.contentMetadata.DOWNLOAD_URL) {
+		if (this.raw.message.contentMetadata?.DOWNLOAD_URL) {
 			if (preview) {
-				const r = await this.#client.base.fetch(this.raw.message.contentMetadata.PREVIEW_URL);
+				const r = await this.#client.base.fetch(this.raw.message.contentMetadata?.PREVIEW_URL);
 				return await r.blob();
 			} else {
-				const r_1 = await this.#client.base.fetch(this.raw.message.contentMetadata.DOWNLOAD_URL);
+				const r_1 = await this.#client.base.fetch(this.raw.message.contentMetadata?.DOWNLOAD_URL);
 				return await r_1.blob();
 			}
 		}
@@ -400,25 +528,56 @@ export class SquareMessage {
 	get to(): Mid {
 		const { message } = this.raw;
 		return {
-			type: message.toType,
-			id: message.to,
+			type: message?.toType as Mid["type"],
+			id: message?.to ?? "",
 		};
 	}
 	get from(): Mid {
 		const { message } = this.raw;
 		return {
 			type: this.raw.fromType,
-			id: message.from,
+			id: message?.from ?? "",
 		};
+	}
+	/** Sender (square member) mid, `""` when unknown. */
+	get authorMid(): string {
+		return this.from.id;
+	}
+	/** Square chat this message belongs to, `""` when unknown. */
+	get chatMid(): string {
+		return this.to.id;
 	}
 	get #content() {
 		return {
-			type: this.raw.message.contentType,
-			metadata: this.raw.message.contentMetadata,
+			type: this.raw.message?.contentType,
+			metadata: this.raw.message?.contentMetadata,
 		};
 	}
+	/** Message text, `""` for non-text or unknown. */
 	get text(): string {
-		return this.raw.message.text;
+		return this.raw.message?.text ?? "";
+	}
+	get contentType(): ContentType {
+		return this.raw.message?.contentType ?? "NONE";
+	}
+	get createdTime(): number | bigint {
+		return this.raw.message?.createdTime ?? 0;
+	}
+	get contentMetadata(): Record<string, string> {
+		return this.raw.message?.contentMetadata ?? {};
+	}
+	/** Reply-target message id, `""` when not a reply or unknown. */
+	get relatedMessageId(): string {
+		return this.raw.message?.relatedMessageId ?? "";
+	}
+	get reactions(): Message["message"]["reactions"] {
+		return this.raw.message?.reactions ?? [];
+	}
+	get state(): Message["state"] {
+		return this.raw.state;
+	}
+	get revision(): number | bigint {
+		return this.raw.squareMessageRevision ?? 0;
 	}
 
 	static fromSource(source: SquareEvent, client: Client): SquareMessage {
@@ -442,7 +601,6 @@ export class SquareThreadMessage extends SquareMessage {
 	constructor(init: SquareThreadMessageInit) {
 		super(init);
 		this.#client = init.client;
-		this.raw = init.raw;
 	}
 
 	/**
