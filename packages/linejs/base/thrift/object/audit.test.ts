@@ -138,7 +138,7 @@ test("envelope preserves map key types and -0", () => {
 	const negZero = createStruct("Location", { latitude: -0, longitude: 0 });
 	const posZero = createStruct("Location", { latitude: 0, longitude: 0 });
 	const roundTripped = fromEnvelope(JSON.parse(JSON.stringify(negZero)));
-	assert.isTrue(Object.is(roundTripped.latitude, -0));
+	assert.isTrue(Object.is(roundTripped.$get("latitude"), -0));
 	assert.isFalse(negZero.$equals(posZero));
 });
 
