@@ -65,6 +65,17 @@ object戻りは廃止。client層エンティティの `raw` もThriftStructに�
 - 例外struct（`e`）もThriftStructで返る。`e.code` 等のfnameアクセスは
   そのまま効くが、spread/entries前提の処理は上記1と同じ
 
+### 7. MessageFetcher の削除
+
+- `chat.messageFetcher()` / `MessageFetcher` 型は削除。カーソルを
+  保持する使い捨てオブジェクトは cache/Manager 層と役割が重なるため
+- 代替: `chat.fetchOlderMessages(limit)` 単発メソッド。cache有効時は
+  cache内の最古message位置から遡り、取得分はManagerへ入るので
+  繰り返し呼ぶだけでページングが進む（永続化時は再起動後も継続）。
+  cache無効時はmessageBox起点の単発取得で、カーソルは保持しない
+- 移行: `const f = await chat.messageFetcher(); await f.fetch(n)` →
+  `await chat.fetchOlderMessages(n)`（cache有効化が前提で等価以上）
+
 ## 移行手順（推奨）
 
 1. client API経由の利用箇所と base/service直叩き箇所を切り分ける

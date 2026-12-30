@@ -3,6 +3,7 @@ import type * as line from "@evex-dev/linejs-types";
 import type {
 	ChatRoomBGMStruct,
 	ChatStruct,
+	MessageBoxV2MessageIdStruct,
 	MessageStruct,
 	Pb1_J5Struct,
 	Pb1_M3Struct,
@@ -17,7 +18,6 @@ import {
 	snapshotProps,
 } from "../../struct-utils.ts";
 import { TalkMessage } from "../message/talk.ts";
-import { createMessageFetcher, type MessageFetcher } from "./fetcher.ts";
 import type {
 	CompactMessageResponse,
 	SendCompactMessageOptions,
@@ -330,8 +330,81 @@ export class Chat {
 		);
 	}
 
-	messageFetcher(): Promise<MessageFetcher> {
-		return createMessageFetcher(this.#client, this);
+	/**
+	 * Fetches a page of messages older than the oldest known one.
+	 *
+	 * Single-shot replacement for the removed `messageFetcher()`:
+	 * no cursor object is kept. With the cache enabled, paging starts
+	 * from the oldest cached message of this chat and the fetched page
+	 * is added to the Manager (so the next call continues further back,
+	 * also across restarts when persisted). Without the cache (or with
+	 * nothing cached for this chat yet) it starts from the message
+	 * box's last delivered message and keeps no cursor.
+	 *
+	 * @param limit The number of messages to fetch. Defaults to 10.
+	 * @returns The fetched page, newest first. Empty at end of history.
+	 */
+	async fetchOlderMessages(limit: number = 10): Promise<TalkMessage[]> {
+		const cache = this.#client.cache;
+		let endMessageId: MessageBoxV2MessageIdStruct | undefined;
+		if (cache) {
+			// Oldest cached message of this chat is the paging cursor.
+			let oldest: TalkMessage | undefined;
+			for (const message of cache.messages.cache.values()) {
+				if (message.chatMid !== this.mid || !message.id || !message.deliveredTime) {
+					continue;
+				}
+				if (
+					!oldest ||
+					BigInt(message.deliveredTime) < BigInt(oldest.deliveredTime) ||
+					(BigInt(message.deliveredTime) === BigInt(oldest.deliveredTime) &&
+						BigInt(message.id) < BigInt(oldest.id))
+				) {
+					oldest = message;
+				}
+			}
+			if (oldest) {
+				// Message ids are 64-bit values far beyond
+				// Number.MAX_SAFE_INTEGER; parseInt silently rounds them
+				// and corrupts the pagination cursor.
+				endMessageId = createRaw<MessageBoxV2MessageIdStruct>("MessageBoxV2MessageId", {
+					deliveredTime: oldest.deliveredTime,
+					messageId: BigInt(oldest.id),
+				});
+			}
+		}
+		if (!endMessageId) {
+			const boxes = await this.#client.base.talk.getMessageBoxes({
+				messageBoxListRequest: {},
+			});
+			const box = boxes.messageBoxes?.find((box) => box.id === this.mid);
+			if (!box) {
+				throw new Error("Message box not found.");
+			}
+			endMessageId =
+				box.lastDeliveredMessageId ??
+				createRaw<MessageBoxV2MessageIdStruct>("MessageBoxV2MessageId");
+		}
+		const messages = await this.#client.base.talk.getPreviousMessagesV2WithRequest({
+			request: {
+				messageBoxId: this.mid,
+				endMessageId,
+				messagesCount: limit,
+			},
+		});
+		if (cache) {
+			const result: TalkMessage[] = [];
+			for (const raw of messages) {
+				const decrypted = raw.contentMetadata?.get("e2eeVersion")
+					? await this.#client.base.e2ee.decryptE2EEMessage(raw)
+					: raw;
+				result.push(cache.messages._add(decrypted));
+			}
+			return result;
+		}
+		return await Promise.all(
+			messages.map((message) => TalkMessage.fromRawTalk(message, this.#client)),
+		);
 	}
 
 	/**
