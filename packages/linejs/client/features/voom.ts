@@ -1,7 +1,7 @@
 // VOOM / MyHome / Note / Album REST helpers. Routing prefix table +
 // X-Line-ChannelToken auth — all from smali (m98/v$a, ps5/j) and
 // live-verified against gw.line.naver.jp (same content as legy-jp).
-import type { Client } from "../mod.ts";
+import type { Client } from "../client.ts";
 
 /** Channel ids from smali t98.a$b. */
 export const VoomChannelId = {
@@ -52,6 +52,8 @@ export interface VoomRestResponse<T = unknown> {
 	code: number;
 	message?: string;
 	result: T | null;
+	/** HTTP status, when the response came over HTTP. */
+	status?: number;
 }
 
 export async function voomRest<T = unknown>(
@@ -63,11 +65,13 @@ export async function voomRest<T = unknown>(
 	const method = opts.method ?? (opts.body !== undefined ? "POST" : "GET");
 	const path = opts.path.startsWith("/") ? opts.path : "/" + opts.path;
 	const url = `https://${host}${prefix}${path}`;
+	// extraHeaders first: auth/system headers below always win, so a
+	// caller cannot override the channel/access token by accident.
 	const headers: Record<string, string> = {
+		...(opts.extraHeaders ?? {}),
 		accept: "application/json",
 		"X-Line-Application": client.base.request.systemType,
 		"user-agent": client.base.request.userAgent,
-		"X-Line-Mid": client.base.profile?.mid ?? "",
 		"x-lal": "ja-JP",
 		"X-Line-BDBTemplateVersion": "v1",
 		// Channel-scoped → X-Line-ChannelToken (smali m98/v$a). Primary
@@ -75,8 +79,9 @@ export async function voomRest<T = unknown>(
 		...(opts.channelToken
 			? { "X-Line-ChannelToken": opts.channelToken }
 			: { "X-Line-Access": client.authToken }),
-		...(opts.extraHeaders ?? {}),
 	};
+	const mid = client.base.profile?.mid;
+	if (mid) headers["X-Line-Mid"] = mid;
 	if (opts.body !== undefined) headers["content-type"] = "application/json";
 	const res = await client.base.fetch(url, {
 		method,
@@ -85,21 +90,54 @@ export async function voomRest<T = unknown>(
 	});
 	const text = await res.text();
 	if (!text) {
-		return { code: res.status, message: res.statusText, result: null };
+		return { code: res.status, message: res.statusText, result: null, status: res.status };
 	}
-	return JSON.parse(text) as VoomRestResponse<T>;
+	try {
+		const parsed = JSON.parse(text) as VoomRestResponse<T>;
+		return { ...parsed, status: res.status };
+	} catch {
+		// Non-JSON (HTML error page etc.): keep the HTTP status instead
+		// of throwing a bare SyntaxError that loses it.
+		return {
+			code: res.status,
+			message: text.slice(0, 200),
+			result: null,
+			status: res.status,
+		};
+	}
+}
+
+/** Expiration (ms epoch) from a ChannelToken expiration field, if sane. */
+export function channelTokenExpiresAt(expiration: bigint | number | undefined): number | undefined {
+	if (expiration === undefined) return undefined;
+	const value = Number(expiration);
+	if (!Number.isFinite(value) || value <= 0) return undefined;
+	// Seconds vs milliseconds: both occur in LINE payloads.
+	return value > 1e12 ? value : value * 1000;
 }
 
 export async function getChannelToken(client: Client, channelId: string): Promise<string> {
+	// NOTE: which of token/channelAccessToken the VOOM gateway accepts
+	// needs real-device confirmation; keep the legacy `token` field
+	// until then (do not guess).
 	const r = await client.base.channel.issueChannelToken({ channelId });
-	const t = (r as unknown as { token?: string }).token;
+	const t = r.token;
 	if (!t) throw new Error("issueChannelToken returned no token");
 	return t;
 }
 
+async function mintChannelToken(
+	client: Client,
+	channelId: string,
+): Promise<{ token: string; expiresAt?: number }> {
+	const r = await client.base.channel.issueChannelToken({ channelId });
+	if (!r.token) throw new Error("issueChannelToken returned no token");
+	return { token: r.token, expiresAt: channelTokenExpiresAt(r.expiration) };
+}
+
 /**
  * Curated MH-family REST paths from LINE Android 26.6.2 smali.
- * Each path is paired with its routing prefix in {@link VoomEndpointRouting}.
+ * Routing prefixes are in {@link VoomRoutingPrefix}; see the section comments.
  */
 export const VoomEndpoints = {
 	// VOOM feed / posts → MYHOME prefix
@@ -151,24 +189,51 @@ export interface VoomClient {
 
 class ClientVoom implements VoomClient {
 	#client: Client;
-	#tokenCache = new Map<string, string>();
+	#tokenCache = new Map<
+		string,
+		{ token: string; expiresAt?: number; mid?: string; promise?: Promise<string> }
+	>();
 	constructor(client: Client) {
 		this.#client = client;
 	}
 	async getToken(channel: keyof typeof VoomChannelId): Promise<string> {
-		let t = this.#tokenCache.get(channel);
-		if (!t) {
-			t = await getChannelToken(this.#client, VoomChannelId[channel]);
-			this.#tokenCache.set(channel, t);
+		const mid = this.#client.base.profile?.mid;
+		const cached = this.#tokenCache.get(channel);
+		if (
+			cached &&
+			cached.mid === mid &&
+			(cached.expiresAt === undefined || cached.expiresAt - 60_000 > Date.now())
+		) {
+			return cached.promise ?? cached.token;
 		}
-		return t;
+		const promise = mintChannelToken(this.#client, VoomChannelId[channel]).then(
+			({ token, expiresAt }) => {
+				this.#tokenCache.set(channel, { token, expiresAt, mid });
+				return token;
+			},
+			(e) => {
+				if (this.#tokenCache.get(channel)?.promise === promise) {
+					this.#tokenCache.delete(channel);
+				}
+				throw e;
+			},
+		);
+		this.#tokenCache.set(channel, { token: "", mid, promise });
+		return promise;
 	}
 	async call<T = unknown>(
 		channel: keyof typeof VoomChannelId,
 		opts: Omit<VoomRestOptions, "channelToken">,
 	): Promise<VoomRestResponse<T>> {
 		const channelToken = await this.getToken(channel);
-		return await voomRest<T>(this.#client, { ...opts, channelToken });
+		const response = await voomRest<T>(this.#client, { ...opts, channelToken });
+		if (response.status === 401 || response.code === 401) {
+			// Expired/revoked token: re-mint once and retry.
+			this.#tokenCache.delete(channel);
+			const retryToken = await this.getToken(channel);
+			return voomRest<T>(this.#client, { ...opts, channelToken: retryToken });
+		}
+		return response;
 	}
 	async feed(opts: { postLimit?: number; followingMaxPage?: number } = {}) {
 		const postLimit = opts.postLimit ?? 10;

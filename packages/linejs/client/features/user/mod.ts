@@ -1,5 +1,5 @@
 import type * as line from "@evex-dev/linejs-types";
-import type { Client } from "../../mod.ts";
+import type { Client } from "../../client.ts";
 import type {
 	CompactMessageResponse,
 	SendCompactMessageOptions,
@@ -75,6 +75,8 @@ export class User {
 			flag: "CONTACT_SETTING_DISPLAY_NAME_OVERRIDE",
 			value: displayNameOverride ?? "",
 		});
+		const user = this.raw.friendDetail?.user;
+		if (user) user.overriddenName = displayNameOverride ?? "";
 	}
 
 	/** Toggles favorite (☆) on this contact. */
@@ -86,6 +88,8 @@ export class User {
 			flag: "CONTACT_SETTING_FAVORITE",
 			value: favorite ? "true" : "false",
 		});
+		const user = this.raw.friendDetail?.user;
+		if (user) user.favoriteTime = favorite ? Date.now() : 0;
 	}
 
 	/** Mutes notifications for this contact's chats. */
@@ -108,6 +112,8 @@ export class User {
 			flag: "CONTACT_SETTING_CONTACT_HIDE",
 			value: hidden ? "true" : "false",
 		});
+		const user = this.raw.friendDetail?.user;
+		if (user) user.hidden = hidden;
 	}
 
 	#requireClient(method: string): Client {

@@ -332,7 +332,10 @@ export class TalkMessage {
 		}
 		const flexData = content.metadata as unknown as FlexMeta;
 		return {
-			flexJson: flexData.FLEX_JSON,
+			flexJson:
+				typeof flexData.FLEX_JSON === "string"
+					? JSON.parse(flexData.FLEX_JSON)
+					: flexData.FLEX_JSON,
 			altText: flexData.ALT_TEXT,
 			ver: flexData.FLEX_VER,
 			tag: flexData.EFFECT_TAG,
