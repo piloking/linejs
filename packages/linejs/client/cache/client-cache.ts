@@ -3,6 +3,12 @@ import type { CacheBaseStorage, CacheRecord } from "../../base/storage/cache.ts"
 import { Chat } from "../features/chat/mod.ts";
 import { SquareMessage, TalkMessage } from "../features/message/mod.ts";
 import { Square, SquareChat } from "../features/square/mod.ts";
+import {
+	isSquareChatMemberRaw,
+	SquareMember,
+	type SquareMemberRaw,
+} from "../features/square/member.ts";
+import { SquareMemberManager } from "./square-member-manager.ts";
 import { User } from "../features/user/mod.ts";
 import type { Client } from "../client.ts";
 import { CachedManager } from "./manager.ts";
@@ -38,6 +44,7 @@ export class ClientCache {
 	readonly squares: CachedManager<Square, LINETypes.Square>;
 	readonly squareChats: CachedManager<SquareChat, LINETypes.SquareChat>;
 	readonly squareMessages: CachedManager<SquareMessage, LINETypes.SquareMessage>;
+	readonly squareMembers: SquareMemberManager;
 
 	#client: Client;
 	#storage?: CacheBaseStorage;
@@ -141,6 +148,44 @@ export class ClientCache {
 			})),
 			onDeletePersist: deletePersist("squareMessages"),
 		});
+		this.squareMembers = new SquareMemberManager({
+			idOf: (raw) => raw.squareMemberMid,
+			idOfEntity: (m) => m.mid,
+			create: (raw, { partial }) =>
+				isSquareChatMemberRaw(raw)
+					? new SquareMember({ client, chatMember: raw, partial: true })
+					: new SquareMember({ client, raw, partial }),
+			patch: (m, raw, { partial }) => m._patch(raw, { partial }),
+			clone: (m) => m._clone(),
+			isPartial: (m) => m.partial,
+			// Only completed members reach onPersist (base class checks
+			// isPartial); partials from getSquareChatMembers stay in
+			// memory. Persist the entity's full raw, not the incoming
+			// raw, which may be a chat-scoped patch.
+			onPersist: async (member) => {
+				if (!this.#storage || this.#restoring) return;
+				await this.#storage.putRecord("squareMembers", {
+					key: member.mid,
+					raw: envelopeOf(member.raw),
+					squareMid: member.squareMid,
+				} as CacheRecord);
+			},
+			onDeletePersist: deletePersist("squareMembers"),
+			fetchOne: async (squareMemberMid) =>
+				(await client.base.square.getSquareMember({ squareMemberMid })).squareMember,
+			fetchMany: async (mids) => {
+				const out: LINETypes.SquareMember[] = [];
+				// getSquareMembers takes one mids list; batch to stay
+				// within request limits.
+				for (let i = 0; i < mids.length; i += 100) {
+					const res = await client.base.square.getSquareMembers({
+						request: { mids: mids.slice(i, i + 100) },
+					});
+					out.push(...Object.values(res.members));
+				}
+				return out;
+			},
+		});
 	}
 
 	#idOf(store: string, raw: never): string {
@@ -187,6 +232,7 @@ export class ClientCache {
 					"squares",
 					"squareChats",
 					"squareMessages",
+					"squareMembers",
 				]) {
 					await this.#storage.clearStore(store);
 				}
@@ -214,6 +260,9 @@ export class ClientCache {
 			await load("squares", this.squares);
 			await load("squareChats", this.squareChats);
 			await load("squareMessages", this.squareMessages);
+			// Only completed members were persisted, so restored
+			// members are complete; partials are rebuilt on chat open.
+			await load("squareMembers", this.squareMembers);
 			const rev = await this.#storage.get("cache:talkRevision");
 			if (typeof rev === "string") this.talkRevision = BigInt(rev);
 			const token = await this.#storage.get("cache:squareContinuation");
@@ -302,9 +351,11 @@ export class ClientCache {
 		for (const event of events) {
 			const payload = event.payload ?? ({} as LINETypes.SquareEventPayload);
 			if (payload.notifiedCreateSquareChatMember) {
-				const { chat } = payload.notifiedCreateSquareChatMember;
+				const { chat, chatMember } = payload.notifiedCreateSquareChatMember;
 				if (chat) this.squareChats._add(chat);
+				if (chatMember) this.squareMembers._add(chatMember, { partial: true });
 			}
+			this.#applySquareMemberEvent(payload);
 			const squareMessage =
 				payload.notificationMessage?.squareMessage ??
 				payload.sendMessage?.squareMessage ??
@@ -331,6 +382,66 @@ export class ClientCache {
 				void this.squareMessages._remove(`${d.squareChatMid}:${d.messageId}`);
 			}
 		}
+		return out;
+	}
+
+	/**
+	 * Member events: patch cached members only. Events for members not
+	 * in cache are dropped (they are rebuilt as partials on chat open
+	 * and completed on demand), so a large Square does not fill the
+	 * cache/storage from list-level events alone. Creation of my own
+	 * member is the exception: it arrives complete and is kept.
+	 */
+	#applySquareMemberEvent(payload: LINETypes.SquareEventPayload): void {
+		const patchIfCached = (raw: SquareMemberRaw | undefined) => {
+			if (raw && this.squareMembers.has(raw.squareMemberMid)) {
+				this.squareMembers._add(raw);
+			}
+		};
+		if (payload.notifiedCreateSquareMember?.squareMember) {
+			this.squareMembers._add(payload.notifiedCreateSquareMember.squareMember);
+		}
+		patchIfCached(payload.notifiedUpdateSquareMember?.squareMember);
+		patchIfCached(payload.notifiedUpdateSquareMemberProfile?.squareMember);
+		patchIfCached(payload.notifiedJoinSquareChat?.joinedMember);
+		patchIfCached(payload.notifiedLeaveSquareChat?.squareMember);
+		for (const kickee of payload.notifiedKickoutFromSquare?.kickees ?? []) {
+			patchIfCached(kickee);
+		}
+		patchIfCached(payload.notifiedUpdateSquareChatMember?.squareChatMember);
+		const relation = payload.notifiedUpdateSquareMemberRelation;
+		if (relation) {
+			this.squareMembers._patchRelation(
+				relation.targetSquareMemberMid,
+				relation.squareMemberRelation,
+			);
+		}
+	}
+
+	/**
+	 * Fetches all chat members and puts them in the Manager as
+	 * partials: `getSquareChatMembers` entries are treated as
+	 * membership-level data, so they neither complete a member nor
+	 * get persisted. Completion (and persistence) happens via
+	 * `member.fetch()` / Manager `fetch`. Already-complete members
+	 * keep their full data and only gain the chat association.
+	 */
+	async fetchSquareChatMembers(squareChatMid: string): Promise<SquareMember[]> {
+		const out: SquareMember[] = [];
+		let continuationToken: string | undefined;
+		do {
+			const res = await this.#client.base.square.getSquareChatMembers({
+				squareChatMid,
+				continuationToken,
+				limit: 100,
+			});
+			for (const raw of res.squareChatMembers) {
+				const member = this.squareMembers._add(raw, { partial: true });
+				member._noteChat(squareChatMid);
+				out.push(member);
+			}
+			continuationToken = res.continuationToken || undefined;
+		} while (continuationToken);
 		return out;
 	}
 

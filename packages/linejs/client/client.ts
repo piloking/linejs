@@ -1,5 +1,6 @@
 import type { BaseClient } from "../base/mod.ts";
 import { Square, SquareChat } from "./features/square/mod.ts";
+import { SquareMember } from "./features/square/member.ts";
 import { ClientCache, type CacheOptions } from "./cache/client-cache.ts";
 export { ClientCache, type CacheOptions } from "./cache/client-cache.ts";
 export { Collection, CachedManager } from "./cache/mod.ts";
@@ -58,7 +59,7 @@ export type {
 	CancelCallEvent,
 	IncomingCallEvent,
 } from "./features/call/mod.ts";
-export { Chat, Square, SquareChat, SquareMessage, TalkMessage, User };
+export { Chat, Square, SquareChat, SquareMember, SquareMessage, TalkMessage, User };
 export { ProfileAttribute } from "./features/profile.ts";
 export type { MyProfileUpdate } from "./features/profile.ts";
 export interface ListenOptions {
@@ -106,6 +107,13 @@ export type ClientEvents = {
 		changed: ReadonlySet<string>,
 	) => void;
 	squareMessageDelete: (message: SquareMessage) => void;
+	squareMemberCreate: (member: SquareMember) => void;
+	squareMemberUpdate: (
+		oldMember: SquareMember,
+		newMember: SquareMember,
+		changed: ReadonlySet<string>,
+	) => void;
+	squareMemberDelete: (member: SquareMember) => void;
 	"cache:gap": (gap: { expected: bigint; received: bigint }) => void;
 	ready: () => void;
 	"call:incoming": (event: IncomingCallEvent) => void;
@@ -143,6 +151,9 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	get squareMessages() {
 		return this.#requireCache().squareMessages;
 	}
+	get squareMembers() {
+		return this.#requireCache().squareMembers;
+	}
 	#requireCache(): ClientCache {
 		if (!this.#cache) {
 			throw new Error("cache is not enabled; call client.enableCache() first");
@@ -168,6 +179,11 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 			this.emit("squareMessageUpdate", o, n, changed),
 		);
 		cache.squareMessages.on("delete", (m) => this.emit("squareMessageDelete", m));
+		cache.squareMembers.on("create", (m) => this.emit("squareMemberCreate", m));
+		cache.squareMembers.on("update", (o, n, changed) =>
+			this.emit("squareMemberUpdate", o, n, changed),
+		);
+		cache.squareMembers.on("delete", (m) => this.emit("squareMemberDelete", m));
 		await cache.init(options);
 		this.#cache = cache;
 		this.emit("ready");

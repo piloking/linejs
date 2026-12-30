@@ -4,6 +4,8 @@ import type { Client } from "../../mod.ts";
 import { continueRequest } from "../../../base/mod.ts";
 import type { ObjType } from "../../../base/obs/mod.ts";
 import { SquareMessage } from "../message/mod.ts";
+import type { SquareMember } from "./member.ts";
+import type { Collection } from "../../cache/collection.ts";
 import { TypedEventEmitter } from "../../../base/core/typed-event-emitter/index.ts";
 
 export interface SquareInit {
@@ -194,6 +196,15 @@ export class Square {
 	}
 	get createdAt(): number | bigint {
 		return this.raw.createdAt ?? 0;
+	}
+	/**
+	 * Members of this Square currently in cache (index view over
+	 * `client.squareMembers`). `undefined` when the cache layer is
+	 * not enabled. Members enter the cache as partials on chat open
+	 * and are completed/persisted on demand.
+	 */
+	get members(): Collection<string, SquareMember> | undefined {
+		return this.#client.cache?.squareMembers.bySquare(this.mid);
 	}
 }
 
@@ -451,6 +462,30 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 		});
 		return res.squareChatMembers;
 	}
+
+	/**
+	 * Members of this chat currently in cache (index view).
+	 * `undefined` when the cache layer is not enabled.
+	 */
+	get members(): Collection<string, SquareMember> | undefined {
+		return this.#client.cache?.squareMembers.byChat(this.mid);
+	}
+
+	/**
+	 * Fetches all chat members into the cache as partials
+	 * (`getSquareChatMembers` is membership-level data; see
+	 * ClientCache.fetchSquareChatMembers). Requires the cache layer.
+	 * Complete individual members with `member.fetch()`.
+	 */
+	async fetchMembers(): Promise<SquareMember[]> {
+		const cache = this.#client.cache;
+		if (!cache) {
+			throw new Error(
+				"SquareChat.fetchMembers() requires the cache layer; call client.enableCache() first",
+			);
+		}
+		return cache.fetchSquareChatMembers(this.raw.squareChatMid);
+	}
 	#isPolling: boolean = false;
 	#pollController?: AbortController;
 	#pollDone?: Promise<void>;
@@ -496,6 +531,12 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 		});
 		this.#openReady = ready;
 		options.signal?.addEventListener("abort", () => this.close(), { once: true });
+		// Opening a chat materializes its members as partials in the
+		// cache (membership-level; completed/persisted on demand).
+		// Background: failures go to onError and do not block open().
+		if (this.#client.cache) {
+			void this.fetchMembers().catch((e) => options.onError?.(e));
+		}
 		const done = this.#startPoll({
 			syncToken: options.syncToken ?? this.#syncToken,
 			signal: controller.signal,
