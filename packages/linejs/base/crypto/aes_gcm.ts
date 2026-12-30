@@ -10,6 +10,13 @@
  */
 import { bufferSource, importRawKey, subtleCrypto } from "./webcrypto.ts";
 
+function assertGcmKeyNonce(key: Uint8Array, nonce: Uint8Array): void {
+	if (![16, 24, 32].includes(key.length)) {
+		throw new RangeError(`AES-GCM key must be 16, 24 or 32 bytes, got ${key.length}`);
+	}
+	if (nonce.length === 0) throw new RangeError("AES-GCM nonce must not be empty");
+}
+
 function gcmParams(nonce: Uint8Array, aad: Uint8Array): AesGcmParams {
 	return {
 		name: "AES-GCM",
@@ -26,6 +33,7 @@ export async function aesGcmEncrypt(
 	plaintext: Uint8Array,
 	aad: Uint8Array = new Uint8Array(0),
 ): Promise<Uint8Array> {
+	assertGcmKeyNonce(key, nonce);
 	const cryptoKey = await importRawKey({ name: "AES-GCM" }, key, ["encrypt"]);
 	return new Uint8Array(
 		await subtleCrypto().encrypt(gcmParams(nonce, aad), cryptoKey, bufferSource(plaintext)),
@@ -45,11 +53,13 @@ export async function aesGcmDecrypt(
 	if (data.length < 16) {
 		throw new Error("AES-GCM authentication failed: unable to authenticate data");
 	}
+	// Key/nonce problems are caller bugs, not authentication
+	// failures; validate before the try that maps to auth failure.
+	assertGcmKeyNonce(key, nonce);
+	const params = gcmParams(nonce, aad);
 	const cryptoKey = await importRawKey({ name: "AES-GCM" }, key, ["decrypt"]);
 	try {
-		return new Uint8Array(
-			await subtleCrypto().decrypt(gcmParams(nonce, aad), cryptoKey, bufferSource(data)),
-		);
+		return new Uint8Array(await subtleCrypto().decrypt(params, cryptoKey, bufferSource(data)));
 	} catch {
 		throw new Error("AES-GCM authentication failed: unable to authenticate data");
 	}

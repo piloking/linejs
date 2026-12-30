@@ -31,7 +31,7 @@ export async function hkdfSha256(
 	info: Uint8Array,
 	length: number,
 ): Promise<Uint8Array> {
-	if (length < 0 || length > 255 * 32) {
+	if (!Number.isInteger(length) || length < 0 || length > 255 * 32) {
 		throw new RangeError(`HKDF length must be 0..${255 * 32}, got ${length}`);
 	}
 	if (length === 0) return new Uint8Array(0);

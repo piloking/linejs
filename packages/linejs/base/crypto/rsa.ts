@@ -56,39 +56,76 @@ export function parseRsaPublicKeyPem(pem: string): RsaPublicKey {
 
 export function parseRsaPublicKeyDer(der: Uint8Array): RsaPublicKey {
 	let offset = 0;
-	const readLength = (): number => {
+	const fail = (why: string): never => {
+		throw new Error(`invalid DER: ${why}`);
+	};
+	const readLength = (limit: number): number => {
+		if (offset >= limit) fail("truncated length");
 		const first = der[offset++];
 		if (first < 0x80) return first;
 		const count = first & 0x7f;
+		// Indefinite form (0x80) is BER, not DER; >4 length bytes
+		// cannot describe a key this parser accepts.
+		if (count === 0 || count > 4 || offset + count > limit) fail("bad length form");
 		let length = 0;
-		for (let i = 0; i < count; i++) length = (length << 8) | der[offset++];
+		for (let i = 0; i < count; i++) length = length * 256 + der[offset++];
+		if (length < 0x80) fail("non-minimal length");
 		return length;
 	};
-	const expect = (tag: number): number => {
-		if (der[offset++] !== tag) throw new Error("invalid DER: unexpected tag");
-		return readLength();
+	// Read a TLV header; returns the content end offset.
+	const expect = (tag: number, limit: number): number => {
+		if (offset >= limit || der[offset++] !== tag) fail("unexpected tag");
+		const length = readLength(limit);
+		if (offset + length > limit) fail("content overruns buffer");
+		return offset + length;
 	};
-	const readInteger = (): bigint => {
-		const length = expect(0x02);
-		const bytes = der.subarray(offset, offset + length);
-		offset += length;
+	const readInteger = (limit: number): bigint => {
+		const end = expect(0x02, limit);
+		const bytes = der.subarray(offset, end);
+		offset = end;
+		if (bytes.length === 0) fail("empty INTEGER");
+		// DER INTEGER is signed: a leading high bit without a 0x00
+		// prefix is a negative number, not a big modulus.
+		if (bytes[0] & 0x80) fail("negative INTEGER");
+		if (bytes.length > 1 && bytes[0] === 0 && !(bytes[1] & 0x80)) {
+			fail("non-minimal INTEGER");
+		}
 		return bytesToBigInt(bytes);
 	};
 
-	expect(0x30); // outer SEQUENCE
+	const outerEnd = expect(0x30, der.length);
+	if (outerEnd !== der.length) fail("trailing bytes");
+	let innerEnd = outerEnd;
 	// SubjectPublicKeyInfo has an algorithm SEQUENCE before the BIT
 	// STRING; a bare PKCS#1 key starts directly with the modulus.
 	if (der[offset] === 0x30) {
-		const algorithmLength = expect(0x30);
-		offset += algorithmLength;
-		const bitStringLength = expect(0x03);
-		if (der[offset] !== 0) throw new Error("invalid DER: BIT STRING unused bits");
+		const algorithmEnd = expect(0x30, outerEnd);
+		const oidEnd = expect(0x06, algorithmEnd);
+		const oid = der.subarray(offset, oidEnd);
+		offset = oidEnd;
+		// rsaEncryption 1.2.840.113549.1.1.1
+		const expectedOid = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
+		if (oid.length !== expectedOid.length || oid.some((b, i) => b !== expectedOid[i])) {
+			fail("not an rsaEncryption key");
+		}
+		if (offset < algorithmEnd) {
+			const nullEnd = expect(0x05, algorithmEnd);
+			if (nullEnd !== offset) fail("algorithm parameters must be NULL");
+			offset = nullEnd;
+		}
+		if (offset !== algorithmEnd) fail("trailing algorithm data");
+		const bitStringEnd = expect(0x03, outerEnd);
+		if (offset >= bitStringEnd || der[offset] !== 0) fail("BIT STRING unused bits");
 		offset += 1;
-		void bitStringLength;
-		expect(0x30); // RSAPublicKey SEQUENCE
+		innerEnd = expect(0x30, bitStringEnd);
+		if (innerEnd !== bitStringEnd) fail("trailing BIT STRING data");
 	}
-	const modulus = readInteger();
-	const exponent = readInteger();
+	const modulus = readInteger(innerEnd);
+	const exponent = readInteger(innerEnd);
+	if (offset !== innerEnd) fail("trailing key data");
+	if (modulus <= 0n || exponent < 3n || exponent % 2n === 0n) {
+		fail("implausible modulus/exponent");
+	}
 	const size = Math.ceil(modulus.toString(16).length / 2);
 	return { modulus, exponent, size };
 }
