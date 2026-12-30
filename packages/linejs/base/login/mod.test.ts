@@ -155,6 +155,10 @@ function makeQrClient(handlers: Record<string, QrStepHandler>) {
 		},
 		storage: {
 			get: (key: string) => Promise.resolve(stored.get(key)),
+			delete: (key: string) => {
+				stored.delete(key);
+				return Promise.resolve();
+			},
 			set: (key: string, value: unknown) => {
 				stored.set(key, value);
 				return Promise.resolve();
@@ -164,6 +168,7 @@ function makeQrClient(handlers: Record<string, QrStepHandler>) {
 			emitted.push([event, value]);
 		},
 		log: () => {},
+		obs: { clearEncryptedAccessTokens: () => {} },
 	};
 	return { calls, emitted, stored, client, login: new Login(client as unknown as BaseClient) };
 }
@@ -204,9 +209,17 @@ test("withQrCode abort while waiting for the scan leaves authToken unset", async
 	const controller = new AbortController();
 	const reason = new Error("user cancelled QR login");
 	const { calls, emitted, client, login } = makeQrClient({
-		createSession: () => Promise.resolve({ 1: "sqr" }),
+		createSession: () =>
+			Promise.resolve(createStruct("CreateSessionResponse", { sessionId: "sqr" })),
 		createQrCodeForSecure: () =>
-			Promise.resolve({ 1: "https://example.invalid/qr", 2: 12, 3: 30, 4: "nonce" }),
+			Promise.resolve(
+				createStruct("CreateQrCodeForSecureResponse", {
+					callbackUrl: "https://example.invalid/qr",
+					longPollingMaxCount: 12,
+					longPollingIntervalSec: 30,
+					nonce: "nonce",
+				}),
+			),
 		checkQrCodeVerified: hangUntilAbort(() => queueMicrotask(() => controller.abort(reason))),
 	});
 	let caught: unknown;
@@ -233,17 +246,32 @@ test("withQrCode abort after the scan does not fall through to PIN or install a 
 	const controller = new AbortController();
 	const reason = new Error("cancelled after scan");
 	const { calls, emitted, stored, client, login } = makeQrClient({
-		createSession: () => Promise.resolve({ 1: "sqr" }),
+		createSession: () =>
+			Promise.resolve(createStruct("CreateSessionResponse", { sessionId: "sqr" })),
 		createQrCodeForSecure: () =>
-			Promise.resolve({ 1: "https://example.invalid/qr", 2: 12, 3: 30, 4: "nonce" }),
+			Promise.resolve(
+				createStruct("CreateQrCodeForSecureResponse", {
+					callbackUrl: "https://example.invalid/qr",
+					longPollingMaxCount: 12,
+					longPollingIntervalSec: 30,
+					nonce: "nonce",
+				}),
+			),
 		checkQrCodeVerified: () => Promise.resolve({}),
 		// The abort lands during verifyCertificate; its rejection must
 		// not be mistaken for a certificate failure (PIN fallback).
 		verifyCertificate: hangUntilAbort(() => queueMicrotask(() => controller.abort(reason))),
-		createPinCode: () => Promise.resolve({ 1: "123456" }),
+		createPinCode: () =>
+			Promise.resolve(createStruct("VerifyPinCodeRequest", { pinCode: "123456" })),
 		qrCodeLoginV2ForSecure: () =>
-			Promise.resolve({ 1: "pem", 3: { 1: "token", 2: "refresh", 3: 0, 6: 0 } }),
+			Promise.resolve(
+				createStruct("QrCodeLoginV2Response", {
+					certificate: "pem",
+					tokenV3IssueResult: { accessToken: "token", refreshToken: "refresh" },
+				}),
+			),
 	});
+	stored.set("qrCert", "existing-cert");
 	let caught: unknown;
 	try {
 		await login.withQrCode({ signal: controller.signal });
@@ -256,11 +284,12 @@ test("withQrCode abort after the scan does not fall through to PIN or install a 
 		calls.map((call) => call.methodName),
 		["createSession", "createQrCodeForSecure", "checkQrCodeVerified", "verifyCertificate"],
 	);
+	assert.isOk(String(emitted[0][1]).startsWith("https://example.invalid/qr?secret="));
 	assert.deepEqual(
 		emitted.map(([event]) => event),
 		["qrcall"],
 	);
-	assert.equal(stored.has("qrCert"), false);
+	assert.equal(stored.get("qrCert"), "existing-cert");
 	assert.equal(stored.has("refreshToken"), false);
 });
 

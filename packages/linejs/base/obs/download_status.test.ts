@@ -12,6 +12,7 @@ function stubClient(responses: Response[]) {
 	const decryptedSizes: number[] = [];
 	const client = {
 		authToken: "token",
+		talk: { acquireEncryptedAccessToken: async () => "3600\x1eenc" },
 		request: {
 			systemType: "TEST\t0.0.0\tTEST\t0",
 			getHeader: () => ({}),

@@ -34,7 +34,9 @@ export interface ParsedEncryptedAccessToken {
 export function parseEncryptedAccessToken(raw: string): ParsedEncryptedAccessToken {
 	const idx = raw.indexOf("\x1e");
 	if (idx <= 0) throw new Error("Unexpected encrypted access token format.");
-	const ttlSeconds = Number(raw.slice(0, idx));
+	const ttlText = raw.slice(0, idx).trim();
+	if (!/^\d+$/.test(ttlText)) throw new Error("Unexpected encrypted access token format.");
+	const ttlSeconds = Number(ttlText);
 	const token = raw.slice(idx + 1);
 	if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0 || !token) {
 		throw new Error("Unexpected encrypted access token format.");
@@ -66,6 +68,7 @@ export class EncryptedAccessTokenManager {
 	#maxAttempts: number;
 	#cache = new Map<ObsFeatureType, CacheEntry>();
 	#inFlight = new Map<ObsFeatureType, Promise<string>>();
+	#generation = 0;
 
 	constructor(
 		acquire: (featureType: ObsFeatureType) => Promise<string>,
@@ -75,6 +78,9 @@ export class EncryptedAccessTokenManager {
 		this.#now = options.now ?? (() => Date.now());
 		this.#sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
 		this.#maxAttempts = options.maxAttempts ?? 3;
+		if (!Number.isInteger(this.#maxAttempts) || this.#maxAttempts < 1) {
+			throw new TypeError("maxAttempts must be a positive integer");
+		}
 	}
 
 	/** Cached token if still inside its refresh window, else re-issue. */
@@ -91,6 +97,7 @@ export class EncryptedAccessTokenManager {
 
 	/** Drop all cached tokens (logout / transport change / dispose). */
 	clear(): void {
+		this.#generation++;
 		this.#cache.clear();
 		this.#inFlight.clear();
 	}
@@ -98,6 +105,7 @@ export class EncryptedAccessTokenManager {
 	#issue(featureType: ObsFeatureType): Promise<string> {
 		const existing = this.#inFlight.get(featureType);
 		if (existing) return existing;
+		const generation = this.#generation;
 		const promise = (async (): Promise<string> => {
 			let lastError: unknown;
 			for (let attempt = 1; attempt <= this.#maxAttempts; attempt++) {
@@ -108,6 +116,11 @@ export class EncryptedAccessTokenManager {
 						1,
 						ttlSeconds - encryptedTokenMarginSeconds(ttlSeconds),
 					);
+					if (generation !== this.#generation) {
+						throw Object.assign(new Error("Encrypted access token request superseded by clear()"), {
+							name: "SupersededError",
+						});
+					}
 					this.#cache.set(featureType, {
 						token,
 						refreshAt: this.#now() + effectiveSeconds * 1000,
@@ -115,6 +128,7 @@ export class EncryptedAccessTokenManager {
 					return token;
 				} catch (error) {
 					lastError = error;
+					if ((error as Error)?.name === "SupersededError") break;
 					if (attempt < this.#maxAttempts) {
 						await this.#sleep(200 * 2 ** (attempt - 1));
 					}
@@ -122,8 +136,10 @@ export class EncryptedAccessTokenManager {
 			}
 			// Android falls back to the stale cache (even expired) when
 			// re-issue fails; the OBS 401 retry then gets another chance.
-			const stale = this.#cache.get(featureType);
-			if (stale) return stale.token;
+			if (generation === this.#generation) {
+				const stale = this.#cache.get(featureType);
+				if (stale) return stale.token;
+			}
 			throw lastError instanceof Error ? lastError : new Error(String(lastError));
 		})();
 		this.#inFlight.set(featureType, promise);

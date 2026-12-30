@@ -173,7 +173,16 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 	 * when it belongs to another account.
 	 */
 	async enableCache(options: CacheOptions = {}): Promise<ClientCache> {
-		if (this.#cache) return this.#cache;
+		if (this.#cache) {
+			if (
+				(options.storage !== undefined && options.storage !== this.#cache.storage) ||
+				(options.messageLimitPerChat !== undefined &&
+					options.messageLimitPerChat !== this.#cache.messageLimitPerChat)
+			) {
+				throw new Error("cache is already enabled with different options");
+			}
+			return this.#cache;
+		}
 		const cache = new ClientCache(this, options);
 		cache.messages.on("create", (m) => this.emit("messageCreate", m));
 		cache.messages.on("update", (o, n, changed) => this.emit("messageUpdate", o, n, changed));

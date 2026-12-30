@@ -118,6 +118,12 @@ function normalizeScanOptions(opts: ScanOptions = {}): NormalizedScan {
 			normalized.upperOpen = true;
 		}
 	}
+	if (normalized.lower !== undefined && normalized.upper !== undefined) {
+		const cmp = compareIndexValues(normalized.lower, normalized.upper);
+		if (cmp > 0 || (cmp === 0 && (normalized.lowerOpen || normalized.upperOpen))) {
+			throw new TypeError("scan range lower bound exceeds upper bound");
+		}
+	}
 	return normalized;
 }
 
@@ -164,9 +170,30 @@ function scanRecords(records: Iterable<CacheRecord>, scan: NormalizedScan): Cach
 }
 
 function assertRecord(record: CacheRecord): void {
-	if (record === null || typeof record !== "object" || typeof record.key !== "string") {
-		throw new TypeError("cache record must be an object with a string key");
+	if (
+		record === null ||
+		typeof record !== "object" ||
+		Array.isArray(record) ||
+		typeof record.key !== "string" ||
+		record.key === ""
+	) {
+		throw new TypeError("cache record must be a plain object with a non-empty string key");
 	}
+	const proto = Object.getPrototypeOf(record);
+	if (proto !== Object.prototype && proto !== null) {
+		throw new TypeError("cache record must be a plain object");
+	}
+	for (const value of Object.values(record)) {
+		if (value instanceof Date) {
+			throw new TypeError(
+				"cache record fields must not be Date (index semantics differ by backend)",
+			);
+		}
+	}
+}
+function assertStore(store: string): void {
+	if (typeof store !== "string" || store === "")
+		throw new TypeError("cache store name must be a non-empty string");
 }
 
 async function collectRecords(records: AsyncIterable<CacheRecord>): Promise<CacheRecord[]> {
@@ -185,13 +212,23 @@ async function migrateCacheStorage(
 	kv: Iterable<readonly [Storage["Key"], Storage["Value"]]>,
 	stores: Iterable<string>,
 ): Promise<void> {
-	for (const [key, value] of kv) {
-		await target.set(key, value);
+	// Snapshot first, then clear the target: stale records from another
+	// account must not survive, and a KV-only target must not silently
+	// drop cache stores.
+	const kvSnapshot = [...kv].map(([k, v]) => [k, structuredClone(v)] as const);
+	const storeNames = [...stores];
+	const storeSnapshot = new Map<string, CacheRecord[]>();
+	for (const store of storeNames) {
+		storeSnapshot.set(store, await collectRecords(source.scan(store)));
 	}
+	const hasRecords = [...storeSnapshot.values()].some((r) => r.length > 0);
+	if (!(target instanceof CacheBaseStorage) && hasRecords) {
+		throw new TypeError("migrate: target storage cannot hold cache stores");
+	}
+	await target.clear();
+	for (const [key, value] of kvSnapshot) await target.set(key, value);
 	if (target instanceof CacheBaseStorage) {
-		for (const store of stores) {
-			await target.putMany(store, await collectRecords(source.scan(store)));
-		}
+		for (const [store, records] of storeSnapshot) await target.putMany(store, records);
 	}
 }
 
@@ -203,13 +240,13 @@ async function migrateCacheStorage(
  * In-memory {@link CacheBaseStorage} for tests and throwaway use.
  * Records are structured-cloned on write and read, matching IndexedDB,
  * so callers cannot mutate stored state through a held reference.
- * KV values are stored as-is, matching {@link MemoryStorage}.
+ * KV values are structured-cloned, matching IndexedDB.
  */
 export class MemoryCacheStorage extends CacheBaseStorage {
 	constructor(extendData?: Record<Storage["Key"], Storage["Value"]>) {
 		super();
 		if (extendData) {
-			this.data = new Map(Object.entries(extendData));
+			this.data = new Map(Object.entries(extendData).map(([k, v]) => [k, structuredClone(v)]));
 		}
 	}
 
@@ -217,11 +254,12 @@ export class MemoryCacheStorage extends CacheBaseStorage {
 	private stores: Map<string, Map<string, CacheRecord>> = new Map();
 
 	public async set(key: Storage["Key"], value: Storage["Value"]): Promise<void> {
-		this.data.set(key, value);
+		this.data.set(key, structuredClone(value));
 	}
 
 	public async get(key: Storage["Key"]): Promise<Storage["Value"] | undefined> {
-		return this.data.get(key);
+		const v = this.data.get(key);
+		return v === undefined ? undefined : structuredClone(v);
 	}
 
 	public async delete(key: Storage["Key"]): Promise<void> {
@@ -235,7 +273,7 @@ export class MemoryCacheStorage extends CacheBaseStorage {
 	}
 
 	public getAll(): Record<Storage["Key"], Storage["Value"]> {
-		return Object.fromEntries(this.data);
+		return Object.fromEntries([...this.data].map(([k, v]) => [k, structuredClone(v)]));
 	}
 
 	public async migrate(storage: BaseStorage): Promise<void> {
@@ -243,6 +281,7 @@ export class MemoryCacheStorage extends CacheBaseStorage {
 	}
 
 	public async getRecord(store: string, key: string): Promise<CacheRecord | undefined> {
+		assertStore(store);
 		const record = this.stores.get(store)?.get(key);
 		return record === undefined ? undefined : structuredClone(record);
 	}
@@ -252,6 +291,7 @@ export class MemoryCacheStorage extends CacheBaseStorage {
 	}
 
 	public async putMany(store: string, records: Iterable<CacheRecord>): Promise<void> {
+		assertStore(store);
 		// Validate and clone everything before mutating, so a bad record
 		// does not leave a partial write behind.
 		const prepared = [...records].map((record) => {
@@ -269,10 +309,12 @@ export class MemoryCacheStorage extends CacheBaseStorage {
 	}
 
 	public async deleteRecord(store: string, key: string): Promise<void> {
+		assertStore(store);
 		this.stores.get(store)?.delete(key);
 	}
 
 	public async *scan(store: string, opts?: ScanOptions): AsyncIterable<CacheRecord> {
+		assertStore(store);
 		const scan = normalizeScanOptions(opts);
 		const records = this.stores.get(store);
 		if (!records) return;
@@ -282,6 +324,7 @@ export class MemoryCacheStorage extends CacheBaseStorage {
 	}
 
 	public async clearStore(store: string): Promise<void> {
+		assertStore(store);
 		this.stores.delete(store);
 	}
 }
@@ -356,9 +399,11 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 	private factory: IDBFactory;
 	private dbName: string;
 	private db: IDBDatabase | null = null;
+	private closeGeneration = 0;
 
 	/** Close the database connection. Later use reopens it lazily. */
 	public close(): void {
+		this.closeGeneration++;
 		this.db?.close();
 		this.db = null;
 	}
@@ -369,6 +414,8 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 		version?: number,
 		onUpgrade?: (db: IDBDatabase, tx: IDBTransaction) => void,
 	): Promise<IDBDatabase> {
+		const generation = this.closeGeneration;
+		let blocked = false;
 		return new Promise((resolve, reject) => {
 			const request =
 				version === undefined
@@ -383,6 +430,39 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 			};
 			request.onsuccess = () => {
 				const db = request.result;
+				if (blocked || generation !== this.closeGeneration) {
+					db.close();
+					reject(new Error(`IndexedDBCacheStorage: opening "${this.dbName}" was superseded`));
+					return;
+				}
+				// Validate pre-existing schema instead of assuming it.
+				try {
+					const names = [...db.objectStoreNames];
+					if (names.length > 0) {
+						const tx = db.transaction(names, "readonly");
+						for (const name of names) {
+							const os = tx.objectStore(name);
+							if (
+								(name === KV_STORE || name.startsWith(CACHE_STORE_PREFIX)) &&
+								os.keyPath !== "key"
+							) {
+								throw new TypeError(
+									`IndexedDBCacheStorage: store "${name}" has incompatible keyPath`,
+								);
+							}
+							for (const idxName of [...os.indexNames]) {
+								const idx = os.index(idxName);
+								if (idx.keyPath !== idxName || idx.unique) {
+									throw new TypeError(`IndexedDBCacheStorage: index "${idxName}" is incompatible`);
+								}
+							}
+						}
+					}
+				} catch (e) {
+					db.close();
+					reject(e);
+					return;
+				}
 				db.onversionchange = () => {
 					// Another instance/tab is upgrading; let it proceed and
 					// reopen lazily on next use.
@@ -393,12 +473,14 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 				resolve(db);
 			};
 			request.onerror = () => reject(request.error);
-			request.onblocked = () =>
+			request.onblocked = () => {
+				blocked = true;
 				reject(
 					new Error(
 						`IndexedDBCacheStorage: opening "${this.dbName}" is blocked by another connection`,
 					),
 				);
+			};
 		});
 	}
 
@@ -461,9 +543,10 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 	}
 
 	public async set(key: Storage["Key"], value: Storage["Value"]): Promise<void> {
+		const cloned = structuredClone(value);
 		await this.withDb(undefined, undefined, async (db) => {
 			const tx = db.transaction(KV_STORE, "readwrite");
-			tx.objectStore(KV_STORE).put({ key, value });
+			tx.objectStore(KV_STORE).put({ key, value: cloned });
 			await transactionDone(tx);
 		});
 	}
@@ -496,6 +579,18 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 		});
 	}
 
+	public async getAll(): Promise<Record<Storage["Key"], Storage["Value"]>> {
+		return await this.withDb(undefined, undefined, async (db) => {
+			if (!db.objectStoreNames.contains(KV_STORE)) return {};
+			const tx = db.transaction(KV_STORE, "readonly");
+			const entries = (await requestToPromise(tx.objectStore(KV_STORE).getAll())) as {
+				key: string;
+				value: Storage["Value"];
+			}[];
+			return Object.fromEntries(entries.map(({ key, value }) => [key, value]));
+		});
+	}
+
 	public async migrate(storage: BaseStorage): Promise<void> {
 		const { kv, stores } = await this.withDb(undefined, undefined, async (db) => {
 			const tx = db.transaction(KV_STORE, "readonly");
@@ -514,6 +609,7 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 	}
 
 	public async getRecord(store: string, key: string): Promise<CacheRecord | undefined> {
+		assertStore(store);
 		const storeName = cacheStoreName(store);
 		return await this.withDb(undefined, undefined, async (db) => {
 			if (!db.objectStoreNames.contains(storeName)) return undefined;
@@ -529,8 +625,11 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 	}
 
 	public async putMany(store: string, records: Iterable<CacheRecord>): Promise<void> {
-		const prepared = [...records];
-		for (const record of prepared) assertRecord(record);
+		assertStore(store);
+		const prepared = [...records].map((record) => {
+			assertRecord(record);
+			return structuredClone(record);
+		});
 		if (prepared.length === 0) return;
 		const storeName = cacheStoreName(store);
 		await this.withDb(storeName, undefined, async (db) => {
@@ -542,6 +641,7 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 	}
 
 	public async deleteRecord(store: string, key: string): Promise<void> {
+		assertStore(store);
 		const storeName = cacheStoreName(store);
 		await this.withDb(undefined, undefined, async (db) => {
 			if (!db.objectStoreNames.contains(storeName)) return;
@@ -552,6 +652,7 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 	}
 
 	public async *scan(store: string, opts?: ScanOptions): AsyncIterable<CacheRecord> {
+		assertStore(store);
 		const scan = normalizeScanOptions(opts);
 		if (scan.limit === 0) return;
 		const storeName = cacheStoreName(store);
@@ -569,7 +670,14 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 			const collected: CacheRecord[] = [];
 			let cursor = await requestToPromise(request);
 			while (cursor) {
-				collected.push(cursor.value as CacheRecord);
+				const record = cursor.value as CacheRecord;
+				const indexValue = record[scan.index ?? "key"];
+				if (
+					typeof indexValue === "string" ||
+					(typeof indexValue === "number" && !Number.isNaN(indexValue))
+				) {
+					collected.push(record);
+				}
 				if (scan.limit !== undefined && collected.length >= scan.limit) break;
 				const next = requestToPromise(request);
 				cursor.continue();
@@ -581,6 +689,7 @@ export class IndexedDBCacheStorage extends CacheBaseStorage {
 	}
 
 	public async clearStore(store: string): Promise<void> {
+		assertStore(store);
 		const storeName = cacheStoreName(store);
 		await this.withDb(undefined, undefined, async (db) => {
 			if (!db.objectStoreNames.contains(storeName)) return;
