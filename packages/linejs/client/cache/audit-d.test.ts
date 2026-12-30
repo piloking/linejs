@@ -118,7 +118,7 @@ test("square chatEvents backlog does not count unread; destroy removes", async (
 		"chatEvents",
 	);
 	assert.equal(cache.squareChats.get("m1")?.unreadCount, 0);
-	assert.equal(cache.squareMessages.size ?? cache.squareMessages.cache.size, 1);
+	assert.equal(cache.squareMessages.cache.size, 1);
 	cache.applySquareEvents(
 		[
 			squareEvent({
