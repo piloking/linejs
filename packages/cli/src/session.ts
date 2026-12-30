@@ -186,10 +186,7 @@ export async function connect(context: CommandContext): Promise<ConnectedSession
 	}
 
 	if (context.settings.checkSession && base.profile) {
-		await store.setCachedProfile(
-			base.profile,
-			accountFromProfile(base),
-		);
+		await store.setCachedProfile(base.profile, accountFromProfile(base));
 	}
 	await store.flush();
 

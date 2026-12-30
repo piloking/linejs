@@ -172,17 +172,12 @@ const callCommand: CommandSpec = {
 				if ((value as { $thrift?: unknown }).$thrift === 1) {
 					return fromEnvelope(value as ThriftEnvelope);
 				}
-				return Object.fromEntries(
-					Object.entries(value).map(([k, v]) => [k, revive(v)]),
-				);
+				return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, revive(v)]));
 			}
 			return value;
 		};
-		const callArgs = parsed === undefined
-			? []
-			: Array.isArray(parsed)
-			? parsed.map(revive)
-			: [revive(parsed)];
+		const callArgs =
+			parsed === undefined ? [] : Array.isArray(parsed) ? parsed.map(revive) : [revive(parsed)];
 
 		return await withClient(context, async (session) => {
 			const target = resolveTarget(session, service);
@@ -199,10 +194,7 @@ const callCommand: CommandSpec = {
 			try {
 				result = await (fn as AnyFunction).apply(target, callArgs);
 			} catch (error) {
-				if (
-					error instanceof Error &&
-					/unknown field|unknown fid/.test(error.message)
-				) {
+				if (error instanceof Error && /unknown field|unknown fid/.test(error.message)) {
 					throw new UsageError(`Invalid arguments for ${service}.${method}: ${error.message}`);
 				}
 				throw error;

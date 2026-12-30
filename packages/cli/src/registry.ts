@@ -91,4 +91,3 @@ export function resolveCommandTokens(tokens: readonly string[]): CommandResoluti
 		groupCommands,
 	};
 }
-

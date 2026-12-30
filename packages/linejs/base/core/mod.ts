@@ -319,11 +319,7 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 						: {};
 			}
 			const storedSeq = this.reqseqs[name];
-			if (
-				typeof storedSeq !== "number" ||
-				!Number.isSafeInteger(storedSeq) ||
-				storedSeq < 0
-			) {
+			if (typeof storedSeq !== "number" || !Number.isSafeInteger(storedSeq) || storedSeq < 0) {
 				this.reqseqs[name] = 0;
 			}
 			const seq = this.reqseqs[name];
@@ -448,5 +444,4 @@ export class BaseClient extends TypedEventEmitter<ClientEvents> {
 		}
 		return v;
 	}
-
 }

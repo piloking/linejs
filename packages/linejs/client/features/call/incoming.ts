@@ -55,7 +55,9 @@ function hosts(value: unknown): value is string {
 			// IPv6 literal (zone ids rejected).
 			return /^[0-9A-Fa-f:]+$/.test(h) && h.split(":").every((p) => p.length <= 4);
 		}
-		return /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/.test(h);
+		return /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/.test(
+			h,
+		);
 	});
 }
 function absent(value: unknown): boolean {

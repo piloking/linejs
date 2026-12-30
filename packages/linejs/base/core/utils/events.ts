@@ -2,13 +2,7 @@ import type { StructOf } from "../../thrift/mod.ts";
 import type { SyncData } from "../../polling/mod.ts";
 import type { LooseType } from "../../types.ts";
 // oxlint-disable-next-line ban-types
-type LogType =
-	| "login"
-	| "request"
-	| "response"
-	| "writeThrift"
-	| "readThrift"
-	| (string & {});
+type LogType = "login" | "request" | "response" | "writeThrift" | "readThrift" | (string & {});
 
 export interface Log {
 	type: LogType;

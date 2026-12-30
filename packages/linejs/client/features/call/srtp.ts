@@ -44,9 +44,8 @@ function estimateRoc(state: SrtpStreamState, seq: number): number {
 
 function advanceState(state: SrtpStreamState, roc: number, seq: number): void {
 	const index = BigInt(roc) * 65536n + BigInt(seq);
-	const highest = state.highestSeq === undefined
-		? -1n
-		: BigInt(state.roc) * 65536n + BigInt(state.highestSeq);
+	const highest =
+		state.highestSeq === undefined ? -1n : BigInt(state.roc) * 65536n + BigInt(state.highestSeq);
 	if (index > highest) {
 		state.roc = roc;
 		state.highestSeq = seq;
@@ -69,7 +68,14 @@ export async function deriveSrtpContext(masterKeying: Uint8Array): Promise<SrtpC
 	const cipherKey = await deriveKey(masterKey, masterSalt, LABEL_RTP_ENCR, 16);
 	const authKey = await deriveKey(masterKey, masterSalt, LABEL_RTP_AUTH, 20);
 	const cipherSalt = await deriveKey(masterKey, masterSalt, LABEL_RTP_SALT, 14);
-	return { cipherKey, cipherSalt, authKey, sendStates: new Map(), recvStates: new Map(), rocs: new Map() };
+	return {
+		cipherKey,
+		cipherSalt,
+		authKey,
+		sendStates: new Map(),
+		recvStates: new Map(),
+		rocs: new Map(),
+	};
 }
 
 /** AES-CM PRF: encrypt the IV with the master key to produce L bytes. */
@@ -103,7 +109,7 @@ export async function srtpEncrypt(
 	const ssrc = readU32(rtpPacket, 8);
 	const seq = readU16(rtpPacket, 2);
 	let state = ctx.sendStates.get(ssrc);
-	if (!state) ctx.sendStates.set(ssrc, state = { roc: 0 });
+	if (!state) ctx.sendStates.set(ssrc, (state = { roc: 0 }));
 	const roc = estimateRoc(state, seq);
 	const enc = await aesCmEncrypt(ctx.cipherKey, ctx.cipherSalt, ssrc, roc, seq, payload);
 
@@ -140,7 +146,7 @@ export async function srtpDecrypt(
 	const seq = readU16(srtpPacket, 2);
 	let state = ctx.recvStates.get(ssrc);
 	if (!state) {
-		ctx.recvStates.set(ssrc, state = { roc: ctx.rocs.get(ssrc) ?? 0 });
+		ctx.recvStates.set(ssrc, (state = { roc: ctx.rocs.get(ssrc) ?? 0 }));
 	}
 	const roc = estimateRoc(state, seq);
 
@@ -265,7 +271,7 @@ export function parseRtp(pkt: Uint8Array): {
 	payload: Uint8Array;
 } {
 	if (pkt.length < 12) throw new Error("RTP too short");
-	if ((pkt[0] >> 6) !== 2) throw new Error("RTP version must be 2");
+	if (pkt[0] >> 6 !== 2) throw new Error("RTP version must be 2");
 	const headerLen = rtpHeaderLength(pkt);
 	let end = pkt.length;
 	if ((pkt[0] & 0x20) !== 0) {

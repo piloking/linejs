@@ -67,7 +67,8 @@ export function encodePb(fields: PbField[]): Uint8Array {
 			if (typeof f.value !== "bigint") throw new Error("encodePb: varint value must be bigint");
 			for (const b of encodeVarint(f.value)) out.push(b);
 		} else if (f.wireType === WireType.LengthDelim) {
-			if (!(f.value instanceof Uint8Array)) throw new Error("encodePb: length-delim value must be bytes");
+			if (!(f.value instanceof Uint8Array))
+				throw new Error("encodePb: length-delim value must be bytes");
 			for (const b of encodeVarint(f.value.length)) out.push(b);
 			for (const b of f.value) out.push(b);
 		} else if (f.wireType === WireType.Fixed64) {

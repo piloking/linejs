@@ -108,6 +108,7 @@ object戻りは廃止。client層エンティティの `raw` もThriftStructに�
 ## codemod可能 / 不可能
 
 可能（機械変換）:
+
 - 型名置換（`LINETypes.X` → `XStruct`、import差し替え）
 - `LINEStruct.X_args(obj)` → `createStruct("X_args", obj)`
 - enum数値比較 → 名前比較（対応表がある場合）
@@ -115,6 +116,7 @@ object戻りは廃止。client層エンティティの `raw` もThriftStructに�
   型が合わず、利用側の整形が要る）
 
 不可能（人手判断）:
+
 - optional化に伴う欠落時の扱い（既定値か、エラーか、表示省略か）
 - spreadでの部分更新（`{...x, text: "y"}`）→ setter代入かcloneか
 - 保存データの移行可否（envelope化できるか、破棄でよいか）

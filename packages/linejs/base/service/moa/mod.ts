@@ -268,8 +268,7 @@ export class MoaService {
 		}
 		const rawCode =
 			json && typeof json === "object" && !Array.isArray(json) ? json.code : undefined;
-		const code =
-			typeof rawCode === "string" && /^\d+$/.test(rawCode) ? Number(rawCode) : rawCode;
+		const code = typeof rawCode === "string" && /^\d+$/.test(rawCode) ? Number(rawCode) : rawCode;
 		const authFailure = res.status === 401 || res.status === 403 || code === 401 || code === 403;
 		// Retry only logical GETs: re-sending a create/delete/share
 		// after an auth failure could execute it twice if the server

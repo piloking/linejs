@@ -8,16 +8,34 @@ export interface SipMessage {
 }
 
 const CANONICAL_HEADERS: Record<string, string> = {
-	"via": "Via", "v": "Via", "from": "From", "f": "From", "to": "To", "t": "To",
-	"call-id": "Call-ID", "i": "Call-ID", "cseq": "CSeq",
-	"content-length": "Content-Length", "l": "Content-Length",
-	"content-type": "Content-Type", "c": "Content-Type",
-	"www-authenticate": "WWW-Authenticate", "proxy-authenticate": "Proxy-Authenticate",
-	"authorization": "Authorization", "proxy-authorization": "Proxy-Authorization",
-	"contact": "Contact", "m": "Contact", "max-forwards": "Max-Forwards",
-	"expires": "Expires", "user-agent": "User-Agent", "allow": "Allow",
-	"supported": "Supported", "k": "Supported", "require": "Require",
-	"record-route": "Record-Route", "route": "Route",
+	via: "Via",
+	v: "Via",
+	from: "From",
+	f: "From",
+	to: "To",
+	t: "To",
+	"call-id": "Call-ID",
+	i: "Call-ID",
+	cseq: "CSeq",
+	"content-length": "Content-Length",
+	l: "Content-Length",
+	"content-type": "Content-Type",
+	c: "Content-Type",
+	"www-authenticate": "WWW-Authenticate",
+	"proxy-authenticate": "Proxy-Authenticate",
+	authorization: "Authorization",
+	"proxy-authorization": "Proxy-Authorization",
+	contact: "Contact",
+	m: "Contact",
+	"max-forwards": "Max-Forwards",
+	expires: "Expires",
+	"user-agent": "User-Agent",
+	allow: "Allow",
+	supported: "Supported",
+	k: "Supported",
+	require: "Require",
+	"record-route": "Record-Route",
+	route: "Route",
 };
 
 function canonicalHeader(name: string): string {
@@ -136,10 +154,14 @@ export async function digestResponse(p: DigestParams): Promise<string> {
 	const lower = algorithm.toLowerCase();
 	const sess = lower.endsWith("-sess");
 	const base = sess ? lower.slice(0, -5) : lower;
-	const nodeAlgorithm = base === "md5" ? "md5"
-		: base === "sha-256" ? "sha256"
-		: base === "sha-512-256" ? "sha512-256"
-		: null;
+	const nodeAlgorithm =
+		base === "md5"
+			? "md5"
+			: base === "sha-256"
+				? "sha256"
+				: base === "sha-512-256"
+					? "sha512-256"
+					: null;
 	if (!nodeAlgorithm) throw new Error(`SIP digest algorithm unsupported: ${algorithm}`);
 	let qop: string | undefined;
 	if (p.qop) {

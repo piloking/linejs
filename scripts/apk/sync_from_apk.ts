@@ -164,11 +164,10 @@ if (import.meta.main) {
 		`${decompileOut}/extract_report.json`,
 	];
 	if (!args.dryRun && !args.allowDirty) {
-		const dirty = spawnSync(
-			"git",
-			["status", "--porcelain", "--", "packages/types/thrift.ts"],
-			{ cwd: linejsRoot, encoding: "utf8" },
-		);
+		const dirty = spawnSync("git", ["status", "--porcelain", "--", "packages/types/thrift.ts"], {
+			cwd: linejsRoot,
+			encoding: "utf8",
+		});
 		if (dirty.status === 0 && dirty.stdout.trim()) {
 			throw new Error(
 				"packages/types/thrift.ts has uncommitted changes; commit/stash first or pass --allow-dirty",

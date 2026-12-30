@@ -8,9 +8,6 @@
 		"./thrift": "./thrift.ts"
 	},
 	"publish": {
-		"exclude": [
-			"vite.config.ts",
-			"tsconfig.json"
-		]
+		"exclude": ["vite.config.ts", "tsconfig.json"]
 	}
 }

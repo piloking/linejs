@@ -58,9 +58,6 @@ test("primary token iat is epoch seconds truncated to the minute", async () => {
 
 test("auth token parser rejects malformed inputs with clear errors", () => {
 	assert.throws(() => parseAuthTokenInput("{not json"), /not valid JSON/);
-	assert.throws(
-		() => parseAuthTokenInput({} as never),
-		/nonempty accessToken/,
-	);
+	assert.throws(() => parseAuthTokenInput({} as never), /nonempty accessToken/);
 	assert.isFalse(isJwt("eyJhbGciOiJub25lIn0.eyJ2ZXIiOjF9."));
 });

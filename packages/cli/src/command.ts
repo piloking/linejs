@@ -83,4 +83,3 @@ export function commandMetadata(command: CommandSpec, includeOptions = true): Co
 		examples: command.examples ?? [],
 	};
 }
-

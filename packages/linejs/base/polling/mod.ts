@@ -197,11 +197,7 @@ export class Polling {
 				const next = patch.talk[field];
 				if (next === undefined) continue;
 				const current = this.sync.talk[field];
-				if (
-					options.force ||
-					current === undefined ||
-					BigInt(next) > BigInt(current)
-				) {
+				if (options.force || current === undefined || BigInt(next) > BigInt(current)) {
 					this.sync.talk[field] = next;
 				}
 			}
@@ -265,7 +261,10 @@ export class Polling {
 			// cursors and retry once; syncing from revision 0 is expected to
 			// return a fullSyncResponse (estimated from the sync protocol,
 			// not verified against the real server).
-			this.updateSyncData({ talk: { revision: 0, globalRev: 0, individualRev: 0 } }, { force: true });
+			this.updateSyncData(
+				{ talk: { revision: 0, globalRev: 0, individualRev: 0 } },
+				{ force: true },
+			);
 			response = await this.client.talk.sync({ ...this.sync.talk, limit: 100 });
 		}
 		const operations = response.operationResponse?.operations ?? [];
@@ -506,9 +505,9 @@ export class Polling {
 			rounds.push(
 				(async () => {
 					try {
-					// The pusher awaits this round before sign-on, so
-					// enqueueing here cannot duplicate push delivery.
-					for (const event of await this.#pollSquareOnce()) {
+						// The pusher awaits this round before sign-on, so
+						// enqueueing here cannot duplicate push delivery.
+						for (const event of await this.#pollSquareOnce()) {
 							this.client.push.sqStream.enqueue(event);
 						}
 					} catch (error) {
@@ -517,14 +516,11 @@ export class Polling {
 				})(),
 			);
 		}
-		if (
-			this.#fallbackTalk &&
-			this.listenTarget.some((service) => service === 5 || service === 8)
-		) {
+		if (this.#fallbackTalk && this.listenTarget.some((service) => service === 5 || service === 8)) {
 			rounds.push(
 				(async () => {
 					try {
-					for (const event of await this.resyncTalk()) {
+						for (const event of await this.resyncTalk()) {
 							this.client.push.opStream.enqueue(event);
 						}
 					} catch (error) {
@@ -710,5 +706,4 @@ export class Polling {
 		this.#startLegyPusher();
 		return this.client.push.opStream.stream;
 	}
-
 }

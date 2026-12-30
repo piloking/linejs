@@ -5,12 +5,7 @@ v4: thrift values are `ThriftStruct` instances (see
 rename path and the generated `struct.ts` writers are deleted.
 
 ```ts
-import {
-	createStruct,
-	decodeMessage,
-	encodeMessage,
-	Protocols,
-} from "@evex-dev/linejs/thrift";
+import { createStruct, decodeMessage, encodeMessage, Protocols } from "@evex-dev/linejs/thrift";
 
 const req = createStruct("Message", { text: "hi", toType: "USER" });
 const bytes = encodeMessage(req, "sendMessage", Protocols[4]);

@@ -201,9 +201,7 @@ export class ProfileStore {
 	setCachedProfile(profile: unknown, account?: ProfileAccount): Promise<void> {
 		const maybeStruct = profile as { $serialize?: () => unknown };
 		this.data.profile = (
-			typeof maybeStruct?.$serialize === "function"
-				? maybeStruct.$serialize()
-				: serialize(profile)
+			typeof maybeStruct?.$serialize === "function" ? maybeStruct.$serialize() : serialize(profile)
 		) as Record<string, unknown>;
 		this.data.profileUpdatedAt = new Date().toISOString();
 		if (account) this.data.account = { ...this.data.account, ...account };

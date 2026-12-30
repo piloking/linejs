@@ -15,11 +15,6 @@
 		"undici": "npm:undici@^7.30.5"
 	},
 	"publish": {
-		"exclude": [
-			"**/*.test.ts",
-			"test/**",
-			"vite.config.ts",
-			"tsconfig.json"
-		]
+		"exclude": ["**/*.test.ts", "test/**", "vite.config.ts", "tsconfig.json"]
 	}
 }

@@ -35,14 +35,10 @@ const linejsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 async function vpFmt(paths: string[]): Promise<void> {
 	// Prefer the workspace-local vp binary; pnpm may not be on PATH.
 	const localVp = join(linejsRoot, "node_modules/.bin/vp");
-	const result = spawnSync(
-		localVp,
-		["fmt", ...paths, "--write"],
-		{
-			cwd: resolve(linejsRoot, "packages/linejs"),
-			encoding: "utf8",
-		},
-	);
+	const result = spawnSync(localVp, ["fmt", ...paths, "--write"], {
+		cwd: resolve(linejsRoot, "packages/linejs"),
+		encoding: "utf8",
+	});
 	if (result.error) throw result.error;
 	if (result.status !== 0) {
 		throw new Error(`vp fmt failed: ${result.stdout ?? ""}\n${result.stderr ?? ""}`);
@@ -211,15 +207,24 @@ test("struct_types generator rejects name collisions and non-identifiers", () =>
 });
 
 test("BASE_BLOCK mirrors the runtime ThriftStruct public API", async () => {
-	const structTypes = await readFile(
-		join(linejsRoot, "packages/types/struct_types.ts"),
-		"utf8",
-	);
+	const structTypes = await readFile(join(linejsRoot, "packages/types/struct_types.ts"), "utf8");
 	const profile = createStruct("Profile", { mid: "u1" }) as unknown as Record<string, unknown>;
 	for (const member of [
-		"$get", "$set", "$has", "$delete", "$field", "$fields", "$ttype",
-		"$clone", "$equals", "$toPlain", "$toNestedArray", "$serialize",
-		"toJSON", "$markClean", "$sortFieldsByFid",
+		"$get",
+		"$set",
+		"$has",
+		"$delete",
+		"$field",
+		"$fields",
+		"$ttype",
+		"$clone",
+		"$equals",
+		"$toPlain",
+		"$toNestedArray",
+		"$serialize",
+		"toJSON",
+		"$markClean",
+		"$sortFieldsByFid",
 	]) {
 		assert.equal(typeof profile[member], "function", `runtime missing ${member}`);
 		assert.include(structTypes, `${member}(`, `struct_types missing ${member}`);

@@ -45,10 +45,15 @@ export function buildRtcpCompound(opts: {
 		if (!Number.isInteger(r.fractionLost) || r.fractionLost < 0 || r.fractionLost > 255) {
 			throw new Error("RTCP fractionLost out of range");
 		}
-		if (!Number.isInteger(r.cumulativeLost) || r.cumulativeLost < -0x800000 || r.cumulativeLost > 0x7fffff) {
+		if (
+			!Number.isInteger(r.cumulativeLost) ||
+			r.cumulativeLost < -0x800000 ||
+			r.cumulativeLost > 0x7fffff
+		) {
 			throw new Error("RTCP cumulativeLost out of signed 24-bit range");
 		}
-		for (const k of ["highestSeq", "jitter", "lastSr", "delaySinceLastSr"] as const) checkU32(k, r[k]);
+		for (const k of ["highestSeq", "jitter", "lastSr", "delaySinceLastSr"] as const)
+			checkU32(k, r[k]);
 	}
 	if (opts.sender) {
 		for (const k of ["ntpSec", "ntpFrac", "rtpTimestamp", "packetCount", "octetCount"] as const) {
@@ -230,7 +235,10 @@ export function parseRtcp(buf: Uint8Array): ParsedRtcp[] {
 				while (true) {
 					if (so >= end) throw new Error("RTCP SDES items not terminated");
 					const itemType = buf[so];
-					if (itemType === 0) { so++; break; }
+					if (itemType === 0) {
+						so++;
+						break;
+					}
 					if (so + 2 > end) throw new Error("RTCP SDES item truncated");
 					const itemLen = buf[so + 1];
 					if (so + 2 + itemLen > end) throw new Error("RTCP SDES item exceeds packet");

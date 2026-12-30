@@ -243,22 +243,31 @@ test("AgentIClient.mintAnonymousCookies — public helper round-trips Set-Cookie
 test("chat parses CRLF SSE boundaries and keeps history on success", async () => {
 	const body = 'event: message\r\ndata: {"text":"hi"}\r\n\r\ndata: {"text":"!"}\r\n\r\n';
 	const fakeFetch = (async () =>
-		new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } })) as unknown as typeof fetch;
+		new Response(body, {
+			status: 200,
+			headers: { "content-type": "text/event-stream" },
+		})) as unknown as typeof fetch;
 	const client = new AgentIClient({ cookie: "B=x", fetch: fakeFetch });
 	const texts: (string | null)[] = [];
 	for await (const chunk of client.chat("hello")) texts.push(chunk.text);
 	assert.deepEqual(texts, ["hi", "!"]);
-	assert.deepEqual(client.history.map((m) => m.role), ["user", "assistant"]);
+	assert.deepEqual(
+		client.history.map((m) => m.role),
+		["user", "assistant"],
+	);
 });
 
 test("chat rolls back the user turn when the request fails", async () => {
-	const fakeFetch = (async () =>
-		new Response("nope", { status: 500 })) as unknown as typeof fetch;
+	const fakeFetch = (async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
 	const client = new AgentIClient({ cookie: "B=x", fetch: fakeFetch });
 	let threw = false;
 	try {
-		for await (const _chunk of client.chat("hello")) { /* drain */ }
-	} catch { threw = true; }
+		for await (const _chunk of client.chat("hello")) {
+			/* drain */
+		}
+	} catch {
+		threw = true;
+	}
 	assert.deepEqual(threw, true);
 	assert.deepEqual(client.history, []);
 });

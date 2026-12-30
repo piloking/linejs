@@ -333,11 +333,10 @@ export function parseMikey(buf: Uint8Array): MikeyParsed {
 		switch (next) {
 			case PT_T: {
 				need(off, 10);
-				out.ntpTimestamp = new DataView(
-					buf.buffer,
-					buf.byteOffset + off + 2,
-					8,
-				).getBigUint64(0, false);
+				out.ntpTimestamp = new DataView(buf.buffer, buf.byteOffset + off + 2, 8).getBigUint64(
+					0,
+					false,
+				);
 				off += 10;
 				break;
 			}

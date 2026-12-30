@@ -255,56 +255,55 @@ export function createWebhookTransport(options: WebhookTransportOptions = {}): W
 			}
 			throw lastError;
 			async function attempt(target: ResolvedAddress): Promise<WebhookResponse> {
-
-			return await new Promise<WebhookResponse>((resolveRequest, rejectRequest) => {
-				const headers: Record<string, string> = {
-					...request.headers,
-					host: url.host,
-					"content-length": String(Buffer.byteLength(body, "utf8")),
-				};
-				const signal = AbortSignal.timeout(request.timeoutMs ?? timeoutMs);
-				const call = httpsRequest(
-					{
-						method: "POST",
-						host: hostname,
-						port: url.port ? Number(url.port) : 443,
-						path: `${url.pathname}${url.search}`,
-						headers,
-						// SNI and certificate identity checks keep using the hostname
-						// while the TCP connection goes to the validated address.
-						...(isIP(hostname) ? {} : { servername: hostname }),
-						lookup: (_host, lookupOptions, callback) => {
-							if (lookupOptions?.all) {
-								callback(null, [{ address: target.address, family: target.family }]);
-								return;
-							}
-							callback(null, target.address, target.family);
+				return await new Promise<WebhookResponse>((resolveRequest, rejectRequest) => {
+					const headers: Record<string, string> = {
+						...request.headers,
+						host: url.host,
+						"content-length": String(Buffer.byteLength(body, "utf8")),
+					};
+					const signal = AbortSignal.timeout(request.timeoutMs ?? timeoutMs);
+					const call = httpsRequest(
+						{
+							method: "POST",
+							host: hostname,
+							port: url.port ? Number(url.port) : 443,
+							path: `${url.pathname}${url.search}`,
+							headers,
+							// SNI and certificate identity checks keep using the hostname
+							// while the TCP connection goes to the validated address.
+							...(isIP(hostname) ? {} : { servername: hostname }),
+							lookup: (_host, lookupOptions, callback) => {
+								if (lookupOptions?.all) {
+									callback(null, [{ address: target.address, family: target.family }]);
+									return;
+								}
+								callback(null, target.address, target.family);
+							},
+							signal,
 						},
-						signal,
-					},
-					(response) => {
-						const chunks: Buffer[] = [];
-						let size = 0;
-						response.on("data", (chunk: Buffer) => {
-							if (size >= MAX_RESPONSE_BYTES) return;
-							const slice = chunk.subarray(0, MAX_RESPONSE_BYTES - size);
-							chunks.push(slice);
-							size += slice.length;
-						});
-						response.on("end", () => {
-							resolveRequest({
-								status: response.statusCode ?? 0,
-								body: Buffer.concat(chunks).toString("utf8"),
+						(response) => {
+							const chunks: Buffer[] = [];
+							let size = 0;
+							response.on("data", (chunk: Buffer) => {
+								if (size >= MAX_RESPONSE_BYTES) return;
+								const slice = chunk.subarray(0, MAX_RESPONSE_BYTES - size);
+								chunks.push(slice);
+								size += slice.length;
 							});
-						});
-						response.on("error", rejectRequest);
-					},
-				);
-				call.on("error", rejectRequest);
-				call.end(body);
-			}).catch((error: unknown) => {
-				throw toWebhookDeliveryError(error);
-			});
+							response.on("end", () => {
+								resolveRequest({
+									status: response.statusCode ?? 0,
+									body: Buffer.concat(chunks).toString("utf8"),
+								});
+							});
+							response.on("error", rejectRequest);
+						},
+					);
+					call.on("error", rejectRequest);
+					call.end(body);
+				}).catch((error: unknown) => {
+					throw toWebhookDeliveryError(error);
+				});
 			}
 		},
 	};
@@ -326,7 +325,12 @@ function toWebhookDeliveryError(error: unknown): WebhookDeliveryError {
 	if (error instanceof WebhookDeliveryError) return error;
 	if (error instanceof Error) {
 		const code = (error as NodeJS.ErrnoException).code ?? "";
-		if ((error.name === "AbortError" || error.name === "TimeoutError") || code === "ETIMEDOUT" || code === "UND_ERR_CONNECT_TIMEOUT") {
+		if (
+			error.name === "AbortError" ||
+			error.name === "TimeoutError" ||
+			code === "ETIMEDOUT" ||
+			code === "UND_ERR_CONNECT_TIMEOUT"
+		) {
 			return new WebhookDeliveryError("timeout", "callback endpoint timed out");
 		}
 		if (

@@ -40,7 +40,9 @@ export function buildSdp(s: SdpSession): string {
 		if (!Number.isInteger(m.port) || m.port < 0 || m.port > 65535) {
 			throw new Error(`SDP media port out of range: ${m.port}`);
 		}
-		lines.push(`m=${checkLine(m.type, "media type")} ${m.port} ${checkLine(m.proto, "proto")} ${m.formats.map((x) => checkLine(x, "format")).join(" ")}`);
+		lines.push(
+			`m=${checkLine(m.type, "media type")} ${m.port} ${checkLine(m.proto, "proto")} ${m.formats.map((x) => checkLine(x, "format")).join(" ")}`,
+		);
 		if (m.c) lines.push(`c=${checkLine(m.c, "c")}`);
 		for (const line of m.otherLines ?? []) lines.push(checkLine(line, "media line"));
 		for (const a of m.attrs) lines.push(`a=${checkLine(a, "attribute")}`);
@@ -150,12 +152,9 @@ export function cryptoAttr(opts: { tag: number; suite: string; key: Uint8Array }
  * buildAudioOfferMikey emits key-mgmt at session level. Which level the
  * real peer uses is unverified — reading both is the safe side.
  */
-export function readKeyMgmt(
-	target: SdpMedia | SdpSession,
-): { proto: string; data: string } | null {
-	const attrSets: string[][] = "media" in target
-		? [...target.media.map((m) => m.attrs), target.attrs]
-		: [target.attrs];
+export function readKeyMgmt(target: SdpMedia | SdpSession): { proto: string; data: string } | null {
+	const attrSets: string[][] =
+		"media" in target ? [...target.media.map((m) => m.attrs), target.attrs] : [target.attrs];
 	for (const attrs of attrSets) {
 		for (const a of attrs) {
 			const x = a.match(/^key-mgmt:(\S+)\s+(\S+)/);

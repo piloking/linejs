@@ -63,8 +63,13 @@ export function parseCandidate(value: string): IceCandidate | null {
 	if (!Number.isInteger(port) || port < 0 || port > 65535) return null;
 	if (!["host", "srflx", "prflx", "relay"].includes(type)) return null;
 	const c: IceCandidate = {
-		foundation: parts[0], componentId, transport, priority,
-		address: parts[4], port, type,
+		foundation: parts[0],
+		componentId,
+		transport,
+		priority,
+		address: parts[4],
+		port,
+		type,
 	};
 	for (let i = 8; i + 1 < parts.length; i += 2) {
 		if (parts[i] === "raddr") c.relatedAddress = parts[i + 1];
@@ -129,7 +134,11 @@ export async function gatherSrflx(
 		const onMsg = (data: Buffer, rinfo: dgram.RemoteInfo) => {
 			if (rinfo.port !== stunPort) return;
 			let msg;
-			try { msg = parseStun(new Uint8Array(data)); } catch { return; }
+			try {
+				msg = parseStun(new Uint8Array(data));
+			} catch {
+				return;
+			}
 			if (msg.class !== CLASS_SUCCESS || msg.method !== 0x001) return;
 			if (!msg.transactionId.every((b, i) => b === transactionId[i])) return;
 			finish(new Uint8Array(data));
@@ -144,10 +153,15 @@ export async function gatherSrflx(
 	if (!addr) return null;
 	const local = sock.address() as { address: string; port: number };
 	return {
-		foundation: "2", componentId: 1, transport: "udp",
+		foundation: "2",
+		componentId: 1,
+		transport: "udp",
 		priority: icePriority("srflx", 1),
-		address: addr.host, port: addr.port, type: "srflx",
-		relatedAddress: local.address, relatedPort: local.port,
+		address: addr.host,
+		port: addr.port,
+		type: "srflx",
+		relatedAddress: local.address,
+		relatedPort: local.port,
 	};
 }
 
@@ -175,7 +189,11 @@ export async function gatherIceCandidates(opts?: {
 		}
 		return { socket: sock, candidates };
 	} catch (error) {
-		try { sock.close(); } catch { /* already closed */ }
+		try {
+			sock.close();
+		} catch {
+			/* already closed */
+		}
 		throw error;
 	}
 }

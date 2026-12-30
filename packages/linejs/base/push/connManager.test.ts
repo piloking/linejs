@@ -329,7 +329,10 @@ test("createAsyncReadableStream preserves order across renew and close", async (
 	const reader = writer.stream.getReader();
 	const first: number[] = [];
 	for (let i = 0; i < 205; i++) first.push((await reader.read()).value!);
-	assert.deepEqual(first, Array.from({ length: 205 }, (_, i) => i));
+	assert.deepEqual(
+		first,
+		Array.from({ length: 205 }, (_, i) => i),
+	);
 	writer.enqueue(999);
 	writer.close();
 	assert.deepEqual((await reader.read()).value, 999);
