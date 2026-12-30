@@ -92,3 +92,47 @@ test("send sends a plain message unless a reply target is given", async () => {
 		["sq-chat", "sq-chat", "sq-chat"],
 	);
 });
+
+test("SquareMessage partial — ID only, getters return defaults", () => {
+	const msg = SquareMessage.partial({} as Client, "sq-1");
+	assert.strictEqual(msg.partial, true);
+	assert.strictEqual(msg.id, "sq-1");
+	assert.strictEqual(msg.text, "");
+	assert.strictEqual(msg.contentType, "NONE");
+	assert.strictEqual(msg.createdTime, 0);
+	assert.deepEqual(msg.contentMetadata, {});
+	assert.strictEqual(msg.relatedMessageId, "");
+	assert.deepEqual(msg.reactions, []);
+	assert.strictEqual(msg.authorMid, "");
+	assert.strictEqual(msg.chatMid, "");
+	assert.strictEqual(msg.revision, 0);
+});
+
+test("SquareMessage._patch — wholesale replace, changed props, completes partial", () => {
+	const msg = SquareMessage.partial({} as Client, "sq-1");
+	const changed = msg._patch({
+		fromType: "SQUARE_MEMBER",
+		squareMessageRevision: 5,
+		message: {
+			id: "sq-1",
+			from: "p-sender",
+			to: "m-chat",
+			toType: "SQUARE_CHAT",
+			contentType: "NONE",
+			contentMetadata: {},
+			text: "hi",
+			createdTime: 100,
+		},
+	} as never);
+	assert.strictEqual(msg.partial, false);
+	assert.deepEqual([...changed].sort(), ["createdTime", "partial", "revision", "text"]);
+	assert.strictEqual(msg.authorMid, "p-sender");
+	assert.strictEqual(msg.chatMid, "m-chat");
+
+	// Replace: omitted text clears.
+	const changed2 = msg._patch({
+		message: { id: "sq-1", contentType: "NONE", contentMetadata: {} },
+	} as never);
+	assert.ok(changed2.has("text"));
+	assert.strictEqual(msg.text, "");
+});

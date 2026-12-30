@@ -7,9 +7,90 @@ import type {
 	SendCompactMessageOptions,
 } from "../../../base/service/talk/mod.ts";
 
-interface ChatInit {
+export interface ChatInit {
 	client: Client;
-	raw: line.Chat;
+	/** Full (or partial-field) raw struct. Omit for an ID-only partial. */
+	raw?: line.Chat;
+	/** Chat mid. Required when `raw` is omitted; defaults to `raw.chatMid`. */
+	mid?: string;
+	/** Force the partial flag. Defaults to `true` iff `raw` is omitted. */
+	partial?: boolean;
+}
+
+export interface ChatPatchOptions {
+	/**
+	 * Field-merge into the current raw (fields absent/`undefined` in the
+	 * new raw keep their old values) instead of replacing it wholesale.
+	 * Chat raws differ in completeness by fetch path (e.g. `getChats`
+	 * may omit the member list), so merging is the default.
+	 * @default true
+	 */
+	merge?: boolean;
+	/**
+	 * Force the partial flag after patching. Defaults to clearing it when
+	 * the new raw carries any field beyond the chat mid.
+	 */
+	partial?: boolean;
+}
+
+/** Utilization-type properties tracked for `_patch` change detection. */
+const CHAT_PROPS = [
+	"partial",
+	"name",
+	"picturePath",
+	"createdTime",
+	"notificationDisabled",
+	"favoriteTimestamp",
+	"memberMids",
+	"inviteeMids",
+	"creatorMid",
+	"lastMessageAt",
+	"unreadCount",
+] as const;
+
+function snapshotProps(obj: object, props: readonly string[]): Map<string, unknown> {
+	const out = new Map<string, unknown>();
+	for (const prop of props) {
+		out.set(prop, (obj as Record<string, unknown>)[prop]);
+	}
+	return out;
+}
+
+function diffProps(before: Map<string, unknown>, after: Map<string, unknown>): Set<string> {
+	const changed = new Set<string>();
+	for (const [prop, value] of after) {
+		const old = before.get(prop);
+		if (Object.is(old, value)) continue;
+		// Arrays/objects (memberMids etc.) compare by value, bigint-safe.
+		const encode = (v: unknown) =>
+			JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? `bigint:${x}` : x));
+		if (encode(old) !== encode(value)) changed.add(prop);
+	}
+	return changed;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+	const proto: unknown = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Field-merge `next` into `old`: absent/`undefined` fields keep old
+ * values, nested structs merge recursively (bounded depth, so map
+ * fields like `memberMids` still replace wholesale), arrays replace.
+ */
+function mergeFields<T extends object>(old: T, next: Partial<T>, levels = 3): T {
+	const merged: Record<string, unknown> = { ...(old as Record<string, unknown>) };
+	for (const [key, value] of Object.entries(next)) {
+		if (value === undefined) continue;
+		const oldValue = merged[key];
+		merged[key] =
+			levels > 1 && isPlainObject(oldValue) && isPlainObject(value)
+				? mergeFields(oldValue, value, levels - 1)
+				: value;
+	}
+	return merged as unknown as T;
 }
 
 /**
@@ -19,12 +100,119 @@ export class Chat {
 	#client: Client;
 	raw: line.Chat;
 	readonly mid: string;
-	name: string;
+	#partial: boolean;
+	#lastMessageAt = 0;
+	#unreadCount = 0;
 	constructor(init: ChatInit) {
 		this.#client = init.client;
-		this.mid = init.raw.chatMid;
-		this.name = init.raw.chatName;
-		this.raw = init.raw;
+		this.mid = init.mid ?? init.raw?.chatMid ?? "";
+		this.raw = init.raw ?? ({ chatMid: this.mid } as line.Chat);
+		this.#partial = init.partial ?? init.raw === undefined;
+	}
+
+	/** ID-only partial instance; complete it with {@link fetch} or `_patch`. */
+	static partial(client: Client, mid: string): Chat {
+		return new Chat({ client, mid, partial: true });
+	}
+
+	/**
+	 * `true` while only the mid is known. Utilization getters return
+	 * defaults (`""`/`0`/`false`/`[]`) instead of `undefined` either way:
+	 * absorbing raw optionality is the client layer's job.
+	 */
+	get partial(): boolean {
+		return this.#partial;
+	}
+
+	/** Chat name, `""` when unknown (partial or unset). */
+	get name(): string {
+		return this.raw.chatName ?? "";
+	}
+	set name(name: string) {
+		this.raw.chatName = name;
+	}
+
+	get picturePath(): string {
+		return this.raw.picturePath ?? "";
+	}
+
+	get createdTime(): number | bigint {
+		return this.raw.createdTime ?? 0;
+	}
+
+	get notificationDisabled(): boolean {
+		return this.raw.notificationDisabled ?? false;
+	}
+
+	get favoriteTimestamp(): number | bigint {
+		return this.raw.favoriteTimestamp ?? 0;
+	}
+
+	/** Group member mids, `[]` when the raw carries no member list. */
+	get memberMids(): string[] {
+		return Object.keys(this.raw.extra?.groupExtra?.memberMids ?? {});
+	}
+
+	/** Invited (not yet joined) mids, `[]` when unknown. */
+	get inviteeMids(): string[] {
+		return Object.keys(this.raw.extra?.groupExtra?.inviteeMids ?? {});
+	}
+
+	get creatorMid(): string {
+		return this.raw.extra?.groupExtra?.creator ?? "";
+	}
+
+	/**
+	 * Last message time (ms), `0` when unknown. Not part of the raw
+	 * struct; maintained by the cache/sync layer via the setter.
+	 */
+	get lastMessageAt(): number {
+		return this.#lastMessageAt;
+	}
+	set lastMessageAt(value: number) {
+		this.#lastMessageAt = value;
+	}
+
+	/** Unread count, `0` when unknown. Maintained by the cache/sync layer. */
+	get unreadCount(): number {
+		return this.#unreadCount;
+	}
+	set unreadCount(value: number) {
+		this.#unreadCount = value;
+	}
+
+	/**
+	 * Applies a new raw struct to this instance in place (identity is
+	 * preserved for cache Managers) and returns the set of
+	 * utilization-type property names whose values changed.
+	 */
+	_patch(raw: Partial<line.Chat>, options: ChatPatchOptions = {}): Set<string> {
+		const before = snapshotProps(this, CHAT_PROPS);
+		if (options.merge === false) {
+			this.raw = { ...raw } as line.Chat;
+		} else {
+			this.raw = mergeFields(this.raw, raw);
+		}
+		if (options.partial !== undefined) {
+			this.#partial = options.partial;
+		} else if (Object.keys(raw).some((key) => key !== "chatMid")) {
+			this.#partial = false;
+		}
+		return diffProps(before, snapshotProps(this, CHAT_PROPS));
+	}
+
+	/**
+	 * Fetches the full chat struct and patches this instance in place,
+	 * completing a partial. Returns `this`.
+	 */
+	async fetch(): Promise<Chat> {
+		const raw = await this.#client.base.talk.getChat({
+			chatMid: this.mid,
+			withInvitees: true,
+			withMembers: true,
+		});
+		this._patch(raw, { partial: false });
+		return this;
 	}
 
 	/**

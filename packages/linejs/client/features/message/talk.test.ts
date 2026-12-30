@@ -209,3 +209,42 @@ test("send answers an encrypted message encrypted unless told otherwise", async 
 		[true, false],
 	);
 });
+
+test("TalkMessage partial — ID only, getters return defaults", () => {
+	const msg = TalkMessage.partial({} as Client, "msg-1");
+	assert.strictEqual(msg.partial, true);
+	assert.strictEqual(msg.id, "msg-1");
+	assert.strictEqual(msg.text, "");
+	assert.strictEqual(msg.contentType, "NONE");
+	assert.strictEqual(msg.createdTime, 0);
+	assert.strictEqual(msg.deliveredTime, 0);
+	assert.deepEqual(msg.contentMetadata, {});
+	assert.strictEqual(msg.relatedMessageId, "");
+	assert.deepEqual(msg.reactions, []);
+	assert.strictEqual(msg.authorMid, "");
+	assert.strictEqual(msg.chatMid, "");
+	assert.strictEqual(msg.isEdited, false);
+});
+
+test("TalkMessage._patch — wholesale replace, changed props, completes partial", () => {
+	const msg = TalkMessage.partial({} as Client, "msg-1");
+	const changed = msg._patch({
+		id: "msg-1",
+		text: "hi",
+		contentType: "NONE",
+		createdTime: 100,
+		contentMetadata: {},
+	} as Message);
+	assert.strictEqual(msg.partial, false);
+	assert.deepEqual([...changed].sort(), ["createdTime", "partial", "text"]);
+
+	// Replace: a newer copy omitting text clears it (no lingering).
+	const changed2 = msg._patch({ id: "msg-1", contentType: "NONE" } as Message);
+	assert.deepEqual([...changed2].sort(), ["createdTime", "text"]);
+	assert.strictEqual(msg.text, "");
+
+	// Merge opt-in keeps absent fields.
+	msg._patch({ id: "msg-1", text: "again" } as Message, { merge: true });
+	msg._patch({ id: "msg-1" } as Message, { merge: true });
+	assert.strictEqual(msg.text, "again");
+});
