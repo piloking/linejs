@@ -33,6 +33,13 @@ import {
 	type TProtocol,
 	ThriftType,
 } from "../readwrite/protocol.ts";
+import {
+	TMoreCompactProtocol,
+	type TmcField,
+	type TmcList,
+	type TmcMap,
+	type TmcValue,
+} from "../readwrite/tmc.ts";
 import { writeStruct, writeThrift } from "../readwrite/write.ts";
 
 export type ProtocolClass = typeof TCompactProtocol | typeof TBinaryProtocol;
@@ -952,61 +959,116 @@ export function reinterpretStruct(value: ThriftStructLike, structName: string): 
 	return decodeStruct(encodeStruct(value), structName);
 }
 
-function fidObjectValue(spec: ValueSpec | FieldSpec | undefined, value: unknown): unknown {
-	if (value === undefined || value === null || typeof value !== "object") {
-		if (spec?.struct !== undefined && isEnumSchema(spec.struct) && typeof value === "number") {
-			return enumName(spec.struct, value);
+/**
+ * Convert one raw TMC value to the in-memory raw form, mirroring
+ * `readRawValue` for the compact/binary direct decode: the wire
+ * ttype is authoritative, the schema spec only drives enum naming,
+ * nested struct naming, and the string/binary distinction.
+ */
+function tmcValueToRaw(
+	ttype: number,
+	value: TmcValue,
+	spec: ValueSpec | FieldSpec | undefined,
+): unknown {
+	switch (ttype) {
+		case ThriftType.STRUCT: {
+			const childName =
+				spec?.struct !== undefined && isStructSchema(spec.struct) ? spec.struct : undefined;
+			return tmcFieldsToStruct(value as TmcField[], childName);
 		}
-		return value;
-	}
-	if (spec?.struct !== undefined && isStructSchema(spec.struct)) {
-		return structFromFidObject(spec.struct, value as Record<string, unknown>);
-	}
-	if (spec?.list !== undefined || spec?.set !== undefined) {
-		if (!Array.isArray(value)) return value;
-		const eSpec = elemSpec(spec);
-		return value.map((item) => fidObjectValue(eSpec, item));
-	}
-	if (spec?.map !== undefined) {
-		const vSpec = mapValueSpec(spec);
-		const out: Record<string, unknown> = {};
-		for (const [key, entryValue] of Object.entries(value as Record<string, unknown>)) {
-			out[key] = fidObjectValue(vSpec, entryValue);
+		case ThriftType.LIST:
+		case ThriftType.SET: {
+			const list = value as TmcList;
+			const eSpec = elemSpec(spec);
+			return new ThriftList(
+				ttype === ThriftType.LIST ? "list" : "set",
+				list.etype,
+				spec,
+				list.items.map((item) => tmcValueToRaw(list.etype, item, eSpec)),
+			);
 		}
-		return out;
+		case ThriftType.MAP: {
+			const map = value as TmcMap;
+			const vSpec = mapValueSpec(spec);
+			// An empty map carries no type byte on the TMC wire
+			// (ktype/vtype 0); fill them from the schema when known.
+			const ktype = map.ktype || (spec?.key ?? 0);
+			const vtype = map.vtype || (specTtype(vSpec) ?? 0);
+			return new ThriftMap(
+				ktype,
+				vtype,
+				spec,
+				map.entries.map(
+					([key, entryValue]) =>
+						[
+							tmcValueToRaw(map.ktype, key, { type: map.ktype }),
+							tmcValueToRaw(map.vtype, entryValue, vSpec),
+						] as [unknown, unknown],
+				),
+			);
+		}
+		case ThriftType.STRING: {
+			// Pseudo-types 16/17 already decoded to string. Wire bytes:
+			// known string fields decode to string (invalid UTF-8 stays
+			// bytes so the round trip is exact); binary fields and
+			// unknown fields keep Uint8Array, no UTF-8 heuristic.
+			if (typeof value === "string") return value;
+			const bytes = value as Uint8Array;
+			if (spec?.binary || spec === undefined) return bytes;
+			try {
+				return utf8Decoder.decode(bytes);
+			} catch {
+				return bytes;
+			}
+		}
+		case ThriftType.I32:
+			return spec?.struct !== undefined && isEnumSchema(spec.struct)
+				? enumName(spec.struct, value as number)
+				: value;
+		case ThriftType.BOOL:
+		case ThriftType.BYTE:
+		case ThriftType.I16:
+		case ThriftType.I64:
+		case ThriftType.DOUBLE:
+			return value;
+		default:
+			// The TMC decoder already rejects unknown ttypes; this is
+			// unreachable unless its type table grows without this
+			// conversion following.
+			throw new Error(`thrift-object: cannot capture unknown ttype ${ttype}`);
 	}
-	return value;
+}
+
+function tmcFieldsToStruct(fields: TmcField[], structName: string | undefined): ThriftStruct {
+	const rawFields: RawField[] = fields.map((field) => {
+		const spec = specByFid(structName, field.fid);
+		return {
+			ttype: field.ttype,
+			fid: field.fid,
+			value: tmcValueToRaw(field.ttype, field.value, spec),
+			spec,
+		};
+	});
+	const cls = structClass(structName);
+	return new cls(rawFields, structName);
 }
 
 /**
- * Build a struct from a fid-keyed plain object (the shape the
- * TMoreCompact push decoder produces: no ttypes, enum values
- * numeric, nested structs fid-keyed). Field types come from the
- * schema; fids the schema does not know are dropped, since their
- * ttype cannot be recovered from the plain value. This replaces the
- * deleted rename parser for that path.
+ * Decode a TMoreCompact message into a ThriftStruct. The TMC
+ * decoder emits the raw field tree (fid, wire ttype, wire order,
+ * unknown fids retained — the Huffman header carries every field
+ * type), and the schema drives enum naming, nested struct naming,
+ * and string/binary distinction, exactly like the compact/binary
+ * direct decode. There is no TMC encoder; `encodeStruct` re-encodes
+ * to compact/binary.
  */
-export function structFromFidObject<N extends keyof ThriftStructRegistry>(
+export function decodeTmcStruct<N extends keyof ThriftStructRegistry>(
+	data: Uint8Array,
 	structName: N,
-	object: Record<string, unknown>,
 ): ThriftStruct & StructOf<N>;
-export function structFromFidObject(
-	structName: string,
-	object: Record<string, unknown>,
-): ThriftStruct;
-export function structFromFidObject(
-	structName: string,
-	object: Record<string, unknown>,
-): ThriftStruct {
-	const init: Record<string, unknown> = {};
-	for (const [key, value] of Object.entries(object)) {
-		if (value === undefined) continue;
-		const fid = Number(key);
-		const spec = Number.isInteger(fid) ? specByFid(structName, fid) : undefined;
-		if (!spec) continue;
-		init[key] = fidObjectValue(spec, value);
-	}
-	return fromPlain(structName, init);
+export function decodeTmcStruct(data: Uint8Array, structName?: string): ThriftStruct;
+export function decodeTmcStruct(data: Uint8Array, structName?: string): ThriftStruct {
+	return tmcFieldsToStruct(TMoreCompactProtocol.decode(data), structName);
 }
 
 /** Namespace mirroring the design's `Struct.create(...)` surface. */
@@ -1014,7 +1076,7 @@ export const Struct = {
 	create: createStruct,
 	fromPlain,
 	fromEnvelope,
-	fromFidObject: structFromFidObject,
+	decodeTmc: decodeTmcStruct,
 	decode: decodeStruct,
 	encode: encodeStruct,
 };
@@ -1051,7 +1113,15 @@ function readRawValue(
 				entries.push([key, entryValue]);
 			}
 			proto.readMapEnd();
-			return new ThriftMap(ktype, vtype, spec, entries);
+			// An empty map carries no type byte on the wire
+			// (ktype/vtype 0); fill them from the schema when known,
+			// matching the TMC conversion.
+			return new ThriftMap(
+				ktype || (spec?.key ?? 0),
+				vtype || (specTtype(vSpec) ?? 0),
+				spec,
+				entries,
+			);
 		}
 		case ThriftType.STRING: {
 			const bytes = proto.readBinary();

@@ -3,15 +3,13 @@ import { Conn } from "./conn.ts";
 import type { BaseClient } from "../mod.ts";
 import { TCompactProtocol } from "../thrift/readwrite/protocol.ts";
 
-import { TMoreCompactProtocol } from "../thrift/readwrite/tmc.ts";
-
 import {
 	createStruct,
 	decodeMessage,
 	decodeStruct,
+	decodeTmcStruct,
 	type StructInit,
 	type StructOf,
-	structFromFidObject,
 	ThriftStruct,
 } from "../thrift/mod.ts";
 
@@ -340,19 +338,15 @@ export class ConnManager {
 				return;
 			} else if ([5, 8].includes(serviceType)) {
 				// Talk sync sign-on response. The payload is
-				// TMoreCompact-encoded; its decoder yields a fid-keyed
-				// plain object, converted to a ThriftStruct through
-				// the schema (structFromFidObject). Plain compact
-				// thrift is the fallback.
+				// TMoreCompact-encoded; decodeTmcStruct reads the raw
+				// field tree (wire ttypes from the Huffman header,
+				// unknown fids retained) and applies the schema.
+				// Plain compact thrift is the fallback.
 				const _conn = this.conns[0];
 				let result: StructOf<"sync_result"> | null = null;
 				let detectedMethod = methodName;
 				try {
-					const proto = new TMoreCompactProtocol(data);
-					result = structFromFidObject(
-						"sync_result",
-						proto.res as Record<string, unknown>,
-					) as StructOf<"sync_result">;
+					result = decodeTmcStruct(data, "sync_result");
 					if (result.e) {
 						this.log("sync error:", result.e);
 					}

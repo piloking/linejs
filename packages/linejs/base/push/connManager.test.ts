@@ -269,3 +269,54 @@ test("initializeConn is single-flight and aborts the previous pending subscripti
 	manager.closeAll();
 	assert.isTrue(signals[1].aborted);
 });
+
+// Talk sync sign-on responses are TMoreCompact-encoded. The decoder
+// now emits the raw field tree (wire ttypes from the Huffman header)
+// and decodeTmcStruct applies the schema, so unknown fids inside an
+// operation survive instead of being dropped by the old fid-object
+// conversion. Fixture: sync_result{0: success{1: operationResponse{
+// 1: operations[{1: revision=111, 3: type=5, 99: "x"}], 2: false}}}.
+test("_OnSignOnResponse decodes a TMC sync response, unknown fid kept", async () => {
+	const stub = stubClient({});
+	stub.client.poll.sync.talk = {
+		revision: 0n,
+		globalRev: 0n,
+		individualRev: 0n,
+	} as never;
+	const manager = new ConnManager(stub.client as never);
+	manager.conns = [{}] as never;
+	manager.signOnRequests = { 7: [8, "sync", null] } as never;
+	const followUps: unknown[] = [];
+	manager.buildAndSendSignOnRequest = (async (_conn: unknown, service: number, args: unknown) => {
+		followUps.push({ service, args });
+		return { payload: new Uint8Array(0), id: 8 };
+	}) as never;
+
+	const hex = "00000004ddc1a580000102061c8a8080808080808080808080808002de010a017800";
+	const data = Uint8Array.from(hex.match(/../g)!.map((pair) => parseInt(pair, 16)));
+	await manager._OnSignOnResponse(7, true, data);
+
+	const talk = stub.client.poll.sync.talk as unknown as {
+		revision: bigint;
+	};
+	assert.strictEqual(talk.revision, 111n);
+	const reader = manager.opStream.stream.getReader();
+	const { value: operation } = await reader.read();
+	assert.strictEqual(operation?.revision, 111n);
+	assert.strictEqual(operation?.type, "NOTIFIED_ADD_CONTACT");
+	assert.strictEqual(operation?.$ttype(99), 11);
+	assert.strictEqual(operation?.$field(99)?.asString(), "x");
+	assert.deepEqual(followUps, [
+		{
+			service: 8,
+			args: {
+				request: {
+					lastRevision: 111n,
+					count: 100,
+					lastGlobalRevision: 0n,
+					lastIndividualRevision: 0n,
+				},
+			},
+		},
+	]);
+});

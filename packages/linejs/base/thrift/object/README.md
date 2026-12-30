@@ -52,6 +52,11 @@ JSON.stringify(back); // lossless envelope { $thrift: 1, struct, fields }
   decodes on demand.
 - Envelope storage form (`$serialize` / `toJSON` / `fromEnvelope`)
   preserving ttype, unknown fids, order, and duplicates.
+- TMoreCompact (talk sync sign-on): the decoder emits the raw field
+  tree (wire ttypes from the Huffman header, unknown fids retained,
+  pseudo-types 16/17 normalized to string) and `decodeTmcStruct`
+  applies the schema, matching the compact/binary direct decode.
+  No TMC encoder; re-encoding goes through compact.
 - Request opt-in: `RequestOptions.struct`, and `request()` also
   accepts a `ThriftStruct` as the argument value.
 
@@ -61,8 +66,8 @@ JSON.stringify(back); // lossless envelope { $thrift: 1, struct, fields }
   all structs). Only hand-written minimal `ProfileStruct` /
   `MessageStruct` views exist.
 - Making struct mode the default, service-layer migration,
-  linejs-app / legy-mock-proxy follow-up, TMoreCompact unknown
-  capture, freeze, entry-point bundle splitting.
+  linejs-app / legy-mock-proxy follow-up, freeze, entry-point
+  bundle splitting.
 - `Object.entries` / spread / structuredClone compatibility:
   enumeration is `$fields()` / iteration, storage is the envelope.
 
