@@ -592,9 +592,7 @@ function plainToRaw(
 			value.$structName !== undefined &&
 			value.$structName !== spec.struct
 		) {
-			throw new TypeError(
-				`thrift-object: expected ${spec.struct}, got ${value.$structName}`,
-			);
+			throw new TypeError(`thrift-object: expected ${spec.struct}, got ${value.$structName}`);
 		}
 		return value;
 	}
@@ -644,18 +642,19 @@ function plainToRaw(
 		const source =
 			value instanceof Map ? value.entries() : Object.entries(value as Record<string, unknown>);
 		for (const [key, entryValue] of source) {
-			entries.push([
-				plainMapKey(ktype, key),
-				plainToRaw(vSpec, entryValue, vtype, depth + 1),
-			]);
+			entries.push([plainMapKey(ktype, key), plainToRaw(vSpec, entryValue, vtype, depth + 1)]);
 		}
 		return new ThriftMap(ktype, vtype, spec, entries);
 	}
 	if (expected === undefined) {
 		throw new Error("thrift-object: plain value without schema spec or ttype");
 	}
-	if (expected === ThriftType.STRUCT || expected === ThriftType.LIST ||
-		expected === ThriftType.SET || expected === ThriftType.MAP) {
+	if (
+		expected === ThriftType.STRUCT ||
+		expected === ThriftType.LIST ||
+		expected === ThriftType.SET ||
+		expected === ThriftType.MAP
+	) {
 		// No element/key/value types are known, so a plain container
 		// cannot be typed without guessing (audit A-10).
 		throw new TypeError(
@@ -681,21 +680,11 @@ function plainMapKey(ktype: number, key: unknown): unknown {
 		case ThriftType.BYTE:
 			return checkIntRange(numericMapKey(key), -128, 255, "byte map key");
 		case ThriftType.I16:
-			return checkIntRange(
-				numericMapKey(key),
-				-32768,
-				32767,
-				"i16 map key",
-			);
+			return checkIntRange(numericMapKey(key), -32768, 32767, "i16 map key");
 		case ThriftType.I32:
 			// Enum map keys have no schema name table (spec carries
 			// only the key ttype), so they stay numeric (audit A-18).
-			return checkIntRange(
-				numericMapKey(key),
-				-2147483648,
-				2147483647,
-				"i32 map key",
-			);
+			return checkIntRange(numericMapKey(key), -2147483648, 2147483647, "i32 map key");
 		case ThriftType.DOUBLE: {
 			const num = numericMapKey(key);
 			if (typeof num !== "number" || (typeof key === "string" && key.trim() === "")) {
@@ -867,9 +856,7 @@ export class ThriftStruct {
 
 	#assertMutable(): void {
 		if (this.#frozen) {
-			throw new TypeError(
-				`thrift-object: ${this.#structName ?? "ThriftStruct"} is frozen`,
-			);
+			throw new TypeError(`thrift-object: ${this.#structName ?? "ThriftStruct"} is frozen`);
 		}
 	}
 
@@ -1418,9 +1405,7 @@ function canonicalValue(
 		case ThriftType.STRUCT: {
 			const envelope = value as ThriftEnvelope;
 			const structName =
-				typeof specOrStruct === "string"
-					? specOrStruct
-					: (envelope.struct ?? undefined);
+				typeof specOrStruct === "string" ? specOrStruct : (envelope.struct ?? undefined);
 			const fields = envelope.fields.map(([ftype, fid, fieldValue]) => {
 				const spec = specByFid(structName, fid);
 				return {
@@ -1430,13 +1415,9 @@ function canonicalValue(
 				};
 			});
 			fields.sort(
-				(a, b) =>
-					a.fid - b.fid || a.ftype - b.ftype || a.canonical.localeCompare(b.canonical),
+				(a, b) => a.fid - b.fid || a.ftype - b.ftype || a.canonical.localeCompare(b.canonical),
 			);
-			return JSON.stringify([
-				envelope.struct,
-				fields.map((f) => [f.ftype, f.fid, f.canonical]),
-			]);
+			return JSON.stringify([envelope.struct, fields.map((f) => [f.ftype, f.fid, f.canonical])]);
 		}
 		case ThriftType.LIST:
 		case ThriftType.SET: {
@@ -1793,11 +1774,7 @@ function readRawValue(
 	}
 }
 
-function readRawStruct(
-	proto: TProtocol,
-	structName: string | undefined,
-	depth = 0,
-): ThriftStruct {
+function readRawStruct(proto: TProtocol, structName: string | undefined, depth = 0): ThriftStruct {
 	if (depth > 256) throw new Error("thrift-object: nesting too deep");
 	const fields: RawField[] = [];
 	proto.readStructBegin();

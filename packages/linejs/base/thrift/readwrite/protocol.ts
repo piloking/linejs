@@ -59,7 +59,10 @@ function checkInt(value: number, min: number, max: number, what: string): number
 }
 
 function checkI64(value: number | bigint): bigint {
-	const out = typeof value === "bigint" ? value : BigInt(checkInt(value, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, "i64"));
+	const out =
+		typeof value === "bigint"
+			? value
+			: BigInt(checkInt(value, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, "i64"));
 	if (out < -(2n ** 63n) || out > 2n ** 63n - 1n) {
 		throw new RangeError(`thrift: i64 out of range: ${value}`);
 	}

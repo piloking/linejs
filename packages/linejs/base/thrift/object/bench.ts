@@ -83,7 +83,7 @@ bench("struct DTO read 50x12 fields", 2000, () => {
 		sum +=
 			(m.from?.length ?? 0) +
 			(m.to?.length ?? 0) +
-			(String(m.toType ?? "").length) +
+			String(m.toType ?? "").length +
 			(m.id?.length ?? 0) +
 			Number((m.createdTime ?? 0n) % 1000n) +
 			Number((m.deliveredTime ?? 0n) % 1000n) +

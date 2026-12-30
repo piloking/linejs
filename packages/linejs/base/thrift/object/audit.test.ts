@@ -205,11 +205,11 @@ test("MentionableBot duplicate fid emits both names", () => {
 test("fromEnvelope rejects malformed envelopes", () => {
 	assert.throws(() => fromEnvelope({ $thrift: 1, struct: 123, fields: [] } as never));
 	assert.throws(() => fromEnvelope({ $thrift: 1, struct: "Message", fields: [[11, 10]] } as never));
-	assert.throws(
-		() => fromEnvelope({ $thrift: 1, struct: "Message", fields: [["x", "y", "z"]] } as never),
+	assert.throws(() =>
+		fromEnvelope({ $thrift: 1, struct: "Message", fields: [["x", "y", "z"]] } as never),
 	);
-	assert.throws(
-		() => fromEnvelope({ $thrift: 1, struct: "Message", fields: [[15, 20, 42]] } as never),
+	assert.throws(() =>
+		fromEnvelope({ $thrift: 1, struct: "Message", fields: [[15, 20, 42]] } as never),
 	);
 	// Legacy null field means absent.
 	const msg = fromEnvelope({
@@ -288,7 +288,5 @@ test("decodeMessage rejects non-zero trailing bytes", async () => {
 	const msg = createStruct("Message", { text: "hi" });
 	const bytes = encodeMessage(msg, "sendMessage", Protocols[4]);
 	assert.equal(decodeMessage(bytes, "Message", Protocols[4]).data.$get("text"), "hi");
-	assert.throws(() =>
-		decodeMessage(Uint8Array.from([...bytes, 0x15]), "Message", Protocols[4]),
-	);
+	assert.throws(() => decodeMessage(Uint8Array.from([...bytes, 0x15]), "Message", Protocols[4]));
 });

@@ -181,7 +181,10 @@ test("Conn.createAsyncReadableStream keeps order across backpressure and renew",
 		if (done) break;
 		got.push(...value);
 	}
-	assert.deepEqual(got, Array.from({ length: 250 }, (_, i) => i % 256));
+	assert.deepEqual(
+		got,
+		Array.from({ length: 250 }, (_, i) => i % 256),
+	);
 
 	const before = writer.stream;
 	writer.renew();

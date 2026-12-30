@@ -61,10 +61,12 @@ export type NestedArray = Array<
 			[
 				number,
 				number,
-				| Record<string | number, NestedArray>
-				| Record<string | number, unknown>
-				| Map<unknown, unknown>
-				| undefined,
+				(
+					| Record<string | number, NestedArray>
+					| Record<string | number, unknown>
+					| Map<unknown, unknown>
+					| undefined
+				),
 			]?,
 	  ]
 	| [14, number, [number, NestedArray[] | unknown[] | undefined]?]
