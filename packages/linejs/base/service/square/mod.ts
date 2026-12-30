@@ -9,7 +9,7 @@ import {
 import type * as LINETypes from "@evex-dev/linejs-types";
 import type { ContentType } from "@evex-dev/linejs-types/struct_types";
 import type { BaseClient } from "../../core/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 
 /** A fetched SquareMember struct, its plain init, or a member mid. */
 export type SquareMemberInput =
@@ -21,12 +21,12 @@ export class SquareService implements BaseService {
 	client: BaseClient;
 	protocolType: ProtocolKey = 4;
 	requestPath = "/SQ1";
-	errorName = "SquareServiceError";
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
 	async inviteIntoSquareChat(
 		param: StructInit<StructOf<"SquareService_inviteIntoSquareChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_inviteIntoSquareChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_inviteIntoSquareChat_args", param),
@@ -34,11 +34,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async inviteToSquare(
 		param: StructInit<StructOf<"SquareService_inviteToSquare_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_inviteToSquare_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_inviteToSquare_args", param),
@@ -46,6 +50,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -57,7 +64,7 @@ export class SquareService implements BaseService {
 	): Promise<NonNullable<StructOf<"SquareService_getJoinedSquares_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getJoinedSquares_args", {
-				request: { limit: 100, ...options },
+				request: { ...options, limit: options.limit ?? 100 },
 			}),
 			"getJoinedSquares",
 			this.protocolType,
@@ -68,6 +75,7 @@ export class SquareService implements BaseService {
 
 	async markAsRead(
 		param: StructInit<StructOf<"SquareService_markAsRead_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_markAsRead_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_markAsRead_args", param),
@@ -75,11 +83,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reactToMessage(
 		param: StructInit<StructOf<"SquareService_reactToMessage_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_reactToMessage_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_reactToMessage_args", param),
@@ -87,11 +99,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findSquareByInvitationTicket(
 		param: StructInit<StructOf<"SquareService_findSquareByInvitationTicket_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<
 		NonNullable<StructOf<"SquareService_findSquareByInvitationTicket_result">["success"]>
 	> {
@@ -101,6 +117,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -113,8 +132,8 @@ export class SquareService implements BaseService {
 		return await this.client.request.request(
 			createStruct("SquareService_fetchMyEvents_args", {
 				request: {
-					limit: 100,
 					...options,
+					limit: options.limit ?? 100,
 				},
 			}),
 			"fetchMyEvents",
@@ -145,7 +164,7 @@ export class SquareService implements BaseService {
 	}): Promise<NonNullable<StructOf<"SquareService_fetchSquareChatEvents_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_fetchSquareChatEvents_args", {
-				request: { limit: 100, ...options },
+				request: { ...options, limit: options.limit ?? 100 },
 			}),
 			"fetchSquareChatEvents",
 			this.protocolType,
@@ -172,7 +191,7 @@ export class SquareService implements BaseService {
 						message: {
 							to: options.squareChatMid,
 							text: options.text,
-							contentType: options.contentType ?? 0,
+							contentType: options.contentType ?? "NONE",
 							contentMetadata: options.contentMetadata ?? {},
 							location: options.location,
 							...(options.relatedMessageId
@@ -209,6 +228,7 @@ export class SquareService implements BaseService {
 
 	async getJoinableSquareChats(
 		param: StructInit<StructOf<"SquareService_getJoinableSquareChats_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getJoinableSquareChats_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getJoinableSquareChats_args", param),
@@ -216,6 +236,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -223,7 +246,9 @@ export class SquareService implements BaseService {
 		"0h6tJfahRYaVt3H0eLAsAWDFheczgHd3wTCTx2eApNKSoefHNVGRdwfgxbdgUMLi8MSngnPFMeNmpbLi8MSngnPFMeNmpbLi8MSngnPQ";
 
 	/**
-	 *  @description Create square.
+	 * Create an OPEN square (categoryId 1, invitation ticket usable);
+	 * those fields are fixed by this helper — use the raw
+	 * createSquare RPC via request for other shapes.
 	 */
 	async createSquare(options: {
 		squareName: string;
@@ -246,7 +271,9 @@ export class SquareService implements BaseService {
 						categoryId: 1,
 						revision: 0,
 						ableToUseInvitationTicket: true,
-						joinMethod: { type: options.squareJoinMethodType },
+						joinMethod: options.squareJoinMethodType
+							? { type: options.squareJoinMethodType }
+							: undefined,
 						adultOnly: "NONE",
 						svcTags: [],
 					},
@@ -266,6 +293,7 @@ export class SquareService implements BaseService {
 
 	async getSquareChatAnnouncements(
 		param: StructInit<StructOf<"SquareService_getSquareChatAnnouncements_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareChatAnnouncements_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareChatAnnouncements_args", param),
@@ -273,11 +301,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async leaveSquareChat(
 		param: StructInit<StructOf<"SquareService_leaveSquareChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_leaveSquareChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_leaveSquareChat_args", param),
@@ -285,11 +317,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareChatMember(
 		param: StructInit<StructOf<"SquareService_getSquareChatMember_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareChatMember_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareChatMember_args", param),
@@ -297,11 +333,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async searchSquares(
 		param: StructInit<StructOf<"SquareService_searchSquares_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_searchSquares_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_searchSquares_args", param),
@@ -309,11 +349,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareFeatureSet(
 		param: StructInit<StructOf<"SquareService_updateSquareFeatureSet_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_updateSquareFeatureSet_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_updateSquareFeatureSet_args", param),
@@ -321,6 +365,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -361,6 +408,7 @@ export class SquareService implements BaseService {
 
 	async getPopularKeywords(
 		param: StructInit<StructOf<"SquareService_getPopularKeywords_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getPopularKeywords_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getPopularKeywords_args", param),
@@ -368,11 +416,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportSquareMessage(
 		param: StructInit<StructOf<"SquareService_reportSquareMessage_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_reportSquareMessage_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_reportSquareMessage_args", param),
@@ -380,11 +432,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareMemberRelation(
 		param: StructInit<StructOf<"SquareService_updateSquareMemberRelation_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_updateSquareMemberRelation_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_updateSquareMemberRelation_args", param),
@@ -392,11 +448,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async leaveSquare(
 		param: StructInit<StructOf<"SquareService_leaveSquare_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_leaveSquare_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_leaveSquare_args", param),
@@ -404,11 +464,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareMemberRelations(
 		param: StructInit<StructOf<"SquareService_getSquareMemberRelations_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareMemberRelations_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareMemberRelations_args", param),
@@ -416,11 +480,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async removeSubscriptions(
 		param: StructInit<StructOf<"SquareService_removeSubscriptions_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_removeSubscriptions_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_removeSubscriptions_args", param),
@@ -428,11 +496,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareMembers(
 		param: StructInit<StructOf<"SquareService_getSquareMembers_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareMembers_args", param),
@@ -440,11 +512,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareChat(
 		param: StructInit<StructOf<"SquareService_updateSquareChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_updateSquareChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_updateSquareChat_args", param),
@@ -452,6 +528,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -477,6 +556,7 @@ export class SquareService implements BaseService {
 
 	async reportSquareChat(
 		param: StructInit<StructOf<"SquareService_reportSquareChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_reportSquareChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_reportSquareChat_args", param),
@@ -484,6 +564,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -509,6 +592,7 @@ export class SquareService implements BaseService {
 
 	async deleteSquareChatAnnouncement(
 		param: StructInit<StructOf<"SquareService_deleteSquareChatAnnouncement_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<
 		NonNullable<StructOf<"SquareService_deleteSquareChatAnnouncement_result">["success"]>
 	> {
@@ -518,11 +602,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async createSquareChat(
 		param: StructInit<StructOf<"SquareService_createSquareChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_createSquareChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_createSquareChat_args", param),
@@ -530,11 +618,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async deleteSquareChat(
 		param: StructInit<StructOf<"SquareService_deleteSquareChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_deleteSquareChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_deleteSquareChat_args", param),
@@ -542,6 +634,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -567,6 +662,7 @@ export class SquareService implements BaseService {
 
 	async getSquareFeatureSet(
 		param: StructInit<StructOf<"SquareService_getSquareFeatureSet_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareFeatureSet_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareFeatureSet_args", param),
@@ -574,11 +670,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareAuthority(
 		param: StructInit<StructOf<"SquareService_updateSquareAuthority_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_updateSquareAuthority_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_updateSquareAuthority_args", param),
@@ -586,11 +686,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async rejectSquareMembers(
 		param: StructInit<StructOf<"SquareService_rejectSquareMembers_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_rejectSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_rejectSquareMembers_args", param),
@@ -598,11 +702,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async deleteSquare(
 		param: StructInit<StructOf<"SquareService_deleteSquare_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_deleteSquare_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_deleteSquare_args", param),
@@ -610,11 +718,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportSquare(
 		param: StructInit<StructOf<"SquareService_reportSquare_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_reportSquare_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_reportSquare_args", param),
@@ -622,11 +734,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getInvitationTicketUrl(
 		param: StructInit<StructOf<"SquareService_getInvitationTicketUrl_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getInvitationTicketUrl_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getInvitationTicketUrl_args", param),
@@ -634,11 +750,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareChatMember(
 		param: StructInit<StructOf<"SquareService_updateSquareChatMember_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_updateSquareChatMember_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_updateSquareChatMember_args", param),
@@ -646,11 +766,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareMember(
 		param: StructInit<StructOf<"SquareService_updateSquareMember_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_updateSquareMember_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_updateSquareMember_args", param),
@@ -658,11 +782,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquare(
 		param: StructInit<StructOf<"SquareService_updateSquare_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_updateSquare_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_updateSquare_args", param),
@@ -670,11 +798,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareAuthorities(
 		param: StructInit<StructOf<"SquareService_getSquareAuthorities_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareAuthorities_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareAuthorities_args", param),
@@ -682,11 +814,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateSquareMembers(
 		param: StructInit<StructOf<"SquareService_updateSquareMembers_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_updateSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_updateSquareMembers_args", param),
@@ -694,11 +830,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareChatStatus(
 		param: StructInit<StructOf<"SquareService_getSquareChatStatus_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareChatStatus_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareChatStatus_args", param),
@@ -706,11 +846,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async approveSquareMembers(
 		param: StructInit<StructOf<"SquareService_approveSquareMembers_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_approveSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_approveSquareMembers_args", param),
@@ -718,11 +862,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareStatus(
 		param: StructInit<StructOf<"SquareService_getSquareStatus_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareStatus_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareStatus_args", param),
@@ -730,11 +878,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async searchSquareMembers(
 		param: StructInit<StructOf<"SquareService_searchSquareMembers_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_searchSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_searchSquareMembers_args", param),
@@ -742,11 +894,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async checkJoinCode(
 		param: StructInit<StructOf<"SquareService_checkJoinCode_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_checkJoinCode_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_checkJoinCode_args", param),
@@ -754,6 +910,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -794,6 +953,7 @@ export class SquareService implements BaseService {
 
 	async getSquareAuthority(
 		param: StructInit<StructOf<"SquareService_getSquareAuthority_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareAuthority_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareAuthority_args", param),
@@ -801,6 +961,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -820,6 +983,7 @@ export class SquareService implements BaseService {
 
 	async refreshSubscriptions(
 		param: StructInit<StructOf<"SquareService_refreshSubscriptions_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_refreshSubscriptions_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_refreshSubscriptions_args", param),
@@ -827,11 +991,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getJoinedSquareChats(
 		param: StructInit<StructOf<"SquareService_getJoinedSquareChats_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getJoinedSquareChats_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getJoinedSquareChats_args", param),
@@ -839,11 +1007,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async joinSquareChat(
 		param: StructInit<StructOf<"SquareService_joinSquareChat_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_joinSquareChat_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_joinSquareChat_args", param),
@@ -851,11 +1023,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findSquareByEmid(
 		param: StructInit<StructOf<"SquareService_findSquareByEmid_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_findSquareByEmid_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_findSquareByEmid_args", param),
@@ -863,11 +1039,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareMemberRelation(
 		param: StructInit<StructOf<"SquareService_getSquareMemberRelation_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareMemberRelation_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareMemberRelation_args", param),
@@ -875,6 +1055,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -902,7 +1085,7 @@ export class SquareService implements BaseService {
 		updated.membershipState = "KICK_OUT";
 		return await this.updateSquareMember({
 			request: {
-				updatedAttrs: [5],
+				updatedAttrs: ["MEMBERSHIP_STATE"],
 				updatedPreferenceAttrs: [],
 				squareMember: updated,
 			},
@@ -1132,6 +1315,7 @@ export class SquareService implements BaseService {
 
 	async destroyMessages(
 		param: StructInit<StructOf<"SquareService_destroyMessages_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_destroyMessages_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_destroyMessages_args", param),
@@ -1139,11 +1323,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getCategories(
 		param: StructInit<StructOf<"SquareService_getCategories_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getCategories_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getCategories_args", param),
@@ -1151,11 +1339,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportSquareMember(
 		param: StructInit<StructOf<"SquareService_reportSquareMember_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_reportSquareMember_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_reportSquareMember_args", param),
@@ -1163,11 +1355,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getNoteStatus(
 		param: StructInit<StructOf<"SquareService_getNoteStatus_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getNoteStatus_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getNoteStatus_args", param),
@@ -1175,6 +1371,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -1204,6 +1403,7 @@ export class SquareService implements BaseService {
 
 	async getSquareChatFeatureSet(
 		param: StructInit<StructOf<"SquareService_getSquareChatFeatureSet_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareChatFeatureSet_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareChatFeatureSet_args", param),
@@ -1211,11 +1411,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareEmid(
 		param: StructInit<StructOf<"SquareService_getSquareEmid_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareEmid_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareEmid_args", param),
@@ -1223,11 +1427,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareMembersBySquare(
 		param: StructInit<StructOf<"SquareService_getSquareMembersBySquare_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareMembersBySquare_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareMembersBySquare_args", param),
@@ -1235,11 +1443,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async manualRepair(
 		param: StructInit<StructOf<"SquareService_manualRepair_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_manualRepair_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_manualRepair_args", param),
@@ -1247,11 +1459,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async syncSquareMembers(
 		param: StructInit<StructOf<"SquareService_syncSquareMembers_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_syncSquareMembers_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_syncSquareMembers_args", param),
@@ -1259,11 +1475,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async hideSquareMemberContents(
 		param: StructInit<StructOf<"SquareService_hideSquareMemberContents_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_hideSquareMemberContents_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_hideSquareMemberContents_args", param),
@@ -1271,11 +1491,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async markChatsAsRead(
 		param: StructInit<StructOf<"SquareService_markChatsAsRead_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_markChatsAsRead_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_markChatsAsRead_args", param),
@@ -1283,11 +1507,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async reportMessageSummary(
 		param: StructInit<StructOf<"SquareService_reportMessageSummary_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_reportMessageSummary_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_reportMessageSummary_args", param),
@@ -1295,11 +1523,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getGoogleAdOptions(
 		param: StructInit<StructOf<"SquareService_getGoogleAdOptions_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getGoogleAdOptions_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getGoogleAdOptions_args", param),
@@ -1307,11 +1539,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async unhideSquareMemberContents(
 		param: StructInit<StructOf<"SquareService_unhideSquareMemberContents_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_unhideSquareMemberContents_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_unhideSquareMemberContents_args", param),
@@ -1319,11 +1555,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareChatEmid(
 		param: StructInit<StructOf<"SquareService_getSquareChatEmid_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareChatEmid_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareChatEmid_args", param),
@@ -1331,11 +1571,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareThread(
 		param: StructInit<StructOf<"SquareService_getSquareThread_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareThread_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareThread_args", param),
@@ -1343,11 +1587,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getSquareThreadMid(
 		param: StructInit<StructOf<"SquareService_getSquareThreadMid_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getSquareThreadMid_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getSquareThreadMid_args", param),
@@ -1355,11 +1603,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getUserSettings(
 		param: StructInit<StructOf<"SquareService_getUserSettings_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_getUserSettings_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_getUserSettings_args", param),
@@ -1367,11 +1619,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async markThreadsAsRead(
 		param: StructInit<StructOf<"SquareService_markThreadsAsRead_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_markThreadsAsRead_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_markThreadsAsRead_args", param),
@@ -1379,11 +1635,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async sendSquareThreadMessage(
 		param: StructInit<StructOf<"SquareService_sendSquareThreadMessage_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_sendSquareThreadMessage_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_sendSquareThreadMessage_args", param),
@@ -1391,11 +1651,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async findSquareByInvitationTicketV2(
 		param: StructInit<StructOf<"SquareService_findSquareByInvitationTicketV2_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<
 		NonNullable<StructOf<"SquareService_findSquareByInvitationTicketV2_result">["success"]>
 	> {
@@ -1405,11 +1669,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async leaveSquareThread(
 		param: StructInit<StructOf<"SquareService_leaveSquareThread_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_leaveSquareThread_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_leaveSquareThread_args", param),
@@ -1417,11 +1685,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async joinSquareThread(
 		param: StructInit<StructOf<"SquareService_joinSquareThread_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_joinSquareThread_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_joinSquareThread_args", param),
@@ -1429,11 +1701,15 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async updateUserSettings(
 		param: StructInit<StructOf<"SquareService_updateUserSettings_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"SquareService_updateUserSettings_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("SquareService_updateUserSettings_args", param),
@@ -1441,6 +1717,9 @@ export class SquareService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 }

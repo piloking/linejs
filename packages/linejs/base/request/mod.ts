@@ -88,6 +88,11 @@ export interface RequestOptions {
 	 * as an endpoint failure.
 	 */
 	signal?: AbortSignal;
+	/**
+	 * Internal: the method's result struct declares a success field,
+	 * so an empty (void) reply is an error, not `undefined` success.
+	 */
+	expectSuccess?: boolean;
 }
 
 /**
@@ -251,6 +256,7 @@ export class RequestClient {
 				undefined,
 				timeout,
 				options.signal,
+				options.expectSuccess ?? false,
 			);
 		// Retry only idempotent operations by default: repeating a send
 		// could deliver it twice, which is worse than failing once. A
@@ -296,6 +302,7 @@ export class RequestClient {
 		isReRequest: boolean = false,
 		timeout: number = this.client.config.timeout,
 		signal?: AbortSignal,
+		expectSuccess: boolean = false,
 	): Promise<RequestResult> {
 		throwIfAborted(signal);
 		const pathKey = path.split("?")[0];
@@ -542,6 +549,18 @@ export class RequestClient {
 				true,
 				timeout,
 				signal,
+				expectSuccess,
+			);
+		}
+		if (expectSuccess && res.success === undefined) {
+			throw attachHttpInfo(
+				new InternalError(
+					"RequestError",
+					`Request internal failed, ${methodName}(${path}) -> empty response (no success field)`,
+					{},
+				),
+				response.status,
+				retryAfterMs,
 			);
 		}
 		return res;

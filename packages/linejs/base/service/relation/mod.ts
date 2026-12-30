@@ -7,18 +7,18 @@ import {
 	type ProtocolKey,
 } from "../../thrift/mod.ts";
 import type { BaseClient } from "../../core/mod.ts";
-import type { BaseService } from "../types.ts";
+import type { BaseService, ServiceRequestOptions } from "../types.ts";
 
 export class RelationService implements BaseService {
 	client: BaseClient;
 	protocolType: ProtocolKey = 4;
 	requestPath = "/RE4";
-	errorName = "RelationServiceError";
 	constructor(client: BaseClient) {
 		this.client = client;
 	}
 	async getTargetProfiles(
 		param: StructInit<StructOf<"getTargetProfiles_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getTargetProfiles_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getTargetProfiles_args", param),
@@ -26,11 +26,15 @@ export class RelationService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getRecommendationDetails(
 		param: StructInit<StructOf<"getRecommendationDetails_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getRecommendationDetails_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getRecommendationDetails_args", param),
@@ -38,11 +42,15 @@ export class RelationService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getContactCalendarEvents(
 		param: StructInit<StructOf<"getContactCalendarEvents_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getContactCalendarEvents_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getContactCalendarEvents_args", param),
@@ -50,6 +58,9 @@ export class RelationService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
@@ -76,6 +87,7 @@ export class RelationService implements BaseService {
 
 	async getFriendDetails(
 		param: StructInit<StructOf<"getFriendDetails_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getFriendDetails_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getFriendDetails_args", param),
@@ -83,11 +95,15 @@ export class RelationService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 
 	async getUserFriendIds(
 		param: StructInit<StructOf<"getUserFriendIds_args">> = {},
+		requestOptions: ServiceRequestOptions = {},
 	): Promise<NonNullable<StructOf<"getUserFriendIds_result">["success"]>> {
 		return await this.client.request.request(
 			createStruct("getUserFriendIds_args", param),
@@ -95,6 +111,9 @@ export class RelationService implements BaseService {
 			this.protocolType,
 			true,
 			this.requestPath,
+			requestOptions.headers ?? {},
+			requestOptions.timeout ?? this.client.config?.timeout,
+			{ ...requestOptions, expectSuccess: true },
 		);
 	}
 

@@ -8,13 +8,85 @@ function isPlainObject(value: unknown): value is Record<string, LooseType> {
 	return proto === Object.prototype || proto === null;
 }
 
+interface StructLike {
+	$fields(): { fid: number; name?: string; ttype: number; value: unknown }[];
+	$set(key: number | string, value: unknown, options?: { ttype?: number }): unknown;
+	$clone(): StructLike;
+	$structName?: string;
+}
+function isStruct(value: unknown): value is StructLike {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		typeof (value as StructLike).$fields === "function" &&
+		typeof (value as StructLike).$set === "function" &&
+		typeof (value as StructLike).$clone === "function"
+	);
+}
+function cloneValue(value: LooseType): LooseType {
+	if (isStruct(value)) return value.$clone();
+	if (Array.isArray(value)) {
+		const items = value.map(cloneValue);
+		const list = value as unknown as { $kind?: string; $etype?: number; $spec?: unknown };
+		if (list.$kind && list.$etype !== undefined) {
+			const Ctor = value.constructor as new (
+				kind: string,
+				etype: number,
+				spec: unknown,
+				items: unknown[],
+			) => unknown[];
+			return new Ctor(list.$kind, list.$etype, list.$spec, items);
+		}
+		return items;
+	}
+	if (value instanceof Map) {
+		const entries = [...value].map(([k, v]) => [cloneValue(k), cloneValue(v)] as const);
+		const map = value as Map<unknown, unknown> & {
+			$ktype?: number;
+			$vtype?: number;
+			$spec?: unknown;
+		};
+		if (map.$ktype !== undefined && map.$vtype !== undefined) {
+			const Ctor = value.constructor as new (
+				ktype: number,
+				vtype: number,
+				spec: unknown,
+				entries: Iterable<readonly [unknown, unknown]>,
+			) => Map<unknown, unknown>;
+			return new Ctor(map.$ktype, map.$vtype, map.$spec, entries);
+		}
+		return new Map(entries);
+	}
+	if (value instanceof Uint8Array) return value.slice();
+	if (isPlainObject(value)) {
+		return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cloneValue(v)]));
+	}
+	return value;
+}
+
 /** Merge a later page into the accumulated value, preserving page order. */
 function mergeValue(base: LooseType, add: LooseType): LooseType {
-	if (Array.isArray(base) && Array.isArray(add)) return [...base, ...add];
+	if (isStruct(base) && isStruct(add)) {
+		const out = base.$clone();
+		const baseByFid = new Map(out.$fields().map((f) => [f.fid, f]));
+		for (const field of add.$fields()) {
+			const existing = baseByFid.get(field.fid);
+			const value = existing
+				? mergeValue(existing.value as LooseType, field.value as LooseType)
+				: cloneValue(field.value as LooseType);
+			out.$set(field.fid, value, { ttype: field.ttype });
+		}
+		return out;
+	}
+	if (Array.isArray(base) && Array.isArray(add)) {
+		const merged = cloneValue(base) as unknown[];
+		merged.push(...(cloneValue(add) as unknown[]));
+		return merged;
+	}
 	if (base instanceof Map && add instanceof Map) {
-		const out = new Map(base);
+		const out = cloneValue(base) as Map<unknown, unknown>;
 		for (const [key, value] of add) {
-			out.set(key, out.has(key) ? mergeValue(out.get(key), value) : value);
+			out.set(key, out.has(key) ? mergeValue(out.get(key) as LooseType, value) : cloneValue(value));
 		}
 		return out;
 	}
@@ -54,12 +126,17 @@ export async function continueRequest<
 		if (!response || typeof response !== "object") {
 			throw new TypeError("continueRequest handler must return an object");
 		}
-		responseSum = (responseSum === undefined
-			? mergeValue({}, response)
-			: mergeValue(responseSum, response)) as R;
+		responseSum = (
+			responseSum === undefined ? cloneValue(response) : mergeValue(responseSum, response)
+		) as R;
 		const next = response.continuationToken;
 		if (!next) {
-			delete responseSum.continuationToken;
+			if (isStruct(responseSum)) {
+				const tokenField = responseSum.$fields().find((f) => f.name === "continuationToken");
+				if (tokenField) responseSum.$set(tokenField.fid, undefined);
+			} else {
+				delete responseSum.continuationToken;
+			}
 			return responseSum as LooseType;
 		}
 		if (seenTokens.has(next)) {

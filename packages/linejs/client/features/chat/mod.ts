@@ -178,6 +178,7 @@ export class Chat {
 			withInvitees: true,
 			withMembers: true,
 		});
+		if (!raw) throw new Error(`chat not found: ${this.mid}`);
 		this._patch(raw, { partial: false });
 		return this;
 	}

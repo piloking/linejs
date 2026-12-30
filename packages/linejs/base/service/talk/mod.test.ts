@@ -2,7 +2,7 @@ import { assert, test } from "vite-plus/test";
 import { assertRejects } from "../../../test/assert.ts";
 import { BaseClient, InternalError } from "../../core/mod.ts";
 import { Protocols } from "../../thrift/readwrite/declares.ts";
-import { decodeMessage, encodeMessage, type ThriftStruct } from "../../thrift/mod.ts";
+import { createStruct, decodeMessage, encodeMessage, type ThriftStruct } from "../../thrift/mod.ts";
 import { TalkService } from "./mod.ts";
 
 interface RequestCall {
@@ -253,12 +253,14 @@ test("sequence allocation recovers from failed persistence without reusing an al
 
 test("getLeftSquareMembersWebviewScheme reads the configMap scheme or null", async () => {
 	const withScheme = makeStubClient(() =>
-		Promise.resolve({
-			revision: 1,
-			configMap: {
-				"function.square.left_square_members_webview.scheme": "line://app/123",
-			},
-		}),
+		Promise.resolve(
+			createStruct("Configurations", {
+				revision: 1,
+				configMap: new Map([
+					["function.square.left_square_members_webview.scheme", "line://app/123"],
+				]),
+			}),
+		),
 	);
 	const scheme = await new TalkService(
 		withScheme.client as never,
@@ -266,17 +268,21 @@ test("getLeftSquareMembersWebviewScheme reads the configMap scheme or null", asy
 	assert.deepEqual(scheme, "line://app/123");
 	assert.deepEqual(withScheme.calls[0].methodName, "getConfigurations");
 
-	const withoutScheme = makeStubClient(() => Promise.resolve({ revision: 1, configMap: {} }));
+	const withoutScheme = makeStubClient(() =>
+		Promise.resolve(createStruct("Configurations", { revision: 1, configMap: new Map() })),
+	);
 	assert.deepEqual(
 		await new TalkService(withoutScheme.client as never).getLeftSquareMembersWebviewScheme(),
 		null,
 	);
 
 	const emptyScheme = makeStubClient(() =>
-		Promise.resolve({
-			revision: 1,
-			configMap: { "function.square.left_square_members_webview.scheme": "" },
-		}),
+		Promise.resolve(
+			createStruct("Configurations", {
+				revision: 1,
+				configMap: new Map([["function.square.left_square_members_webview.scheme", ""]]),
+			}),
+		),
 	);
 	assert.deepEqual(
 		await new TalkService(emptyScheme.client as never).getLeftSquareMembersWebviewScheme(),

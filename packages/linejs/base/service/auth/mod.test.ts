@@ -57,11 +57,11 @@ test("tryRefreshToken is single-flight and validates accessToken", async () => {
 	const stub = makeStubClient(true);
 	let calls = 0;
 	const original = stub.client.request.request;
-	stub.client.request.request = async (...args: never[]) => {
+	stub.client.request.request = (async (...args: unknown[]) => {
 		calls++;
 		await new Promise((resolve) => setTimeout(resolve, 10));
-		return original(...args);
-	};
+		return (original as (...a: unknown[]) => Promise<unknown>)(...args);
+	}) as typeof original;
 	const auth = new AuthService(stub.client as never);
 	await Promise.all([auth.tryRefreshToken(), auth.tryRefreshToken(), auth.tryRefreshToken()]);
 	assert.deepEqual(calls, 1);
