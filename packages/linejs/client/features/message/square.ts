@@ -1,17 +1,13 @@
-import {
-	type ContentType,
-	enums,
-	type Location,
-	type MessageReactionType,
-	type SquareMessageState,
-} from "@evex-dev/linejs-types";
+import { enums, type Location, type MessageReactionType } from "@evex-dev/linejs-types";
 import type {
+	ContentType,
 	MessageStruct,
 	ReactionStruct,
 	SquareEventStruct,
+	SquareMessageState,
 	SquareMessageStruct,
 } from "@evex-dev/linejs-types/struct_types";
-import type { ThriftMap } from "../../../base/thrift/mod.ts";
+import type { ThriftMapLike } from "../../../base/thrift/mod.ts";
 import {
 	createRaw,
 	diffProps,
@@ -160,7 +156,7 @@ export class SquareMessage {
 		await this.#client.base.square.sendMessage({
 			...input,
 			relatedMessageId: this.#message.id,
-			squareChatMid: this.#message.to,
+			squareChatMid: this.#message.to!,
 		});
 	}
 
@@ -188,7 +184,7 @@ export class SquareMessage {
 
 		await this.#client.base.square.sendMessage({
 			...input,
-			squareChatMid: this.#message.to,
+			squareChatMid: this.#message.to!,
 		});
 	}
 	/**
@@ -203,7 +199,7 @@ export class SquareMessage {
 			request: {
 				reqSeq: 0,
 				reactionType: type,
-				messageId: this.#message.id,
+				messageId: this.#message.id!,
 				squareChatMid: this.to.id,
 			},
 		});
@@ -215,7 +211,7 @@ export class SquareMessage {
 	async read(): Promise<void> {
 		await this.#client.base.square.markAsRead({
 			request: {
-				messageId: this.#message.id,
+				messageId: this.#message.id!,
 				squareChatMid: this.to.id,
 			},
 		});
@@ -231,9 +227,9 @@ export class SquareMessage {
 		await this.#client.base.square.createSquareChatAnnouncement({
 			squareChatMid: this.to.id,
 			senderMid: this.from.id,
-			messageId: this.#message.id,
+			messageId: this.#message.id!,
 			text: this.#message.text,
-			createdAt: this.#message.createdTime,
+			createdAt: this.#message.createdTime!,
 		});
 	}
 
@@ -245,7 +241,7 @@ export class SquareMessage {
 			throw new TypeError("Cannot unsend the message which is not yours.");
 		}
 		await this.#client.base.square.unsendMessage({
-			messageId: this.#message.id,
+			messageId: this.#message.id!,
 			squareChatMid: this.to.id,
 		});
 	}
@@ -255,7 +251,7 @@ export class SquareMessage {
 	 */
 	async delete(): Promise<void> {
 		await this.#client.base.square.destroyMessage({
-			messageId: this.#message.id,
+			messageId: this.#message.id!,
 			squareChatMid: this.to.id,
 		});
 	}
@@ -373,7 +369,7 @@ export class SquareMessage {
 					});
 				}
 				const content: DecorationsData = {
-					text: this.#message.text?.substring(e.start, e.end),
+					text: this.#message.text?.substring(e.start, e.end) as string,
 				};
 				if (typeof e.emoji === "number") {
 					const emoji = emojiResources[e.emoji];
@@ -474,7 +470,7 @@ export class SquareMessage {
 			}
 		}
 		return this.#client.base.obs.downloadMessageData({
-			messageId: this.#message.id,
+			messageId: this.#message.id!,
 			isPreview: preview,
 			isSquare: true,
 		});
@@ -530,7 +526,7 @@ export class SquareMessage {
 	get createdTime(): number | bigint {
 		return this.#message.createdTime ?? 0;
 	}
-	get contentMetadata(): ThriftMap<string, string> {
+	get contentMetadata(): ThriftMapLike<string, string> {
 		return this.#message.contentMetadata ?? emptyContentMetadata();
 	}
 	/** Reply-target message id, `""` when not a reply or unknown. */

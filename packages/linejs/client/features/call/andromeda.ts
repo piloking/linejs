@@ -63,7 +63,7 @@ function routeEndpoint(r: CallRouteStruct): CallRouteEndpoint {
 		port: r.voipUdpPort,
 		tcpPort: r.voipTcpPort,
 		host6: r.voipAddress6 || undefined,
-		fromToken: r.fromToken,
+		fromToken: r.fromToken!,
 		stnpk: r.stnpk ? b64decode(r.stnpk) : undefined,
 	};
 }

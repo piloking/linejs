@@ -6,6 +6,7 @@ import {
 	Protocols,
 	reinterpretStruct,
 	ThriftStruct,
+	type ThriftStructLike,
 } from "../thrift/mod.ts";
 import { type BaseClient, InternalError } from "../core/mod.ts";
 import { abortReason, combineAbortSignals, throwIfAborted } from "../core/utils/abort.ts";
@@ -215,7 +216,7 @@ export class RequestClient {
 	 * @returns The response.
 	 */
 	public async request<T = unknown>(
-		value: NestedArray | ThriftStruct,
+		value: NestedArray | ThriftStructLike,
 		methodName: string,
 		protocolType: ProtocolKey = 3,
 		parse: RequestParse = true,
@@ -231,7 +232,7 @@ export class RequestClient {
 				"Request aborted: client has been disabled (logged out)",
 			);
 		}
-		const nested = value instanceof ThriftStruct ? value.$toNestedArray() : value;
+		const nested = Array.isArray(value) ? value : (value.$toNestedArray() as NestedArray);
 		const run = () =>
 			this.requestCore(
 				path,

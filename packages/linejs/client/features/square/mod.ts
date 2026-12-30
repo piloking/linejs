@@ -7,7 +7,7 @@ import type {
 	SquareEventNotifiedKickoutFromSquareStruct,
 	SquareEventNotifiedLeaveSquareChatStruct,
 	SquareEventStruct,
-	SquareChatMemberStruct,
+	SquareMemberStruct,
 	SquareStruct,
 	UpdateSquareChatResponseStruct,
 	UpdateSquareResponseStruct,
@@ -403,7 +403,7 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 		durationMs?: number,
 	): Promise<{ objId: string; objHash: string }> {
 		const { objId, objHash } = await this.#client.base.obs.uploadObjTalk(
-			this.raw.squareChatMid,
+			this.raw.squareChatMid!,
 			type,
 			data,
 			undefined, // oid unset => reqseq mode => the server creates the message
@@ -431,7 +431,7 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 		});
 	}
 
-	async getMembers(): Promise<SquareChatMemberStruct[]> {
+	async getMembers(): Promise<SquareMemberStruct[]> {
 		const res = await continueRequest({
 			handler: (arg) => this.#client.base.square.getSquareChatMembers(arg),
 			arg: {
@@ -643,7 +643,7 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 					if (syncToken !== response.syncToken) {
 						syncToken = response.syncToken;
 						this.#syncToken = syncToken;
-						this.emit("update:syncToken", syncToken);
+						this.emit("update:syncToken", syncToken!);
 					}
 					for (const event of response.events ?? []) {
 						// syncToken has already moved past this batch, so an event that

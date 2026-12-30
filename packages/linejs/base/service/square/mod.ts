@@ -7,6 +7,7 @@ import {
 	type ProtocolKey,
 } from "../../thrift/mod.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
+import type { ContentType } from "@evex-dev/linejs-types/struct_types";
 import type { BaseClient } from "../../core/mod.ts";
 import type { BaseService } from "../types.ts";
 
@@ -156,7 +157,7 @@ export class SquareService implements BaseService {
 	async sendMessage(options: {
 		squareChatMid: string;
 		text?: string;
-		contentType?: LINETypes.ContentType;
+		contentType?: ContentType;
 		contentMetadata?: Record<string, string>;
 		relatedMessageId?: string;
 		location?: StructInit<StructOf<"Location">> | StructOf<"Location">;

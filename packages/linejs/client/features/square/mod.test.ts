@@ -193,7 +193,7 @@ test("SquareChat.open — differential fetch from stored token, continues, close
 	]);
 	chat.syncToken = "S0";
 	const ids: string[] = [];
-	chat.on("message", (message) => ids.push(message.raw.message.id));
+	chat.on("message", (message) => ids.push(message.raw.message!.id!));
 
 	// Resolves after catch-up (empty batch), backlog dispatched.
 	await chat.open({ pollIntervalMs: 1, errorRetryMs: 1 });

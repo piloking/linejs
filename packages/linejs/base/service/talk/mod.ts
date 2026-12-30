@@ -8,6 +8,7 @@ import {
 } from "../../thrift/mod.ts";
 import type { BaseService } from "../types.ts";
 import type * as LINETypes from "@evex-dev/linejs-types";
+import type { ContentType } from "@evex-dev/linejs-types/struct_types";
 import {
 	COMPACT_E2EE_MESSAGE_ENDPOINT,
 	COMPACT_PLAIN_MESSAGE_ENDPOINT,
@@ -94,7 +95,7 @@ export class TalkService implements BaseService {
 	async sendMessage(options: {
 		to: string;
 		text?: string;
-		contentType?: LINETypes.ContentType;
+		contentType?: ContentType;
 		contentMetadata?: Record<string, string>;
 		relatedMessageId?: string;
 		location?: StructInit<StructOf<"Location">> | StructOf<"Location">;
@@ -109,7 +110,7 @@ export class TalkService implements BaseService {
 		// `contentMetadata.contentType = "0"` while carrying no `contentType` at
 		// all; /S4 answers that with
 		// `E2EE_INVALID_VERSION: not allowed contentType`.
-		const contentType = options.contentType ?? ("NONE" as LINETypes.ContentType);
+		const contentType = options.contentType ?? ("NONE" as ContentType);
 		const contentMetadata = options.contentMetadata ?? {};
 		if ((e2ee && !chunks && location) || (e2ee && !chunks && text)) {
 			const chunks = await this.client.e2ee.encryptE2EEMessage(
@@ -666,8 +667,9 @@ export class TalkService implements BaseService {
 			revision: options.revision ?? 0,
 			syncReason: "INTERNAL",
 		});
-		const scheme =
-			configurations?.configMap?.["function.square.left_square_members_webview.scheme"];
+		const scheme = (configurations?.configMap as Record<string, string> | undefined)?.[
+			"function.square.left_square_members_webview.scheme"
+		];
 		return scheme ? scheme : null;
 	}
 

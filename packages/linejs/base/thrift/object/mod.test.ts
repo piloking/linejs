@@ -130,7 +130,7 @@ test("thrift-object — create/fromPlain with init object, plain view", () => {
 		mid: "u123",
 		displayName: "Alice",
 		allowSearchByUserid: true,
-	}) as StructOf<"Profile">;
+	});
 	assert.strictEqual(profile.displayName, "Alice");
 	assert.strictEqual(profile[20], "Alice");
 	assert.strictEqual(profile.$dirty, false);
@@ -153,6 +153,24 @@ test("thrift-object — create/fromPlain with init object, plain view", () => {
 	const bytes = encodeStruct(msg, Protocols[4]);
 	const back = decodeStruct(bytes, "Message", Protocols[4]);
 	assert.strictEqual(back.$equals(msg), true);
+});
+
+test("thrift-object — Like-typed init rebuilds a real instance", () => {
+	const profile = createStruct("Profile", { mid: "u123", displayName: "Alice" });
+	// Typed only as the structural interface (no private fields):
+	// createStruct/fromPlain accept it and return a real instance.
+	const like: StructOf<"Profile"> = profile;
+	const copy = createStruct("Profile", like);
+	assert.instanceOf(copy, ThriftStruct);
+	assert.notStrictEqual(copy, profile);
+	assert.strictEqual(copy.displayName, "Alice");
+	// A foreign Like (not a ThriftStruct instance) rebuilds through
+	// its envelope instead of reading as an empty plain object.
+	const foreign = { $serialize: () => profile.$serialize() };
+	const rebuilt = fromPlain("Profile", foreign as StructOf<"Profile">);
+	assert.instanceOf(rebuilt, ThriftStruct);
+	assert.strictEqual(rebuilt.displayName, "Alice");
+	assert.strictEqual(rebuilt.$equals(profile), true);
 });
 
 test("thrift-object — duplicate fids and empty struct survive", () => {
@@ -188,7 +206,7 @@ test("thrift-object — getProfile result decodes to a Profile instance", () => 
 		Protocols[4],
 	);
 	const decoded = decodeMessage(body, "getProfile_result", Protocols[4]);
-	const profile = decoded.data.$get(0) as StructOf<"Profile">;
+	const profile = decoded.data.$get(0) as ThriftStruct & StructOf<"Profile">;
 	assert.instanceOf(profile, ThriftStruct);
 	assert.strictEqual(profile.$structName, "Profile");
 	assert.strictEqual(profile.displayName, "Alice");
@@ -220,7 +238,7 @@ test("request returns ThriftStruct by default — getProfile is a Profile struct
 			fetch: () => Promise.resolve(new Response(new Uint8Array(body))),
 		});
 
-	const profile = await makeClient().request.request<StructOf<"Profile">>(
+	const profile = await makeClient().request.request<ThriftStruct & StructOf<"Profile">>(
 		[],
 		"getProfile",
 		4,

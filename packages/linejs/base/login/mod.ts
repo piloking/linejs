@@ -369,7 +369,7 @@ export class Login {
 				await this.client.e2ee.registerE2EEKeyPair();
 			}
 			throwIfAborted(signal);
-			await this.client.storage.set("refreshToken", tokenInfo.refreshToken);
+			await this.client.storage.set("refreshToken", tokenInfo.refreshToken!);
 			await this.client.storage.set(
 				"expire",
 				Number(tokenInfo.durationUntilRefreshInSec ?? 0n) +
@@ -671,7 +671,7 @@ export class Login {
 			await this.registerCert(response.certificate, email);
 		}
 		const tokenInfo = response.tokenV3IssueResult as StructOf<"TokenV3IssueResult">;
-		await this.client.storage.set("refreshToken", tokenInfo.refreshToken);
+		await this.client.storage.set("refreshToken", tokenInfo.refreshToken!);
 		await this.client.storage.set(
 			"expire",
 			Number(tokenInfo.durationUntilRefreshInSec ?? 0n) +

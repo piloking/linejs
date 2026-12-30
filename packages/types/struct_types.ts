@@ -115,13 +115,15 @@ export type AR0_g =
 	| "MAJOR_VERSION_NOT_SUPPORTED"
 	| "AUTHENTICATION_FAILED"
 	| "INTERNAL_SERVER_ERROR"
-	| "SERVICE_UNAVAILABLE";
-export type AR0_q = "NOT_PURCHASED" | "SUBSCRIPTION";
+	| "SERVICE_UNAVAILABLE"
+	| number;
+export type AR0_q = "NOT_PURCHASED" | "SUBSCRIPTION" | number;
 export type AccountMigrationPincodeType =
 	| "NOT_APPLICABLE"
 	| "NOT_SET"
 	| "SET"
-	| "NEED_ENFORCED_INPUT";
+	| "NEED_ENFORCED_INPUT"
+	| number;
 export type ApplicationType =
 	| "IOS"
 	| "IOS_RC"
@@ -255,8 +257,9 @@ export type ApplicationType =
 	| "VISIONOS"
 	| "VISIONOS_RC"
 	| "VISIONOS_BETA"
-	| "VISIONOS_ALPHA";
-export type BotType = "RESERVED" | "OFFICIAL" | "LINE_AT_0" | "LINE_AT";
+	| "VISIONOS_ALPHA"
+	| number;
+export type BotType = "RESERVED" | "OFFICIAL" | "LINE_AT_0" | "LINE_AT" | number;
 export type CarrierCode =
 	| "NOT_SPECIFIED"
 	| "JP_DOCOMO"
@@ -270,7 +273,8 @@ export type CarrierCode =
 	| "JP_USER_SELECTED_LINE"
 	| "KR_SKT"
 	| "KR_KT"
-	| "KR_LGT";
+	| "KR_LGT"
+	| number;
 export type ChannelErrorCode =
 	| "ILLEGAL_ARGUMENT"
 	| "INTERNAL_ERROR"
@@ -279,12 +283,14 @@ export type ChannelErrorCode =
 	| "NEED_PERMISSION_APPROVAL"
 	| "COIN_NOT_USABLE"
 	| "WEBVIEW_NOT_ALLOWED"
-	| "NOT_AVAILABLE_API";
+	| "NOT_AVAILABLE_API"
+	| number;
 export type ContactAttribute =
 	| "CONTACT_ATTRIBUTE_CAPABLE_VOICE_CALL"
 	| "CONTACT_ATTRIBUTE_CAPABLE_VIDEO_CALL"
 	| "CONTACT_ATTRIBUTE_CAPABLE_MY_HOME"
-	| "CONTACT_ATTRIBUTE_CAPABLE_BUDDY";
+	| "CONTACT_ATTRIBUTE_CAPABLE_BUDDY"
+	| number;
 export type ContactSetting =
 	| "CONTACT_SETTING_NOTIFICATION_DISABLE"
 	| "CONTACT_SETTING_DISPLAY_NAME_OVERRIDE"
@@ -292,7 +298,8 @@ export type ContactSetting =
 	| "CONTACT_SETTING_FAVORITE"
 	| "CONTACT_SETTING_DELETE"
 	| "CONTACT_SETTING_FRIEND_RINGTONE"
-	| "CONTACT_SETTING_FRIEND_RINGBACK_TONE";
+	| "CONTACT_SETTING_FRIEND_RINGBACK_TONE"
+	| number;
 export type ContactStatus =
 	| "UNSPECIFIED"
 	| "FRIEND"
@@ -300,7 +307,8 @@ export type ContactStatus =
 	| "RECOMMEND"
 	| "RECOMMEND_BLOCKED"
 	| "DELETED"
-	| "DELETED_BLOCKED";
+	| "DELETED_BLOCKED"
+	| number;
 export type ContactType =
 	| "MID"
 	| "PHONE"
@@ -319,7 +327,8 @@ export type ContactType =
 	| "SINA"
 	| "RENREN"
 	| "FEIXIN"
-	| "BBM";
+	| "BBM"
+	| number;
 export type ContentType =
 	| "NONE"
 	| "IMAGE"
@@ -343,9 +352,15 @@ export type ContentType =
 	| "MUSIC"
 	| "PAYMENT"
 	| "EXTIMAGE"
-	| "FLEX";
-export type Eg_EnumC8927a = "NEW" | "UPDATE" | "EVENT";
-export type EmailConfirmationStatus = "NOT_SPECIFIED" | "NOT_YET" | "DONE" | "NEED_ENFORCED_INPUT";
+	| "FLEX"
+	| number;
+export type Eg_EnumC8927a = "NEW" | "UPDATE" | "EVENT" | number;
+export type EmailConfirmationStatus =
+	| "NOT_SPECIFIED"
+	| "NOT_YET"
+	| "DONE"
+	| "NEED_ENFORCED_INPUT"
+	| number;
 export type ErrorCode =
 	| "ILLEGAL_ARGUMENT"
 	| "AUTHENTICATION_FAILED"
@@ -476,7 +491,8 @@ export type ErrorCode =
 	| "SCHEDULED_MESSAGE_USER_TIMESLOT_LIMIT"
 	| "SCHEDULED_MESSAGE_UPDATE_TIMELIMIT"
 	| "SCHEDULED_MESSAGE_RESCHEDULE_TIMELIMIT"
-	| "NOT_LAB_ENABLED";
+	| "NOT_LAB_ENABLED"
+	| number;
 export type Fg_a =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
@@ -487,9 +503,15 @@ export type Fg_a =
 	| "NOT_ENABLED"
 	| "INVALID_CONTEXT"
 	| "APP_UPGRADE_REQUIRED"
-	| "NO_CONTENT";
-export type FriendRequestStatus = "NONE" | "AVAILABLE" | "ALREADY_REQUESTED" | "UNAVAILABLE";
-export type IdentityProvider = "UNKNOWN" | "LINE" | "NAVER_KR" | "LINE_PHONE";
+	| "NO_CONTENT"
+	| number;
+export type FriendRequestStatus =
+	| "NONE"
+	| "AVAILABLE"
+	| "ALREADY_REQUESTED"
+	| "UNAVAILABLE"
+	| number;
+export type IdentityProvider = "UNKNOWN" | "LINE" | "NAVER_KR" | "LINE_PHONE" | number;
 export type LN0_F0 =
 	| "UNKNOWN"
 	| "INVALID_TARGET_USER"
@@ -502,8 +524,9 @@ export type LN0_F0 =
 	| "NOT_FOUND"
 	| "FEATURE_RESTRICTED"
 	| "SELF_CONTACT"
-	| "NOT_PREMIUM";
-export type LN0_X0 = "USER" | "BOT";
+	| "NOT_PREMIUM"
+	| number;
+export type LN0_X0 = "USER" | "BOT" | number;
 export type MIDType =
 	| "USER"
 	| "ROOM"
@@ -512,8 +535,9 @@ export type MIDType =
 	| "SQUARE_CHAT"
 	| "SQUARE_MEMBER"
 	| "BOT"
-	| "SQUARE_THREAD";
-export type NZ0_B0 = "PAY" | "POI" | "FX" | "SEC" | "BIT" | "LIN" | "SCO" | "POC";
+	| "SQUARE_THREAD"
+	| number;
+export type NZ0_B0 = "PAY" | "POI" | "FX" | "SEC" | "BIT" | "LIN" | "SCO" | "POC" | number;
 export type NZ0_C0 =
 	| "OK"
 	| "MAINTENANCE"
@@ -521,25 +545,32 @@ export type NZ0_C0 =
 	| "NOT_FOUND"
 	| "BLOCKED"
 	| "INTERNAL_ERROR"
-	| "WALLET_CMS_MAINTENANCE";
-export type NZ0_EnumC12154b1 = "NORMAL" | "CAMERA";
-export type NZ0_EnumC12169g1 = "WALLET" | "ASSET" | "SHOPPING" | "V4_TOP_AREA" | "MINI";
-export type NZ0_EnumC12170h = "HIDE_BADGE" | "SHOW_BADGE";
-export type NZ0_EnumC12188n = "OK" | "UNAVAILABLE" | "DUPLICATAE_REGISTRATION" | "INTERNAL_ERROR";
-export type NZ0_EnumC12192o0 = "LV1" | "LV2" | "LV3" | "LV9";
+	| "WALLET_CMS_MAINTENANCE"
+	| number;
+export type NZ0_EnumC12154b1 = "NORMAL" | "CAMERA" | number;
+export type NZ0_EnumC12169g1 = "WALLET" | "ASSET" | "SHOPPING" | "V4_TOP_AREA" | "MINI" | number;
+export type NZ0_EnumC12170h = "HIDE_BADGE" | "SHOW_BADGE" | number;
+export type NZ0_EnumC12188n =
+	| "OK"
+	| "UNAVAILABLE"
+	| "DUPLICATAE_REGISTRATION"
+	| "INTERNAL_ERROR"
+	| number;
+export type NZ0_EnumC12192o0 = "LV1" | "LV2" | "LV3" | "LV9" | number;
 export type NZ0_EnumC12193o1 =
 	| "INVALID_PARAMETER"
 	| "AUTHENTICATION_FAILED"
 	| "INTERNAL_SERVER_ERROR"
-	| "SERVICE_IN_MAINTENANCE_MODE";
-export type NZ0_EnumC12195p0 = "ALIVE" | "SUSPENDED" | "UNREGISTERED";
-export type NZ0_EnumC12197q = "PREFIX" | "SUFFIX";
-export type NZ0_EnumC12218x0 = "NO_CONTENT" | "OK" | "ERROR";
-export type NZ0_I0 = "A" | "B" | "C" | "D" | "UNKNOWN";
-export type NZ0_K0 = "POCKET_MONEY" | "REFINANCE";
-export type NZ0_N0 = "COMPACT" | "EXPANDED";
-export type NZ0_S0 = "CARD" | "ACTION";
-export type NZ0_W0 = "OK" | "INTERNAL_ERROR";
+	| "SERVICE_IN_MAINTENANCE_MODE"
+	| number;
+export type NZ0_EnumC12195p0 = "ALIVE" | "SUSPENDED" | "UNREGISTERED" | number;
+export type NZ0_EnumC12197q = "PREFIX" | "SUFFIX" | number;
+export type NZ0_EnumC12218x0 = "NO_CONTENT" | "OK" | "ERROR" | number;
+export type NZ0_I0 = "A" | "B" | "C" | "D" | "UNKNOWN" | number;
+export type NZ0_K0 = "POCKET_MONEY" | "REFINANCE" | number;
+export type NZ0_N0 = "COMPACT" | "EXPANDED" | number;
+export type NZ0_S0 = "CARD" | "ACTION" | number;
+export type NZ0_W0 = "OK" | "INTERNAL_ERROR" | number;
 export type NotificationStatus =
 	| "NOTIFICATION_ITEM_EXIST"
 	| "TIMELINE_ITEM_EXIST"
@@ -567,7 +598,8 @@ export type NotificationStatus =
 	| "LINE_TODAY_PROFILE_UPDATED"
 	| "AI_FRIENDS_EVENT_EXIST"
 	| "CALENDAR_ITEM_EXIST"
-	| "WALLET_NOTIFICATION_ITEM_EXIST";
+	| "WALLET_NOTIFICATION_ITEM_EXIST"
+	| number;
 export type NotificationType =
 	| "APPLE_APNS"
 	| "GOOGLE_C2DM"
@@ -586,15 +618,16 @@ export type NotificationType =
 	| "GOOGLE_FCM"
 	| "CLOVA"
 	| "CLOVA_VOIP"
-	| "HUAWEI_HCM";
-export type Ob1_B0 = "FOREGROUND" | "BACKGROUND";
-export type Ob1_C1 = "NORMAL" | "BIG";
-export type Ob1_D0 = "PURCHASE_ONLY" | "PURCHASE_OR_SUBSCRIPTION" | "SUBSCRIPTION_ONLY";
-export type Ob1_EnumC12607a1 = "DEFAULT" | "VIEW_VIDEO";
-export type Ob1_EnumC12610b1 = "NONE" | "BUDDY" | "INSTALL" | "MISSION" | "MUSTBUY";
-export type Ob1_EnumC12631i1 = "UNKNOWN" | "PRODUCT" | "USER" | "PREMIUM_USER";
-export type Ob1_EnumC12638l = "VALID" | "INVALID";
-export type Ob1_EnumC12641m = "PREMIUM" | "VERIFIED" | "UNVERIFIED";
+	| "HUAWEI_HCM"
+	| number;
+export type Ob1_B0 = "FOREGROUND" | "BACKGROUND" | number;
+export type Ob1_C1 = "NORMAL" | "BIG" | number;
+export type Ob1_D0 = "PURCHASE_ONLY" | "PURCHASE_OR_SUBSCRIPTION" | "SUBSCRIPTION_ONLY" | number;
+export type Ob1_EnumC12607a1 = "DEFAULT" | "VIEW_VIDEO" | number;
+export type Ob1_EnumC12610b1 = "NONE" | "BUDDY" | "INSTALL" | "MISSION" | "MUSTBUY" | number;
+export type Ob1_EnumC12631i1 = "UNKNOWN" | "PRODUCT" | "USER" | "PREMIUM_USER" | number;
+export type Ob1_EnumC12638l = "VALID" | "INVALID" | number;
+export type Ob1_EnumC12641m = "PREMIUM" | "VERIFIED" | "UNVERIFIED" | number;
 export type Ob1_EnumC12652p1 =
 	| "UNKNOWN"
 	| "NONE"
@@ -618,14 +651,16 @@ export type Ob1_EnumC12652p1 =
 	| "BALANCE_SHORTAGE"
 	| "INTERNAL_SERVER_ERROR"
 	| "SERVICE_IN_MAINTENANCE_MODE"
-	| "SERVICE_UNAVAILABLE";
+	| "SERVICE_UNAVAILABLE"
+	| number;
 export type Ob1_EnumC12656r0 =
 	| "OK"
 	| "PRODUCT_UNSUPPORTED"
 	| "TEXT_NOT_SPECIFIED"
 	| "TEXT_STYLE_UNAVAILABLE"
 	| "CHARACTER_COUNT_LIMIT_EXCEEDED"
-	| "CONTAINS_INVALID_WORD";
+	| "CONTAINS_INVALID_WORD"
+	| number;
 export type Ob1_EnumC12664u =
 	| "UNKNOWN"
 	| "NONE"
@@ -639,7 +674,8 @@ export type Ob1_EnumC12664u =
 	| "USER_HAS_NO_PRODUCT_OWNERSHIP"
 	| "AUTHENTICATION_FAILED"
 	| "INTERNAL_SERVER_ERROR"
-	| "SERVICE_UNAVAILABLE";
+	| "SERVICE_UNAVAILABLE"
+	| number;
 export type Ob1_EnumC12666u1 =
 	| "POPULAR"
 	| "NEW_RELEASE"
@@ -655,17 +691,19 @@ export type Ob1_EnumC12666u1 =
 	| "NEW_SUBSCRIPTION"
 	| "POPULAR_SUBSCRIPTION_30D"
 	| "CPD_STICKER"
-	| "POPULAR_WITH_FREE";
-export type Ob1_F1 = "STATIC" | "ANIMATION";
-export type Ob1_I = "STATIC" | "POPULAR" | "NEW_RELEASE";
-export type Ob1_J0 = "ON_SALE" | "OUTDATED_VERSION" | "NOT_ON_SALE";
+	| "POPULAR_WITH_FREE"
+	| number;
+export type Ob1_F1 = "STATIC" | "ANIMATION" | number;
+export type Ob1_I = "STATIC" | "POPULAR" | "NEW_RELEASE" | number;
+export type Ob1_J0 = "ON_SALE" | "OUTDATED_VERSION" | "NOT_ON_SALE" | number;
 export type Ob1_J1 =
 	| "OK"
 	| "INVALID_PARAMETER"
 	| "NOT_FOUND"
 	| "NOT_SUPPORTED"
 	| "CONFLICT"
-	| "NOT_ELIGIBLE";
+	| "NOT_ELIGIBLE"
+	| number;
 export type Ob1_K1 =
 	| "GOOGLE"
 	| "APPLE"
@@ -674,7 +712,8 @@ export type Ob1_K1 =
 	| "LINE_MUSIC"
 	| "LYP"
 	| "TW_CHT"
-	| "FREEMIUM";
+	| "FREEMIUM"
+	| number;
 export type Ob1_M1 =
 	| "OK"
 	| "UNKNOWN"
@@ -686,12 +725,13 @@ export type Ob1_M1 =
 	| "OUTDATED_VERSION"
 	| "NO_STUDENT_INFORMATION"
 	| "ACCOUNT_HOLD"
-	| "RETRY_STATE";
-export type Ob1_O0 = "STICKER" | "THEME" | "STICON";
-export type Ob1_O1 = "AVAILABLE" | "DIFFERENT_STORE" | "NOT_STUDENT" | "ALREADY_PURCHASED";
-export type Ob1_P1 = "GENERAL" | "STUDENT";
-export type Ob1_Q1 = "BASIC" | "DELUXE";
-export type Ob1_R1 = "MONTHLY" | "YEARLY";
+	| "RETRY_STATE"
+	| number;
+export type Ob1_O0 = "STICKER" | "THEME" | "STICON" | number;
+export type Ob1_O1 = "AVAILABLE" | "DIFFERENT_STORE" | "NOT_STUDENT" | "ALREADY_PURCHASED" | number;
+export type Ob1_P1 = "GENERAL" | "STUDENT" | number;
+export type Ob1_Q1 = "BASIC" | "DELUXE" | number;
+export type Ob1_R1 = "MONTHLY" | "YEARLY" | number;
 export type Ob1_U1 =
 	| "OK"
 	| "UNKNOWN"
@@ -699,9 +739,10 @@ export type Ob1_U1 =
 	| "EXISTS"
 	| "NOT_FOUND"
 	| "EXCEEDS_LIMIT"
-	| "NOT_AVAILABLE";
-export type Ob1_V1 = "DATE_ASC" | "DATE_DESC";
-export type Ob1_X1 = "GENERAL" | "CREATORS" | "STICON";
+	| "NOT_AVAILABLE"
+	| number;
+export type Ob1_V1 = "DATE_ASC" | "DATE_DESC" | number;
+export type Ob1_X1 = "GENERAL" | "CREATORS" | "STICON" | number;
 export type Ob1_a2 =
 	| "NOT_PURCHASED"
 	| "SUBSCRIPTION"
@@ -709,8 +750,9 @@ export type Ob1_a2 =
 	| "NOT_ACCEPTED"
 	| "NOT_PURCHASED_U2I"
 	| "BUDDY"
-	| "TREND";
-export type Ob1_c2 = "STATIC" | "ANIMATION";
+	| "TREND"
+	| number;
+export type Ob1_c2 = "STATIC" | "ANIMATION" | number;
 export type OpType =
 	| "END_OF_OPERATION"
 	| "UPDATE_PROFILE"
@@ -866,55 +908,69 @@ export type OpType =
 	| "SEND_FAILED_SCHEDULED_MESSAGE"
 	| "SEND_SUCCEEDED_SCHEDULED_MESSAGE"
 	| "LINE_AUTH_NOTIFICATION"
-	| "NOTIFIED_GCS_CONSUMABLE_BADGE";
-export type P70_g = "INVALID_REQUEST" | "RETRY_REQUIRED";
-export type PaidCallType = "OUT" | "IN" | "TOLLFREE" | "RECORD" | "AD" | "CS" | "OA" | "OAM";
+	| "NOTIFIED_GCS_CONSUMABLE_BADGE"
+	| number;
+export type P70_g = "INVALID_REQUEST" | "RETRY_REQUIRED" | number;
+export type PaidCallType =
+	| "OUT"
+	| "IN"
+	| "TOLLFREE"
+	| "RECORD"
+	| "AD"
+	| "CS"
+	| "OA"
+	| "OAM"
+	| number;
 export type PayloadType =
 	| "PAYLOAD_BUY"
 	| "PAYLOAD_CS"
 	| "PAYLOAD_BONUS"
 	| "PAYLOAD_EVENT"
 	| "PAYLOAD_POINT_AUTO_EXCHANGED"
-	| "PAYLOAD_POINT_MANUAL_EXCHANGED";
-export type Pb1_A0 = "NORMAL" | "VIDEOCAM" | "VOIP" | "RECORD";
+	| "PAYLOAD_POINT_MANUAL_EXCHANGED"
+	| number;
+export type Pb1_A0 = "NORMAL" | "VIDEOCAM" | "VOIP" | "RECORD" | number;
 export type Pb1_A3 =
 	| "UNKNOWN"
 	| "BACKGROUND_NEW_KEY_CREATED"
 	| "BACKGROUND_PERIODICAL_VERIFICATION"
 	| "FOREGROUND_NEW_PIN_REGISTERED"
-	| "FOREGROUND_VERIFICATION";
-export type Pb1_B = "SIRI" | "GOOGLE_ASSISTANT" | "OS_SHARE";
-export type Pb1_D0 = "RICH_MENU_ID" | "STATUS_BAR" | "BUDDY_CAUTION_NOTICE";
-export type Pb1_D4 = "AUDIO" | "VIDEO" | "FACEPLAY";
-export type Pb1_D6 = "GOOGLE" | "BAIDU" | "FOURSQUARE" | "YAHOOJAPAN" | "KINGWAY";
-export type Pb1_E7 = "UNKNOWN" | "TALK" | "SQUARE";
-export type Pb1_EnumC12917a6 = "UNKNOWN" | "APP_FOREGROUND" | "PERIODIC" | "MANUAL";
-export type Pb1_EnumC12926b1 = "NOT_A_FRIEND" | "ALWAYS";
+	| "FOREGROUND_VERIFICATION"
+	| number;
+export type Pb1_B = "SIRI" | "GOOGLE_ASSISTANT" | "OS_SHARE" | number;
+export type Pb1_D0 = "RICH_MENU_ID" | "STATUS_BAR" | "BUDDY_CAUTION_NOTICE" | number;
+export type Pb1_D4 = "AUDIO" | "VIDEO" | "FACEPLAY" | number;
+export type Pb1_D6 = "GOOGLE" | "BAIDU" | "FOURSQUARE" | "YAHOOJAPAN" | "KINGWAY" | number;
+export type Pb1_E7 = "UNKNOWN" | "TALK" | "SQUARE" | number;
+export type Pb1_EnumC12917a6 = "UNKNOWN" | "APP_FOREGROUND" | "PERIODIC" | "MANUAL" | number;
+export type Pb1_EnumC12926b1 = "NOT_A_FRIEND" | "ALWAYS" | number;
 export type Pb1_EnumC12941c2 =
 	| "BLE_LCS_API_USABLE"
 	| "PROHIBIT_MINIMIZE_CHANNEL_BROWSER"
 	| "ALLOW_IOS_WEBKIT"
 	| "PURCHASE_LCS_API_USABLE"
-	| "ALLOW_ANDROID_ENABLE_ZOOM";
-export type Pb1_EnumC12945c6 = "V1" | "V2";
-export type Pb1_EnumC12970e3 = "USER_AGE_CHECKED" | "USER_APPROVAL_REQUIRED";
-export type Pb1_EnumC12997g2 = "PROFILE" | "FRIENDS" | "GROUP";
-export type Pb1_EnumC12998g3 = "UNKNOWN" | "WIFI" | "CELLULAR_NETWORK";
-export type Pb1_EnumC13009h0 = "NORMAL" | "LOW_BATTERY";
-export type Pb1_EnumC13010h1 = "NEW" | "PLANET";
-export type Pb1_EnumC13015h6 = "FORWARD" | "AUTO_REPLY" | "SUBORDINATE" | "REPLY";
-export type Pb1_EnumC13022i = "SKIP" | "PINCODE" | "SECURITY_CENTER";
-export type Pb1_EnumC13029i6 = "ADD" | "REMOVE" | "MODIFY";
-export type Pb1_EnumC13037j0 = "UNSPECIFIED" | "INACTIVE" | "ACTIVE" | "DELETED";
+	| "ALLOW_ANDROID_ENABLE_ZOOM"
+	| number;
+export type Pb1_EnumC12945c6 = "V1" | "V2" | number;
+export type Pb1_EnumC12970e3 = "USER_AGE_CHECKED" | "USER_APPROVAL_REQUIRED" | number;
+export type Pb1_EnumC12997g2 = "PROFILE" | "FRIENDS" | "GROUP" | number;
+export type Pb1_EnumC12998g3 = "UNKNOWN" | "WIFI" | "CELLULAR_NETWORK" | number;
+export type Pb1_EnumC13009h0 = "NORMAL" | "LOW_BATTERY" | number;
+export type Pb1_EnumC13010h1 = "NEW" | "PLANET" | number;
+export type Pb1_EnumC13015h6 = "FORWARD" | "AUTO_REPLY" | "SUBORDINATE" | "REPLY" | number;
+export type Pb1_EnumC13022i = "SKIP" | "PINCODE" | "SECURITY_CENTER" | number;
+export type Pb1_EnumC13029i6 = "ADD" | "REMOVE" | "MODIFY" | number;
+export type Pb1_EnumC13037j0 = "UNSPECIFIED" | "INACTIVE" | "ACTIVE" | "DELETED" | number;
 export type Pb1_EnumC13050k =
 	| "UNKNOWN"
 	| "IOS_REDUCED_ACCURACY"
 	| "IOS_FULL_ACCURACY"
 	| "AOS_PRECISE_LOCATION"
-	| "AOS_APPROXIMATE_LOCATION";
-export type Pb1_EnumC13082m3 = "SHOW" | "HIDE";
-export type Pb1_EnumC13093n0 = "NONE" | "TOP";
-export type Pb1_EnumC13127p6 = "NORMAL" | "ALERT_DISABLED" | "ALWAYS";
+	| "AOS_APPROXIMATE_LOCATION"
+	| number;
+export type Pb1_EnumC13082m3 = "SHOW" | "HIDE" | number;
+export type Pb1_EnumC13093n0 = "NONE" | "TOP" | number;
+export type Pb1_EnumC13127p6 = "NORMAL" | "ALERT_DISABLED" | "ALWAYS" | number;
 export type Pb1_EnumC13128p7 =
 	| "UNKNOWN"
 	| "DIRECT_INVITATION"
@@ -927,11 +983,12 @@ export type Pb1_EnumC13128p7 =
 	| "DIRECT_CHAT_SELECTED"
 	| "GROUP_CHAT_SELECTED"
 	| "ROOM_CHAT_SELECTED"
-	| "DEPRECATED";
-export type Pb1_EnumC13148r0 = "ALWAYS_HIDDEN" | "ALWAYS_SHOWN" | "SHOWN_BY_CONDITION";
-export type Pb1_EnumC13151r3 = "ONEWAY" | "BOTH" | "NOT_REGISTERED";
-export type Pb1_EnumC13162s0 = "NOT_SUSPICIOUS" | "SUSPICIOUS_00" | "SUSPICIOUS_01";
-export type Pb1_EnumC13196u6 = "COIN" | "CREDIT" | "MONTHLY" | "OAM";
+	| "DEPRECATED"
+	| number;
+export type Pb1_EnumC13148r0 = "ALWAYS_HIDDEN" | "ALWAYS_SHOWN" | "SHOWN_BY_CONDITION" | number;
+export type Pb1_EnumC13151r3 = "ONEWAY" | "BOTH" | "NOT_REGISTERED" | number;
+export type Pb1_EnumC13162s0 = "NOT_SUSPICIOUS" | "SUSPICIOUS_00" | "SUSPICIOUS_01" | number;
+export type Pb1_EnumC13196u6 = "COIN" | "CREDIT" | "MONTHLY" | "OAM" | number;
 export type Pb1_EnumC13209v5 =
 	| "DUMMY"
 	| "NOTICE"
@@ -992,18 +1049,20 @@ export type Pb1_EnumC13209v5 =
 	| "COMMERCE_TW_TAB"
 	| "PREMIUM_PRODUCT_DEFINITION"
 	| "DATAMODE"
-	| "GCS_CONSUMABLE_BADGE";
-export type Pb1_EnumC13221w3 = "UNKNOWN" | "EUROPEAN_ECONOMIC_AREA";
-export type Pb1_EnumC13222w4 = "OBS_VIDEO" | "OBS_GENERAL" | "OBS_RINGBACK_TONE";
-export type Pb1_EnumC13237x5 = "AUDIO" | "VIDEO" | "LIVE" | "PHOTOBOOTH";
+	| "GCS_CONSUMABLE_BADGE"
+	| number;
+export type Pb1_EnumC13221w3 = "UNKNOWN" | "EUROPEAN_ECONOMIC_AREA" | number;
+export type Pb1_EnumC13222w4 = "OBS_VIDEO" | "OBS_GENERAL" | "OBS_RINGBACK_TONE" | number;
+export type Pb1_EnumC13237x5 = "AUDIO" | "VIDEO" | "LIVE" | "PHOTOBOOTH" | number;
 export type Pb1_EnumC13238x6 =
 	| "NOT_SPECIFIED"
 	| "VALID"
 	| "VERIFICATION_REQUIRED"
 	| "NOT_PERMITTED"
 	| "LIMIT_EXCEEDED"
-	| "LIMIT_EXCEEDED_AND_VERIFICATION_REQUIRED";
-export type Pb1_EnumC13251y5 = "STANDARD" | "CONSTELLA";
+	| "LIMIT_EXCEEDED_AND_VERIFICATION_REQUIRED"
+	| number;
+export type Pb1_EnumC13251y5 = "STANDARD" | "CONSTELLA" | number;
 export type Pb1_EnumC13252y6 =
 	| "ALL"
 	| "PROFILE"
@@ -1015,32 +1074,36 @@ export type Pb1_EnumC13252y6 =
 	| "MESSAGE"
 	| "MULTI_PROFILE"
 	| "MESSAGE_REQUEST_BOX"
-	| "SCHEDULED_MESSAGE";
-export type Pb1_EnumC13260z0 = "ON_AIR" | "LIVE" | "GLP";
-export type Pb1_EnumC13267z7 = "NOTIFICATION_SETTING" | "ALL";
-export type Pb1_F0 = "NA" | "FRIEND_VIEW" | "OFFICIAL_ACCOUNT_VIEW";
-export type Pb1_F4 = "INCOMING" | "OUTGOING";
+	| "SCHEDULED_MESSAGE"
+	| number;
+export type Pb1_EnumC13260z0 = "ON_AIR" | "LIVE" | "GLP" | number;
+export type Pb1_EnumC13267z7 = "NOTIFICATION_SETTING" | "ALL" | number;
+export type Pb1_F0 = "NA" | "FRIEND_VIEW" | "OFFICIAL_ACCOUNT_VIEW" | number;
+export type Pb1_F4 = "INCOMING" | "OUTGOING" | number;
 export type Pb1_F5 =
 	| "UNKNOWN"
 	| "SUCCESS"
 	| "REQUIRE_SERVER_SIDE_EMAIL"
-	| "REQUIRE_CLIENT_SIDE_EMAIL";
-export type Pb1_F6 = "JBU" | "LIP";
+	| "REQUIRE_CLIENT_SIDE_EMAIL"
+	| number;
+export type Pb1_F6 = "JBU" | "LIP" | number;
 export type Pb1_G3 =
 	| "PROMOTION_FRIENDS_INVITE"
 	| "CAPABILITY_SERVER_SIDE_SMS"
-	| "LINE_CLIENT_ANALYTICS_CONFIGURATION";
-export type Pb1_G4 = "TIMELINE" | "NEARBY" | "SQUARE";
-export type Pb1_G6 = "NICE" | "LOVE" | "FUN" | "AMAZING" | "SAD" | "OMG";
-export type Pb1_H6 = "PUBLIC" | "PRIVATE";
-export type Pb1_I6 = "NEVER_SHOW" | "ONE_WAY" | "MUTUAL";
+	| "LINE_CLIENT_ANALYTICS_CONFIGURATION"
+	| number;
+export type Pb1_G4 = "TIMELINE" | "NEARBY" | "SQUARE" | number;
+export type Pb1_G6 = "NICE" | "LOVE" | "FUN" | "AMAZING" | "SAD" | "OMG" | number;
+export type Pb1_H6 = "PUBLIC" | "PRIVATE" | number;
+export type Pb1_I6 = "NEVER_SHOW" | "ONE_WAY" | "MUTUAL" | number;
 export type Pb1_J4 =
 	| "OTHER"
 	| "INITIALIZATION"
 	| "PERIODIC_SYNC"
 	| "MANUAL_SYNC"
-	| "LOCAL_DB_CORRUPTED";
-export type Pb1_K2 = "CHANNEL_INFO" | "CHANNEL_TOKEN" | "COMMON_DOMAIN" | "ALL";
+	| "LOCAL_DB_CORRUPTED"
+	| number;
+export type Pb1_K2 = "CHANNEL_INFO" | "CHANNEL_TOKEN" | "COMMON_DOMAIN" | "ALL" | number;
 export type Pb1_K6 =
 	| "EMAIL"
 	| "DISPLAY_NAME"
@@ -1053,17 +1116,19 @@ export type Pb1_K6 =
 	| "MUSIC_PROFILE"
 	| "AVATAR_PROFILE"
 	| "HIDDEN_FROM_LIST"
-	| "ALL";
-export type Pb1_L2 = "SYNC" | "REMOVE" | "REMOVE_ALL";
+	| "ALL"
+	| number;
+export type Pb1_L2 = "SYNC" | "REMOVE" | "REMOVE_ALL" | number;
 export type Pb1_L4 =
 	| "UNKNOWN"
 	| "REVISION_GAP_TOO_LARGE_CLIENT"
 	| "REVISION_GAP_TOO_LARGE_SERVER"
 	| "OPERATION_EXPIRED"
 	| "REVISION_HOLE"
-	| "FORCE_TRIGGERED";
-export type Pb1_M6 = "OWNER" | "FRIEND";
-export type Pb1_N6 = "NFT" | "AVATAR" | "SNOW" | "ARCZ" | "FRENZ";
+	| "FORCE_TRIGGERED"
+	| number;
+export type Pb1_M6 = "OWNER" | "FRIEND" | number;
+export type Pb1_N6 = "NFT" | "AVATAR" | "SNOW" | "ARCZ" | "FRENZ" | number;
 export type Pb1_O2 =
 	| "NAME"
 	| "PICTURE_STATUS"
@@ -1072,10 +1137,11 @@ export type Pb1_O2 =
 	| "INVITATION_TICKET"
 	| "FAVORITE_TIMESTAMP"
 	| "CHAT_TYPE"
-	| "PENALTY";
-export type Pb1_O6 = "DEFAULT" | "MULTI_PROFILE";
-export type Pb1_P6 = "HIDDEN" | "PUBLIC";
-export type Pb1_Q2 = "BACKGROUND" | "KEYWORD" | "CONTENT_METADATA_TAG_BASED";
+	| "PENALTY"
+	| number;
+export type Pb1_O6 = "DEFAULT" | "MULTI_PROFILE" | number;
+export type Pb1_P6 = "HIDDEN" | "PUBLIC" | number;
+export type Pb1_Q2 = "BACKGROUND" | "KEYWORD" | "CONTENT_METADATA_TAG_BASED" | number;
 export type Pb1_R3 =
 	| "BEACON_AGREEMENT"
 	| "BLUETOOTH"
@@ -1090,8 +1156,9 @@ export type Pb1_R3 =
 	| "AUTO_SUGGEST_FOLLOW_UP"
 	| "PHISHING_SITE_DETECTION"
 	| "SMART_STICKER_SUGGEST"
-	| "AUTO_SUGGEST_TRIAL_STICKER_DISPLAY";
-export type Pb1_S7 = "NONE" | "ALL";
+	| "AUTO_SUGGEST_TRIAL_STICKER_DISPLAY"
+	| number;
+export type Pb1_S7 = "NONE" | "ALL" | number;
 export type Pb1_T3 =
 	| "LOCATION_OS"
 	| "LOCATION_APP"
@@ -1100,8 +1167,9 @@ export type Pb1_T3 =
 	| "AUTO_SUGGEST_LANG"
 	| "CHAT_EFFECT_CACHED_CONTENT_LIST"
 	| "IFA"
-	| "ACCURACY_MODE";
-export type Pb1_T7 = "SYNC" | "REPORT";
+	| "ACCURACY_MODE"
+	| number;
+export type Pb1_T7 = "SYNC" | "REPORT" | number;
 export type Pb1_V7 =
 	| "UNSPECIFIED"
 	| "UNKNOWN"
@@ -1112,8 +1180,9 @@ export type Pb1_V7 =
 	| "MANUAL_REPAIR"
 	| "INTERNAL"
 	| "USER_INITIATED"
-	| "PREMIUM_BACKUP_RESTORE";
-export type Pb1_W2 = "ANYONE_IN_CHAT" | "CREATOR_ONLY" | "NO_ONE";
+	| "PREMIUM_BACKUP_RESTORE"
+	| number;
+export type Pb1_W2 = "ANYONE_IN_CHAT" | "CREATOR_ONLY" | "NO_ONE" | number;
 export type Pb1_W3 =
 	| "ILLEGAL_ARGUMENT"
 	| "AUTHENTICATION_FAILED"
@@ -1124,12 +1193,13 @@ export type Pb1_W3 =
 	| "PERMANENTLY_LOCKED"
 	| "INVALID_PASSWORD"
 	| "MASTER_KEY_CONFLICT"
-	| "KEY_BACKUP_HEADER_MISMATCH";
-export type Pb1_X1 = "MESSAGE" | "MESSAGE_NOTIFICATION" | "NOTIFICATION_CENTER";
-export type Pb1_X2 = "MESSAGE" | "NOTE" | "CHANNEL";
-export type Pb1_Z2 = "GROUP" | "ROOM" | "PEER";
-export type Pb1_gd = "OVER" | "UNDER" | "UNDEFINED";
-export type Pb1_od = "UNKNOWN" | "LOCATION";
+	| "KEY_BACKUP_HEADER_MISMATCH"
+	| number;
+export type Pb1_X1 = "MESSAGE" | "MESSAGE_NOTIFICATION" | "NOTIFICATION_CENTER" | number;
+export type Pb1_X2 = "MESSAGE" | "NOTE" | "CHANNEL" | number;
+export type Pb1_Z2 = "GROUP" | "ROOM" | "PEER" | number;
+export type Pb1_gd = "OVER" | "UNDER" | "UNDEFINED" | number;
+export type Pb1_od = "UNKNOWN" | "LOCATION" | number;
 export type PointErrorCode =
 	| "REQUEST_DUPLICATION"
 	| "INVALID_PARAMETER"
@@ -1150,18 +1220,20 @@ export type PointErrorCode =
 	| "DCS_COMMUNICATION_FAIL"
 	| "UPDATE_BALANCE_FAIL"
 	| "SYSTEM_MAINTENANCE"
-	| "SYSTEM_ERROR";
-export type Q70_q = "UNKNOWN" | "FACEBOOK" | "APPLE" | "GOOGLE";
+	| "SYSTEM_ERROR"
+	| number;
+export type Q70_q = "UNKNOWN" | "FACEBOOK" | "APPLE" | "GOOGLE" | number;
 export type Q70_r =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
 	| "VERIFICATION_FAILED"
 	| "RETRY_LATER"
 	| "HUMAN_VERIFICATION_REQUIRED"
-	| "APP_UPGRADE_REQUIRED";
-export type Qj_EnumC13584a = "NOT_DETERMINED" | "RESTRICTED" | "DENIED" | "AUTHORIZED";
-export type Qj_EnumC13585b = "WHITE" | "BLACK";
-export type Qj_EnumC13588e = "LIGHT" | "DARK";
+	| "APP_UPGRADE_REQUIRED"
+	| number;
+export type Qj_EnumC13584a = "NOT_DETERMINED" | "RESTRICTED" | "DENIED" | "AUTHORIZED" | number;
+export type Qj_EnumC13585b = "WHITE" | "BLACK" | number;
+export type Qj_EnumC13588e = "LIGHT" | "DARK" | number;
 export type Qj_EnumC13592i =
 	| "ILLEGAL_ARGUMENT"
 	| "INTERNAL_ERROR"
@@ -1169,7 +1241,8 @@ export type Qj_EnumC13592i =
 	| "AUTHENTICATION_FAILED"
 	| "NEED_PERMISSION_APPROVAL"
 	| "COIN_NOT_USABLE"
-	| "WEBVIEW_NOT_ALLOWED";
+	| "WEBVIEW_NOT_ALLOWED"
+	| number;
 export type Qj_EnumC13597n =
 	| "INVALID_REQUEST"
 	| "UNAUTHORIZED"
@@ -1182,7 +1255,8 @@ export type Qj_EnumC13597n =
 	| "SERVICE_ALREADY_TERMINATED"
 	| "ID_FEDERATION_REQUIRED"
 	| "OS_NOT_SUPPORTED"
-	| "SERVER_ERROR";
+	| "SERVER_ERROR"
+	| number;
 export type Qj_EnumC13604v =
 	| "GEOLOCATION"
 	| "ADVERTISING_ID"
@@ -1199,18 +1273,20 @@ export type Qj_EnumC13604v =
 	| "SKIP_CHANNEL_VERIFICATION_SCREEN"
 	| "PROVIDER_PAGE"
 	| "BASIC_AUTH"
-	| "SIRI_DONATION";
-export type Qj_EnumC13605w = "ALLOW_DIRECT_LINK" | "ALLOW_DIRECT_LINK_V2";
+	| "SIRI_DONATION"
+	| number;
+export type Qj_EnumC13605w = "ALLOW_DIRECT_LINK" | "ALLOW_DIRECT_LINK_V2" | number;
 export type Qj_EnumC13606x =
 	| "LIGHT"
 	| "LIGHT_TRANSLUCENT"
 	| "DARK_TRANSLUCENT"
 	| "LIGHT_ICON"
-	| "DARK_ICON";
-export type Qj_a0 = "CONCAT" | "REPLACE";
-export type Qj_e0 = "SUCCESS" | "FAILURE" | "CANCEL";
-export type Qj_h0 = "RIGHT" | "LEFT";
-export type Qj_i0 = "FULL" | "TALL" | "COMPACT";
+	| "DARK_ICON"
+	| number;
+export type Qj_a0 = "CONCAT" | "REPLACE" | number;
+export type Qj_e0 = "SUCCESS" | "FAILURE" | "CANCEL" | number;
+export type Qj_h0 = "RIGHT" | "LEFT" | number;
+export type Qj_i0 = "FULL" | "TALL" | "COMPACT" | number;
 export type R70_e =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
@@ -1220,7 +1296,8 @@ export type R70_e =
 	| "INVALID_CONTEXT"
 	| "NOT_SUPPORTED"
 	| "FORBIDDEN"
-	| "FIDO_RETRY_WITH_ANOTHER_AUTHENTICATOR";
+	| "FIDO_RETRY_WITH_ANOTHER_AUTHENTICATOR"
+	| number;
 export type RegistrationType =
 	| "PHONE"
 	| "EMAIL_WAP"
@@ -1230,7 +1307,8 @@ export type RegistrationType =
 	| "FEIXIN"
 	| "APPLE"
 	| "YAHOOJAPAN"
-	| "GOOGLE";
+	| "GOOGLE"
+	| number;
 export type ReportType =
 	| "ADVERTISING"
 	| "GENDER_HARASSMENT"
@@ -1238,14 +1316,16 @@ export type ReportType =
 	| "OTHER"
 	| "IRRELEVANT_CONTENT"
 	| "IMPERSONATION"
-	| "SCAM";
+	| "SCAM"
+	| number;
 export type S70_a =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
 	| "VERIFICATION_FAILED"
 	| "RETRY_LATER"
 	| "INVALID_CONTEXT"
-	| "APP_UPGRADE_REQUIRED";
+	| "APP_UPGRADE_REQUIRED"
+	| number;
 export type SettingsAttributeEx =
 	| "NOTIFICATION_ENABLE"
 	| "NOTIFICATION_MUTE_EXPIRATION"
@@ -1379,7 +1459,8 @@ export type SettingsAttributeEx =
 	| "AGREEMENT_LYP_PREMIUM_UNSEND_REGION"
 	| "AGREEMENT_LYP_PREMIUM_MESSAGE_EDIT_REGION"
 	| "AGREEMENT_LYP_PREMIUM_MESSAGE_SCHEDULING_REGION"
-	| "AGREEMENT_LYP_PREMIUM_MUTE_MESSAGE_REGION";
+	| "AGREEMENT_LYP_PREMIUM_MUTE_MESSAGE_REGION"
+	| number;
 export type SnsIdType =
 	| "FACEBOOK"
 	| "SINA"
@@ -1388,14 +1469,16 @@ export type SnsIdType =
 	| "BBM"
 	| "APPLE"
 	| "YAHOOJAPAN"
-	| "GOOGLE";
+	| "GOOGLE"
+	| number;
 export type SpammerReason =
 	| "OTHER"
 	| "ADVERTISING"
 	| "GENDER_HARASSMENT"
 	| "HARASSMENT"
 	| "IMPERSONATION"
-	| "SCAM";
+	| "SCAM"
+	| number;
 export type SpotCategory =
 	| "UNKNOWN"
 	| "GOURMET"
@@ -1410,7 +1493,8 @@ export type SpotCategory =
 	| "FINANCE"
 	| "EDUCATION"
 	| "OTHER"
-	| "ALL";
+	| "ALL"
+	| number;
 export type SquareAttribute =
 	| "NAME"
 	| "WELCOME_MESSAGE"
@@ -1428,7 +1512,8 @@ export type SquareAttribute =
 	| "BENEFIT_KEYWORDS"
 	| "SNEAK_PEEK_CONTENTS"
 	| "EXPIRE_AT"
-	| "PROVIDER";
+	| "PROVIDER"
+	| number;
 export type SquareAuthorityAttribute =
 	| "UPDATE_SQUARE_PROFILE"
 	| "INVITE_NEW_MEMBER"
@@ -1442,8 +1527,9 @@ export type SquareAuthorityAttribute =
 	| "CREATE_CHAT_ANNOUNCEMENT"
 	| "UPDATE_MAX_CHAT_MEMBER_COUNT"
 	| "USE_READONLY_DEFAULT_CHAT"
-	| "SEND_ALL_MENTION";
-export type SquareChatType = "OPEN" | "SECRET" | "ONE_ON_ONE" | "SQUARE_DEFAULT";
+	| "SEND_ALL_MENTION"
+	| number;
+export type SquareChatType = "OPEN" | "SECRET" | "ONE_ON_ONE" | "SQUARE_DEFAULT" | number;
 export type SquareMemberAttribute =
 	| "DISPLAY_NAME"
 	| "PROFILE_IMAGE"
@@ -1452,7 +1538,8 @@ export type SquareMemberAttribute =
 	| "ROLE"
 	| "PREFERENCE"
 	| "SELF_INTRODUCTION"
-	| "SOCIAL_MEDIA_ACCOUNT_URLS";
+	| "SOCIAL_MEDIA_ACCOUNT_URLS"
+	| number;
 export type SquareMembershipState =
 	| "JOIN_REQUESTED"
 	| "JOINED"
@@ -1463,7 +1550,8 @@ export type SquareMembershipState =
 	| "DELETED"
 	| "JOIN_REQUEST_WITHDREW"
 	| "JOIN_RESERVED"
-	| "JOIN_RESERVATION_EXPIRED";
+	| "JOIN_RESERVATION_EXPIRED"
+	| number;
 export type StickerResourceType =
 	| "STATIC"
 	| "ANIMATION"
@@ -1472,7 +1560,8 @@ export type StickerResourceType =
 	| "POPUP"
 	| "POPUP_SOUND"
 	| "NAME_TEXT"
-	| "PER_STICKER_TEXT";
+	| "PER_STICKER_TEXT"
+	| number;
 export type SyncCategory =
 	| "PROFILE"
 	| "SETTINGS"
@@ -1484,7 +1573,8 @@ export type SyncCategory =
 	| "ROOM"
 	| "NOTIFICATION"
 	| "ADDRESS_BOOK"
-	| "MULTI_PROFILE";
+	| "MULTI_PROFILE"
+	| number;
 export type T70_C =
 	| "INITIAL_BACKUP_STATE_UNSPECIFIED"
 	| "INITIAL_BACKUP_STATE_READY"
@@ -1492,15 +1582,17 @@ export type T70_C =
 	| "INITIAL_BACKUP_STATE_FINISHED"
 	| "INITIAL_BACKUP_STATE_ABORTED"
 	| "INITIAL_BACKUP_STATE_MEDIA_ONGOING"
-	| "INITIAL_BACKUP_STATE_RESET";
-export type T70_EnumC14390b = "UNKNOWN" | "PHONE_NUMBER" | "EMAIL";
+	| "INITIAL_BACKUP_STATE_RESET"
+	| number;
+export type T70_EnumC14390b = "UNKNOWN" | "PHONE_NUMBER" | "EMAIL" | number;
 export type T70_EnumC14392c =
 	| "UNKNOWN"
 	| "SKIP"
 	| "PASSWORD"
 	| "WEB_BASED"
 	| "EMAIL_BASED"
-	| "NONE";
+	| "NONE"
+	| number;
 export type T70_EnumC14406j =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
@@ -1509,35 +1601,39 @@ export type T70_EnumC14406j =
 	| "RETRY_LATER"
 	| "HUMAN_VERIFICATION_REQUIRED"
 	| "INVALID_CONTEXT"
-	| "APP_UPGRADE_REQUIRED";
-export type T70_K = "UNKNOWN" | "SMS" | "IVR" | "SMSPULL";
-export type T70_L = "PREMIUM_TYPE_UNSPECIFIED" | "PREMIUM_TYPE_LYP" | "PREMIUM_TYPE_LINE";
-export type T70_Z0 = "PHONE_VERIF" | "EAP_VERIF";
-export type T70_e1 = "UNKNOWN" | "SKIP" | "WEB_BASED";
-export type T70_j1 = "UNKNOWN" | "FACEBOOK" | "APPLE" | "GOOGLE";
-export type U70_c = "INTERNAL_ERROR" | "FORBIDDEN" | "INVALID_CONTEXT";
-export type Uf_EnumC14873o = "ANDROID" | "IOS";
-export type VR0_l = "DEFAULT" | "UEN";
+	| "APP_UPGRADE_REQUIRED"
+	| number;
+export type T70_K = "UNKNOWN" | "SMS" | "IVR" | "SMSPULL" | number;
+export type T70_L = "PREMIUM_TYPE_UNSPECIFIED" | "PREMIUM_TYPE_LYP" | "PREMIUM_TYPE_LINE" | number;
+export type T70_Z0 = "PHONE_VERIF" | "EAP_VERIF" | number;
+export type T70_e1 = "UNKNOWN" | "SKIP" | "WEB_BASED" | number;
+export type T70_j1 = "UNKNOWN" | "FACEBOOK" | "APPLE" | "GOOGLE" | number;
+export type U70_c = "INTERNAL_ERROR" | "FORBIDDEN" | "INVALID_CONTEXT" | number;
+export type Uf_EnumC14873o = "ANDROID" | "IOS" | number;
+export type VR0_l = "DEFAULT" | "UEN" | number;
 export type VerificationMethod =
 	| "NO_AVAILABLE"
 	| "PIN_VIA_SMS"
 	| "CALLERID_INDIGO"
 	| "PIN_VIA_TTS"
-	| "SKIP";
+	| "SKIP"
+	| number;
 export type VerificationResult =
 	| "FAILED"
 	| "OK_NOT_REGISTERED_YET"
 	| "OK_REGISTERED_WITH_SAME_DEVICE"
-	| "OK_REGISTERED_WITH_ANOTHER_DEVICE";
-export type WR0_a = "FREE" | "PREMIUM";
-export type a80_EnumC16644b = "UNKNOWN" | "FACEBOOK" | "APPLE" | "GOOGLE";
-export type FetchDirection = "FORWARD" | "BACKWARD";
+	| "OK_REGISTERED_WITH_ANOTHER_DEVICE"
+	| number;
+export type WR0_a = "FREE" | "PREMIUM" | number;
+export type a80_EnumC16644b = "UNKNOWN" | "FACEBOOK" | "APPLE" | "GOOGLE" | number;
+export type FetchDirection = "FORWARD" | "BACKWARD" | number;
 export type LiveTalkEventType =
 	| "NOTIFIED_UPDATE_LIVE_TALK_TITLE"
 	| "NOTIFIED_UPDATE_LIVE_TALK_ANNOUNCEMENT"
 	| "NOTIFIED_UPDATE_SQUARE_MEMBER_ROLE"
 	| "NOTIFIED_UPDATE_LIVE_TALK_ALLOW_REQUEST_TO_SPEAK"
-	| "NOTIFIED_UPDATE_SQUARE_MEMBER";
+	| "NOTIFIED_UPDATE_SQUARE_MEMBER"
+	| number;
 export type LiveTalkReportType =
 	| "ADVERTISING"
 	| "GENDER_HARASSMENT"
@@ -1545,22 +1641,25 @@ export type LiveTalkReportType =
 	| "IRRELEVANT_CONTENT"
 	| "OTHER"
 	| "IMPERSONATION"
-	| "SCAM";
+	| "SCAM"
+	| number;
 export type MessageSummaryReportType =
 	| "LEGAL_VIOLATION"
 	| "HARASSMENT"
 	| "PERSONAL_IDENTIFIER"
 	| "FALSE_INFORMATION"
 	| "GENDER_HARASSMENT"
-	| "OTHER";
+	| "OTHER"
+	| number;
 export type NotificationPostType =
 	| "POST_MENTION"
 	| "POST_LIKE"
 	| "POST_COMMENT"
 	| "POST_COMMENT_MENTION"
 	| "POST_COMMENT_LIKE"
-	| "POST_RELAY_JOIN";
-export type SquareEventStatus = "NORMAL" | "ALERT_DISABLED";
+	| "POST_RELAY_JOIN"
+	| number;
+export type SquareEventStatus = "NORMAL" | "ALERT_DISABLED" | number;
 export type SquareEventType =
 	| "RECEIVE_MESSAGE"
 	| "SEND_MESSAGE"
@@ -1621,7 +1720,8 @@ export type SquareEventType =
 	| "NOTIFIED_UPDATE_THREAD_ROOT_MESSAGE"
 	| "NOTIFIED_UPDATE_THREAD_ROOT_MESSAGE_STATUS"
 	| "NOTIFIED_CREATE_SQUARE_SUBSCRIPTION"
-	| "NOTIFIED_UPDATE_SQUARE_SUBSCRIPTION";
+	| "NOTIFIED_UPDATE_SQUARE_SUBSCRIPTION"
+	| number;
 export type AdScreen =
 	| "CHATROOM"
 	| "THREAD_SPACE"
@@ -1629,15 +1729,16 @@ export type AdScreen =
 	| "NOTE_LIST"
 	| "NOTE_END"
 	| "WEB_MAIN"
-	| "WEB_SEARCH_RESULT";
-export type BooleanState = "NONE" | "OFF" | "ON";
-export type ChatroomPopupType = "IMG_TEXT" | "TEXT_ONLY" | "IMG_ONLY";
-export type ContentsAttribute = "NONE" | "CONTENTS_HIDDEN";
-export type FetchType = "DEFAULT" | "PREFETCH_BY_SERVER" | "PREFETCH_BY_CLIENT";
-export type LiveTalkAttribute = "TITLE" | "ALLOW_REQUEST_TO_SPEAK";
-export type LiveTalkRole = "HOST" | "CO_HOST" | "GUEST";
-export type LiveTalkSpeakerSetting = "APPROVAL" | "ALL";
-export type LiveTalkType = "PUBLIC" | "PRIVATE";
+	| "WEB_SEARCH_RESULT"
+	| number;
+export type BooleanState = "NONE" | "OFF" | "ON" | number;
+export type ChatroomPopupType = "IMG_TEXT" | "TEXT_ONLY" | "IMG_ONLY" | number;
+export type ContentsAttribute = "NONE" | "CONTENTS_HIDDEN" | number;
+export type FetchType = "DEFAULT" | "PREFETCH_BY_SERVER" | "PREFETCH_BY_CLIENT" | number;
+export type LiveTalkAttribute = "TITLE" | "ALLOW_REQUEST_TO_SPEAK" | number;
+export type LiveTalkRole = "HOST" | "CO_HOST" | "GUEST" | number;
+export type LiveTalkSpeakerSetting = "APPROVAL" | "ALL" | number;
+export type LiveTalkType = "PUBLIC" | "PRIVATE" | number;
 export type MessageReactionType =
 	| "ALL"
 	| "UNDO"
@@ -1646,10 +1747,11 @@ export type MessageReactionType =
 	| "FUN"
 	| "AMAZING"
 	| "SAD"
-	| "OMG";
-export type NotifiedMessageType = "MENTION" | "REPLY";
-export type PopupAttribute = "NAME" | "ACTIVATED" | "STARTS_AT" | "ENDS_AT" | "CONTENT";
-export type PopupType = "MAIN" | "CHATROOM";
+	| "OMG"
+	| number;
+export type NotifiedMessageType = "MENTION" | "REPLY" | number;
+export type PopupAttribute = "NAME" | "ACTIVATED" | "STARTS_AT" | "ENDS_AT" | "CONTENT" | number;
+export type PopupType = "MAIN" | "CHATROOM" | number;
 export type SquareChatAttribute =
 	| "NAME"
 	| "SQUARE_CHAT_IMAGE"
@@ -1657,21 +1759,24 @@ export type SquareChatAttribute =
 	| "TYPE"
 	| "MAX_MEMBER_COUNT"
 	| "MESSAGE_VISIBILITY"
-	| "ABLE_TO_SEARCH_MESSAGE";
-export type SquareChatFeatureControlState = "DISABLED" | "ENABLED";
+	| "ABLE_TO_SEARCH_MESSAGE"
+	| number;
+export type SquareChatFeatureControlState = "DISABLED" | "ENABLED" | number;
 export type SquareChatMemberAttribute =
 	| "MEMBERSHIP_STATE"
 	| "NOTIFICATION_MESSAGE"
 	| "NOTIFICATION_NEW_MEMBER"
 	| "LEFT_BY_KICK_MESSAGE_LOCAL_ID"
-	| "MESSAGE_LOCAL_ID_WHEN_BLOCK";
+	| "MESSAGE_LOCAL_ID_WHEN_BLOCK"
+	| number;
 export type SquareChatMembershipState =
 	| "JOINED"
 	| "LEFT"
 	| "JOIN_RESERVED"
-	| "JOIN_RESERVATION_EXPIRED";
-export type SquareChatState = "ALIVE" | "DELETED" | "SUSPENDED";
-export type SquareEmblem = "SUPER" | "OFFICIAL";
+	| "JOIN_RESERVATION_EXPIRED"
+	| number;
+export type SquareChatState = "ALIVE" | "DELETED" | "SUSPENDED" | number;
+export type SquareEmblem = "SUPER" | "OFFICIAL" | number;
 export type SquareErrorCode =
 	| "UNKNOWN"
 	| "ILLEGAL_ARGUMENT"
@@ -1684,8 +1789,9 @@ export type SquareErrorCode =
 	| "NOT_IMPLEMENTED"
 	| "TRY_AGAIN_LATER"
 	| "MAINTENANCE"
-	| "NO_PRESENCE_EXISTS";
-export type SquareFeatureControlState = "DISABLED" | "ENABLED";
+	| "NO_PRESENCE_EXISTS"
+	| number;
+export type SquareFeatureControlState = "DISABLED" | "ENABLED" | number;
 export type SquareFeatureSetAttribute =
 	| "CREATING_SECRET_SQUARE_CHAT"
 	| "INVITING_INTO_OPEN_SQUARE_CHAT"
@@ -1701,30 +1807,38 @@ export type SquareFeatureSetAttribute =
 	| "SUMMARIZING_MESSAGES"
 	| "CREATING_SQUARE_THREAD"
 	| "ENABLE_SQUARE_THREAD"
-	| "DISABLE_CHANGE_ROLE_CO_ADMIN";
-export type SquareJoinMethodType = "NONE" | "APPROVAL" | "CODE";
-export type SquareMemberRelationState = "NONE" | "BLOCKED";
-export type SquareMemberRole = "ADMIN" | "CO_ADMIN" | "MEMBER";
-export type SquareMessageState = "SENT" | "DELETED" | "FORBIDDEN" | "UNSENT";
-export type SquareMetadataAttribute = "EXCLUDED" | "NO_AD";
-export type SquarePreferenceAttribute = "FAVORITE" | "NOTI_FOR_NEW_JOIN_REQUEST";
-export type SquareProviderType = "NONE" | "UNKNOWN" | "YOUTUBE" | "OA_FANSPACE" | "OA_SHOP";
-export type SquareState = "ALIVE" | "DELETED" | "SUSPENDED";
-export type SquareThreadAttribute = "STATE" | "EXPIRES_AT" | "READ_ONLY_AT";
-export type SquareThreadMembershipState = "JOINED" | "LEFT";
-export type SquareThreadState = "ALIVE" | "DELETED";
-export type SquareType = "CLOSED" | "OPEN";
-export type TargetChatType = "ALL" | "MIDS" | "CATEGORIES" | "CHANNEL_ID";
-export type TargetUserType = "ALL" | "MIDS";
-export type do0_EnumC23139B = "CLOUD" | "BLE" | "BEACON";
+	| "DISABLE_CHANGE_ROLE_CO_ADMIN"
+	| number;
+export type SquareJoinMethodType = "NONE" | "APPROVAL" | "CODE" | number;
+export type SquareMemberRelationState = "NONE" | "BLOCKED" | number;
+export type SquareMemberRole = "ADMIN" | "CO_ADMIN" | "MEMBER" | number;
+export type SquareMessageState = "SENT" | "DELETED" | "FORBIDDEN" | "UNSENT" | number;
+export type SquareMetadataAttribute = "EXCLUDED" | "NO_AD" | number;
+export type SquarePreferenceAttribute = "FAVORITE" | "NOTI_FOR_NEW_JOIN_REQUEST" | number;
+export type SquareProviderType =
+	| "NONE"
+	| "UNKNOWN"
+	| "YOUTUBE"
+	| "OA_FANSPACE"
+	| "OA_SHOP"
+	| number;
+export type SquareState = "ALIVE" | "DELETED" | "SUSPENDED" | number;
+export type SquareThreadAttribute = "STATE" | "EXPIRES_AT" | "READ_ONLY_AT" | number;
+export type SquareThreadMembershipState = "JOINED" | "LEFT" | number;
+export type SquareThreadState = "ALIVE" | "DELETED" | number;
+export type SquareType = "CLOSED" | "OPEN" | number;
+export type TargetChatType = "ALL" | "MIDS" | "CATEGORIES" | "CHANNEL_ID" | number;
+export type TargetUserType = "ALL" | "MIDS" | number;
+export type do0_EnumC23139B = "CLOUD" | "BLE" | "BEACON" | number;
 export type do0_EnumC23147e =
 	| "SUCCESS"
 	| "UNKNOWN_ERROR"
 	| "BLUETOOTH_NOT_AVAILABLE"
 	| "CONNECTION_TIMEOUT"
 	| "CONNECTION_ERROR"
-	| "CONNECTION_IN_PROGRESS";
-export type do0_EnumC23148f = "ONETIME" | "AUTOMATIC" | "BEACON";
+	| "CONNECTION_IN_PROGRESS"
+	| number;
+export type do0_EnumC23148f = "ONETIME" | "AUTOMATIC" | "BEACON" | number;
 export type do0_G =
 	| "SUCCESS"
 	| "UNKNOWN_ERROR"
@@ -1733,23 +1847,26 @@ export type do0_G =
 	| "GATT_SERVICE_NOT_FOUND"
 	| "GATT_CHARACTERISTIC_NOT_FOUND"
 	| "GATT_CONNECTION_CLOSED"
-	| "CONNECTION_INVALID";
+	| "CONNECTION_INVALID"
+	| number;
 export type do0_M =
 	| "INTERNAL_SERVER_ERROR"
 	| "UNAUTHORIZED"
 	| "INVALID_REQUEST"
 	| "INVALID_STATE"
 	| "DEVICE_LIMIT_EXCEEDED"
-	| "UNSUPPORTED_REGION";
-export type fN0_EnumC24466B = "LINE_PREMIUM" | "LYP_PREMIUM";
-export type fN0_EnumC24467C = "LINE" | "YAHOO_JAPAN";
+	| "UNSUPPORTED_REGION"
+	| number;
+export type fN0_EnumC24466B = "LINE_PREMIUM" | "LYP_PREMIUM" | number;
+export type fN0_EnumC24467C = "LINE" | "YAHOO_JAPAN" | number;
 export type fN0_EnumC24469a =
 	| "OK"
 	| "NOT_SUPPORTED"
 	| "UNDEFINED"
 	| "NOT_ENOUGH_TICKETS"
 	| "NOT_FRIENDS"
-	| "NO_AGREEMENT";
+	| "NO_AGREEMENT"
+	| number;
 export type fN0_F =
 	| "OK"
 	| "NOT_SUPPORTED"
@@ -1757,10 +1874,11 @@ export type fN0_F =
 	| "CONFLICT"
 	| "NOT_AVAILABLE"
 	| "INVALID_INVITATION"
-	| "IN_PAYMENT_FAILURE_STATE";
-export type fN0_G = "APPLE" | "GOOGLE" | "TRIAL" | "DOGFOOD" | "MUSIC";
-export type fN0_H = "INACTIVE" | "ACTIVE_FINITE" | "ACTIVE_INFINITE";
-export type fN0_o = "AVAILABLE" | "ALREADY_SUBSCRIBED";
+	| "IN_PAYMENT_FAILURE_STATE"
+	| number;
+export type fN0_G = "APPLE" | "GOOGLE" | "TRIAL" | "DOGFOOD" | "MUSIC" | number;
+export type fN0_H = "INACTIVE" | "ACTIVE_FINITE" | "ACTIVE_INFINITE" | number;
+export type fN0_o = "AVAILABLE" | "ALREADY_SUBSCRIBED" | number;
 export type fN0_p =
 	| "UNKNOWN"
 	| "SOFTBANK_BUNDLE"
@@ -1774,7 +1892,8 @@ export type fN0_p =
 	| "LINE_APPLE"
 	| "LINE_GOOGLE"
 	| "YAHOO_WALLET"
-	| "LINE_MUSIC";
+	| "LINE_MUSIC"
+	| number;
 export type fN0_q =
 	| "UNKNOWN"
 	| "NONE"
@@ -1782,21 +1901,24 @@ export type fN0_q =
 	| "NOT_FOUND"
 	| "NOT_AVAILABLE"
 	| "INTERNAL_SERVER_ERROR"
-	| "AUTHENTICATION_FAILED";
+	| "AUTHENTICATION_FAILED"
+	| number;
 export type g80_EnumC24993a =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
 	| "INVALID_CONTEXT"
-	| "TOO_MANY_REQUESTS";
+	| "TOO_MANY_REQUESTS"
+	| number;
 export type h80_EnumC25645e =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
 	| "NOT_FOUND"
 	| "RETRY_LATER"
 	| "INVALID_CONTEXT"
-	| "NOT_SUPPORTED";
-export type I80_EnumC26392b = "UNKNOWN" | "SKIP" | "PASSWORD" | "EMAIL_BASED" | "NONE";
-export type I80_EnumC26394c = "PHONE_NUMBER" | "APPLE" | "GOOGLE";
+	| "NOT_SUPPORTED"
+	| number;
+export type I80_EnumC26392b = "UNKNOWN" | "SKIP" | "PASSWORD" | "EMAIL_BASED" | "NONE" | number;
+export type I80_EnumC26394c = "PHONE_NUMBER" | "APPLE" | "GOOGLE" | number;
 export type I80_EnumC26408j =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
@@ -1805,46 +1927,52 @@ export type I80_EnumC26408j =
 	| "RETRY_LATER"
 	| "HUMAN_VERIFICATION_REQUIRED"
 	| "INVALID_CONTEXT"
-	| "APP_UPGRADE_REQUIRED";
-export type I80_EnumC26425y = "UNKNOWN" | "SMS" | "IVR";
+	| "APP_UPGRADE_REQUIRED"
+	| number;
+export type I80_EnumC26425y = "UNKNOWN" | "SMS" | "IVR" | number;
 export type j80_EnumC27228a =
 	| "AUTHENTICATION_FAILED"
 	| "INVALID_STATE"
 	| "NOT_AUTHORIZED_DEVICE"
-	| "MUST_REFRESH_V3_TOKEN";
-export type jO0_EnumC27533B = "PAYMENT_APPLE" | "PAYMENT_GOOGLE";
+	| "MUST_REFRESH_V3_TOKEN"
+	| number;
+export type jO0_EnumC27533B = "PAYMENT_APPLE" | "PAYMENT_GOOGLE" | number;
 export type jO0_EnumC27535b =
 	| "ILLEGAL_ARGUMENT"
 	| "AUTHENTICATION_FAILED"
 	| "INTERNAL_ERROR"
 	| "MESSAGE_DEFINED_ERROR"
-	| "MAINTENANCE_ERROR";
-export type jO0_EnumC27559z = "PAYMENT_PG_NONE" | "PAYMENT_PG_AU" | "PAYMENT_PG_AL";
+	| "MAINTENANCE_ERROR"
+	| number;
+export type jO0_EnumC27559z = "PAYMENT_PG_NONE" | "PAYMENT_PG_AU" | "PAYMENT_PG_AL" | number;
 export type jf_EnumC27712a =
 	| "NONE"
 	| "DOES_NOT_RESPOND"
 	| "RESPOND_MANUALLY"
 	| "RESPOND_AUTOMATICALLY"
-	| "RESPOND_WITH_AI_CHATBOT";
+	| "RESPOND_WITH_AI_CHATBOT"
+	| number;
 export type jf_EnumC27717f =
 	| "UNKNOWN"
 	| "BAD_REQUEST"
 	| "NOT_FOUND"
 	| "FORBIDDEN"
-	| "INTERNAL_SERVER_ERROR";
-export type kf_EnumC28766a = "ILLEGAL_ARGUMENT" | "INTERNAL_ERROR" | "UNAUTHORIZED";
-export type kf_o = "ANDROID" | "IOS";
-export type kf_p = "RICHMENU" | "TALK_ROOM" | "SERVICE_MENU_BAR";
-export type kf_r = "WEB" | "POSTBACK" | "SEND_MESSAGE";
-export type kf_u = "CLICK" | "IMPRESSION";
-export type kf_x = "UNKNOWN" | "PROFILE" | "TALK_LIST" | "OA_CALL";
+	| "INTERNAL_SERVER_ERROR"
+	| number;
+export type kf_EnumC28766a = "ILLEGAL_ARGUMENT" | "INTERNAL_ERROR" | "UNAUTHORIZED" | number;
+export type kf_o = "ANDROID" | "IOS" | number;
+export type kf_p = "RICHMENU" | "TALK_ROOM" | "SERVICE_MENU_BAR" | number;
+export type kf_r = "WEB" | "POSTBACK" | "SEND_MESSAGE" | number;
+export type kf_u = "CLICK" | "IMPRESSION" | number;
+export type kf_x = "UNKNOWN" | "PROFILE" | "TALK_LIST" | "OA_CALL" | number;
 export type n80_o =
 	| "INTERNAL_ERROR"
 	| "INVALID_CONTEXT"
 	| "FIDO_UNKNOWN_CREDENTIAL_ID"
 	| "FIDO_RETRY_WITH_ANOTHER_AUTHENTICATOR"
 	| "FIDO_UNACCEPTABLE_CONTENT"
-	| "FIDO_INVALID_REQUEST";
+	| "FIDO_INVALID_REQUEST"
+	| number;
 export type o80_e =
 	| "INTERNAL_ERROR"
 	| "VERIFICATION_FAILED"
@@ -1858,10 +1986,11 @@ export type o80_e =
 	| "FIDO_UNKNOWN_CREDENTIAL_ID"
 	| "FIDO_RETRY_WITH_ANOTHER_AUTHENTICATOR"
 	| "FIDO_UNACCEPTABLE_CONTENT"
-	| "FIDO_INVALID_REQUEST";
-export type og_E = "RUNNING" | "CLOSING" | "CLOSED" | "SUSPEND";
-export type og_EnumC32661b = "INACTIVE" | "ACTIVE";
-export type og_EnumC32663d = "PREMIUM" | "VERIFIED" | "UNVERIFIED";
+	| "FIDO_INVALID_REQUEST"
+	| number;
+export type og_E = "RUNNING" | "CLOSING" | "CLOSED" | "SUSPEND" | number;
+export type og_EnumC32661b = "INACTIVE" | "ACTIVE" | number;
+export type og_EnumC32663d = "PREMIUM" | "VERIFIED" | "UNVERIFIED" | number;
 export type og_EnumC32671l =
 	| "ILLEGAL_ARGUMENT"
 	| "AUTHENTICATION_FAILED"
@@ -1869,8 +1998,9 @@ export type og_EnumC32671l =
 	| "NOT_FOUND"
 	| "USER_IS_BANNED"
 	| "INTERNAL_ERROR"
-	| "MAINTENANCE_ERROR";
-export type og_G = "FREE" | "MONTHLY" | "PER_PAYMENT";
+	| "MAINTENANCE_ERROR"
+	| number;
+export type og_G = "FREE" | "MONTHLY" | "PER_PAYMENT" | number;
 export type og_I =
 	| "OK"
 	| "REACHED_TIER_LIMIT"
@@ -1878,7 +2008,8 @@ export type og_I =
 	| "ALREADY_JOINED"
 	| "NOT_SUPPORTED_LINE_VERSION"
 	| "BOT_USER_REGION_IS_NOT_MATCH"
-	| "USER_IS_BANNED";
+	| "USER_IS_BANNED"
+	| number;
 export type q80_EnumC33651c =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
@@ -1887,16 +2018,18 @@ export type q80_EnumC33651c =
 	| "VERIFICATION_NOTICE_FAILED"
 	| "RETRY_LATER"
 	| "INVALID_CONTEXT"
-	| "APP_UPGRADE_REQUIRED";
+	| "APP_UPGRADE_REQUIRED"
+	| number;
 export type qm_EnumC34112e =
 	| "BUTTON"
 	| "ENTRY_SELECTED"
 	| "BROADCAST_ENTER"
 	| "BROADCAST_LEAVE"
-	| "BROADCAST_STAY";
-export type qm_s = "ILLEGAL_ARGUMENT" | "NOT_FOUND" | "INTERNAL_ERROR";
-export type r80_EnumC34361a = "PERSONAL_ACCOUNT" | "CURRENT_ACCOUNT";
-export type r80_EnumC34362b = "BANK_ALL" | "BANK_DEPOSIT" | "BANK_WITHDRAWAL";
+	| "BROADCAST_STAY"
+	| number;
+export type qm_s = "ILLEGAL_ARGUMENT" | "NOT_FOUND" | "INTERNAL_ERROR" | number;
+export type r80_EnumC34361a = "PERSONAL_ACCOUNT" | "CURRENT_ACCOUNT" | number;
+export type r80_EnumC34362b = "BANK_ALL" | "BANK_DEPOSIT" | "BANK_WITHDRAWAL" | number;
 export type r80_EnumC34365e =
 	| "BANK"
 	| "ATM"
@@ -1907,18 +2040,20 @@ export type r80_EnumC34365e =
 	| "AUTO"
 	| "CVS_LAWSON"
 	| "SEVEN_BANK_DEPOSIT"
-	| "CODE_DEPOSIT";
+	| "CODE_DEPOSIT"
+	| number;
 export type r80_EnumC34367g =
 	| "AVAILABLE"
 	| "DIFFERENT_REGION"
 	| "UNSUPPORTED_DEVICE"
 	| "PHONE_NUMBER_UNREGISTERED"
 	| "UNAVAILABLE_FROM_LINE_PAY"
-	| "INVALID_USER";
-export type r80_EnumC34368h = "CHARGE" | "WITHDRAW";
-export type r80_EnumC34370j = "UNKNOWN" | "VISA" | "MASTER" | "AMEX" | "DINERS" | "JCB";
-export type r80_EnumC34371k = "NULL" | "ATM" | "CONVENIENCE_STORE";
-export type r80_EnumC34372l = "SCALE2" | "SCALE3" | "HDPI" | "XHDPI";
+	| "INVALID_USER"
+	| number;
+export type r80_EnumC34368h = "CHARGE" | "WITHDRAW" | number;
+export type r80_EnumC34370j = "UNKNOWN" | "VISA" | "MASTER" | "AMEX" | "DINERS" | "JCB" | number;
+export type r80_EnumC34371k = "NULL" | "ATM" | "CONVENIENCE_STORE" | number;
+export type r80_EnumC34372l = "SCALE2" | "SCALE3" | "HDPI" | "XHDPI" | number;
 export type r80_EnumC34374n =
 	| "SUCCESS"
 	| "GENERAL_USER_ERROR"
@@ -1972,9 +2107,10 @@ export type r80_EnumC34374n =
 	| "GENERAL_USER_ERROR_CLOSE"
 	| "INTERNAL_SERVER_ERROR"
 	| "INTERNAL_SYSTEM_MAINTENANCE"
-	| "UNKNOWN_ERROR";
-export type r80_EnumC34376p = "TRANSFER" | "TRANSFER_REQUEST" | "DUTCH" | "INVITATION";
-export type r80_EnumC34377q = "NULL" | "UNIDEN" | "WAIT" | "IDENTIFIED" | "CHECKING";
+	| "UNKNOWN_ERROR"
+	| number;
+export type r80_EnumC34376p = "TRANSFER" | "TRANSFER_REQUEST" | "DUTCH" | "INVITATION" | number;
+export type r80_EnumC34377q = "NULL" | "UNIDEN" | "WAIT" | "IDENTIFIED" | "CHECKING" | number;
 export type r80_EnumC34378s =
 	| "UNKNOWN"
 	| "MORE_TAB"
@@ -1982,7 +2118,8 @@ export type r80_EnumC34378s =
 	| "TRANSFER"
 	| "PAYMENT"
 	| "LINECARD"
-	| "INVITATION";
+	| "INVITATION"
+	| number;
 export type r80_e0 =
 	| "NONE"
 	| "ONE_TIME_PAYMENT_AGREEMENT"
@@ -1990,14 +2127,16 @@ export type r80_e0 =
 	| "LINE_CARD_CASH_AGREEMENT"
 	| "LINE_CARD_MONEY_AGREEMENT"
 	| "JOINING_WITH_LINE_CARD_AGREEMENT"
-	| "LINE_CARD_AGREEMENT";
-export type r80_g0 = "NULL" | "ATM" | "CONVENIENCE_STORE" | "ALL";
-export type r80_h0 = "READY" | "COMPLETE" | "WAIT" | "CANCEL" | "FAIL" | "EXPIRE" | "ALL";
+	| "LINE_CARD_AGREEMENT"
+	| number;
+export type r80_g0 = "NULL" | "ATM" | "CONVENIENCE_STORE" | "ALL" | number;
+export type r80_h0 = "READY" | "COMPLETE" | "WAIT" | "CANCEL" | "FAIL" | "EXPIRE" | "ALL" | number;
 export type r80_i0 =
 	| "TRANSFER_ACCEPTABLE"
 	| "REMOVE_INVOICE"
 	| "INVOICE_CODE"
-	| "SHOW_ALWAYS_INVOICE";
+	| "SHOW_ALWAYS_INVOICE"
+	| number;
 export type r80_m0 =
 	| "OK"
 	| "NOT_ALIVE_USER"
@@ -2006,11 +2145,12 @@ export type r80_m0 =
 	| "TRANSFER_IN_PROGRESS"
 	| "OK_REMAINING_BALANCE"
 	| "ADVERSE_BALANCE"
-	| "CONFIRM_REQUIRED";
-export type r80_n0 = "LINE" | "LINEPAY";
-export type r80_r = "CITIZEN_ID" | "PASSPORT" | "WORK_PERMIT" | "ALIEN_CARD";
-export type t80_h = "CLIENT" | "SERVER";
-export type t80_i = "APP_INSTANCE_LOCAL" | "APP_TYPE_LOCAL" | "GLOBAL";
+	| "CONFIRM_REQUIRED"
+	| number;
+export type r80_n0 = "LINE" | "LINEPAY" | number;
+export type r80_r = "CITIZEN_ID" | "PASSPORT" | "WORK_PERMIT" | "ALIEN_CARD" | number;
+export type t80_h = "CLIENT" | "SERVER" | number;
+export type t80_i = "APP_INSTANCE_LOCAL" | "APP_TYPE_LOCAL" | "GLOBAL" | number;
 export type t80_n =
 	| "UNKNOWN"
 	| "NONE"
@@ -2024,10 +2164,11 @@ export type t80_n =
 	| "AUTHENTICATION_FAILED"
 	| "INTERNAL_SERVER_ERROR"
 	| "SERVICE_IN_MAINTENANCE_MODE"
-	| "SERVICE_UNAVAILABLE";
-export type t80_r = "USER_ACTION" | "DATA_OUTDATED" | "APP_MIGRATION" | "OTHER";
-export type vh_EnumC37632c = "ACTIVE" | "INACTIVE";
-export type vh_m = "SAFE" | "NOT_SAFE";
+	| "SERVICE_UNAVAILABLE"
+	| number;
+export type t80_r = "USER_ACTION" | "DATA_OUTDATED" | "APP_MIGRATION" | "OTHER" | number;
+export type vh_EnumC37632c = "ACTIVE" | "INACTIVE" | number;
+export type vh_m = "SAFE" | "NOT_SAFE" | number;
 export type wm_EnumC38497a =
 	| "UNKNOWN"
 	| "BOT_NOT_FOUND"
@@ -2037,10 +2178,11 @@ export type wm_EnumC38497a =
 	| "FORBIDDEN"
 	| "ILLEGAL_ARGUMENT"
 	| "AUTHENTICATION_FAILED"
-	| "INTERNAL_ERROR";
-export type zR0_EnumC40578c = "FOREGROUND" | "BACKGROUND";
-export type zR0_EnumC40579d = "STICKER" | "THEME" | "STICON";
-export type zR0_h = "NORMAL" | "BIG";
+	| "INTERNAL_ERROR"
+	| number;
+export type zR0_EnumC40578c = "FOREGROUND" | "BACKGROUND" | number;
+export type zR0_EnumC40579d = "STICKER" | "THEME" | "STICON" | number;
+export type zR0_h = "NORMAL" | "BIG" | number;
 export type zR0_j =
 	| "UNKNOWN"
 	| "NONE"
@@ -2049,17 +2191,19 @@ export type zR0_j =
 	| "NOT_AVAILABLE"
 	| "AUTHENTICATION_FAILED"
 	| "INTERNAL_SERVER_ERROR"
-	| "SERVICE_UNAVAILABLE";
-export type zf_EnumC40713a = "PERSONAL" | "ROOM" | "GROUP" | "SQUARE_CHAT";
-export type zf_EnumC40715c = "REGULAR" | "PRIORITY" | "MORE";
-export type zf_EnumC40716d = "INVALID_REQUEST" | "UNAUTHORIZED" | "SERVER_ERROR";
+	| "SERVICE_UNAVAILABLE"
+	| number;
+export type zf_EnumC40713a = "PERSONAL" | "ROOM" | "GROUP" | "SQUARE_CHAT" | number;
+export type zf_EnumC40715c = "REGULAR" | "PRIORITY" | "MORE" | number;
+export type zf_EnumC40716d = "INVALID_REQUEST" | "UNAUTHORIZED" | "SERVER_ERROR" | number;
 export type LoginResultType =
 	| "SUCCESS"
 	| "REQUIRE_QRCODE"
 	| "REQUIRE_DEVICE_CONFIRM"
-	| "REQUIRE_SMS_CONFIRM";
-export type F61_EnumC10204a0 = "ALL" | "BLOCK" | "NOT_BLOCK";
-export type ForbiddenWordsGroup = "SQUARE_NAME" | "SQUARE_DESCRIPTION" | "MEMBER_NAME";
+	| "REQUIRE_SMS_CONFIRM"
+	| number;
+export type F61_EnumC10204a0 = "ALL" | "BLOCK" | "NOT_BLOCK" | number;
+export type ForbiddenWordsGroup = "SQUARE_NAME" | "SQUARE_DESCRIPTION" | "MEMBER_NAME" | number;
 export type LMPCode =
 	| "PR01"
 	| "PR02"
@@ -2083,29 +2227,38 @@ export type LMPCode =
 	| "PRAUTO00"
 	| "PRAUTO01"
 	| "PRAUTO99"
-	| "NOT_PENALIZED";
+	| "NOT_PENALIZED"
+	| number;
 export type PaidSquareFormState =
 	| "UNDER_REVIEW"
 	| "APPROVED"
 	| "REJECTED"
 	| "REGISTRATION_COMPLETE"
-	| "REGISTRATION_FAILED";
+	| "REGISTRATION_FAILED"
+	| number;
 export type SquareSubscriptionProductRegistrationStatus =
 	| "IN_REVIEW"
 	| "APPROVED"
 	| "REJECTED"
-	| "PENDING";
-export type SquareSubscriptionStatus = "ACTIVE" | "CANCELLED" | "ON_HOLD" | "EXPIRED" | "REVOKED";
-export type TermsType = "AI_QNA_BOT" | "PAID_SQUARE_SUBSCRIPTION" | "PAID_SQUARE_CREATION";
-export type ExcludeType = "MINOR_SEARCH";
-export type MessageStatusType = "MESSAGE_REACTION";
-export type PaidSquareFormAttribute = "STATE";
-export type PreconditionFailedExtraInfo = "DUPLICATED_DISPLAY_NAME";
-export type SquareChatAnnouncementType = "TEXT_MESSAGE";
-export type SquareMemberRelationAttribute = "BLOCKED";
-export type SquareThreadMemberAttribute = "MEMBERSHIP_STATE";
-export type SquareUserSettingsAttribute = "LIVE_TALK_NOTIFICATION";
-export type StatusBadge = "LIVETALK_ONAIR";
+	| "PENDING"
+	| number;
+export type SquareSubscriptionStatus =
+	| "ACTIVE"
+	| "CANCELLED"
+	| "ON_HOLD"
+	| "EXPIRED"
+	| "REVOKED"
+	| number;
+export type TermsType = "AI_QNA_BOT" | "PAID_SQUARE_SUBSCRIPTION" | "PAID_SQUARE_CREATION" | number;
+export type ExcludeType = "MINOR_SEARCH" | number;
+export type MessageStatusType = "MESSAGE_REACTION" | number;
+export type PaidSquareFormAttribute = "STATE" | number;
+export type PreconditionFailedExtraInfo = "DUPLICATED_DISPLAY_NAME" | number;
+export type SquareChatAnnouncementType = "TEXT_MESSAGE" | number;
+export type SquareMemberRelationAttribute = "BLOCKED" | number;
+export type SquareThreadMemberAttribute = "MEMBERSHIP_STATE" | number;
+export type SquareUserSettingsAttribute = "LIVE_TALK_NOTIFICATION" | number;
+export type StatusBadge = "LIVETALK_ONAIR" | number;
 export type ApplicationType__tt0_a =
 	| "IOS"
 	| "IOS_RC"
@@ -2235,11 +2388,12 @@ export type ApplicationType__tt0_a =
 	| "WEAROS"
 	| "WEAROS_RC"
 	| "WEAROS_BETA"
-	| "WEAROS_ALPHA";
-export type Ob1_S1 = "STICKERS_PREMIUM";
-export type Pb1_K7 = "INITIAL_BACKUP_ENCRYPTION_KEY";
-export type Pb1_K7__v35_f = "SINGLE_VALUE_TYPE_INITIAL_BACKUP_ENCRYPTION_KEY";
-export type SquareJoinMethodType__hu8_i = "URL";
+	| "WEAROS_ALPHA"
+	| number;
+export type Ob1_S1 = "STICKERS_PREMIUM" | number;
+export type Pb1_K7 = "INITIAL_BACKUP_ENCRYPTION_KEY" | number;
+export type Pb1_K7__v35_f = "SINGLE_VALUE_TYPE_INITIAL_BACKUP_ENCRYPTION_KEY" | number;
+export type SquareJoinMethodType__hu8_i = "URL" | number;
 export type T70_EnumC14406j__j45_g =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
@@ -2248,7 +2402,8 @@ export type T70_EnumC14406j__j45_g =
 	| "RETRY_LATER"
 	| "VERIFICATION_FAILED"
 	| "INVALID_CONTEXT"
-	| "APP_UPGRADE_REQUIRED";
+	| "APP_UPGRADE_REQUIRED"
+	| number;
 export type T70_EnumC14406j__n45_f =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
@@ -2257,66 +2412,90 @@ export type T70_EnumC14406j__n45_f =
 	| "RETRY_LATER"
 	| "NO_AUTHENTICATION_METHOD_LEFT"
 	| "INVALID_CONTEXT"
-	| "APP_UPGRADE_REQUIRED";
-export type U70_c__d45_e = "INTERNAL_ERROR" | "ILLEGAL_ARGUMENT" | "SESSION_NOT_FOUND";
-export type U70_c__o45_a = "INTERNAL_ERROR" | "ILLEGAL_ARGUMENT";
+	| "APP_UPGRADE_REQUIRED"
+	| number;
+export type U70_c__d45_e = "INTERNAL_ERROR" | "ILLEGAL_ARGUMENT" | "SESSION_NOT_FOUND" | number;
+export type U70_c__o45_a = "INTERNAL_ERROR" | "ILLEGAL_ARGUMENT" | number;
 export type b45_b =
 	| "PREMIUM_STATUS_UNSPECIFIED"
 	| "PREMIUM_STATUS_INACTIVE"
 	| "PREMIUM_STATUS_LYP_ACTIVE"
-	| "PREMIUM_STATUS_LINE_ACTIVE";
+	| "PREMIUM_STATUS_LINE_ACTIVE"
+	| number;
 export type b45_c =
 	| "PREMIUM_TYPE_UNSPECIFIED"
 	| "PREMIUM_TYPE_LYP_PREMIUM"
-	| "PREMIUM_TYPE_LINE_PREMIUM";
-export type c45_a = "JUST_IN_CASE_BACKUP" | "PREMIUM_BACKUP";
-export type c80_EnumC18292e = "REGEX";
-export type c80_EnumC18292e__q35_q = "REGEX";
-export type e45_e = "INTERNAL_ERROR" | "RETRY_LATER" | "INVALID_CONTEXT" | "APP_UPGRADE_REQUIRED";
-export type f45_a = "UNKNOWN" | "EAP_GOOGLE" | "EAP_APPLE" | "PHONE_NUMBER" | "QR" | "PASSKEY";
-export type f45_b = "INTERNAL_ERROR" | "ILLEGAL_ARGUMENT" | "APP_UPGRADE_REQUIRED";
-export type ff0_c0 = "URL_TRANSITION";
-export type ff0_c2 = "FIRST" | "SECOND" | "THIRD" | "FIRST_SAAS";
-export type ff0_e = "INVALID_REQUEST" | "TOO_MANY_FAVORITE_DATA";
-export type ff0_w1 = "INVALID_REQUEST";
-export type ff0_z1 = "RECENTLY_SEEN" | "FAVORITES" | "RECOMMENDED";
-export type hu8_b2 = "EMPTY_HISTORY" | "NOT_EMPTY_HISTORY";
-export type hu8_d2 = "DEFAULT" | "CUSTOMIZED_COLOR";
-export type hu8_e2 = "DEFAULT_BIG_BANNER" | "DEFAULT_SMALL_BANNER";
-export type hu8_i2 = "NONE" | "PARTIAL" | "FULL";
+	| "PREMIUM_TYPE_LINE_PREMIUM"
+	| number;
+export type c45_a = "JUST_IN_CASE_BACKUP" | "PREMIUM_BACKUP" | number;
+export type c80_EnumC18292e = "REGEX" | number;
+export type c80_EnumC18292e__q35_q = "REGEX" | number;
+export type e45_e =
+	| "INTERNAL_ERROR"
+	| "RETRY_LATER"
+	| "INVALID_CONTEXT"
+	| "APP_UPGRADE_REQUIRED"
+	| number;
+export type f45_a =
+	| "UNKNOWN"
+	| "EAP_GOOGLE"
+	| "EAP_APPLE"
+	| "PHONE_NUMBER"
+	| "QR"
+	| "PASSKEY"
+	| number;
+export type f45_b = "INTERNAL_ERROR" | "ILLEGAL_ARGUMENT" | "APP_UPGRADE_REQUIRED" | number;
+export type ff0_c0 = "URL_TRANSITION" | number;
+export type ff0_c2 = "FIRST" | "SECOND" | "THIRD" | "FIRST_SAAS" | number;
+export type ff0_e = "INVALID_REQUEST" | "TOO_MANY_FAVORITE_DATA" | number;
+export type ff0_w1 = "INVALID_REQUEST" | number;
+export type ff0_z1 = "RECENTLY_SEEN" | "FAVORITES" | "RECOMMENDED" | number;
+export type hu8_b2 = "EMPTY_HISTORY" | "NOT_EMPTY_HISTORY" | number;
+export type hu8_d2 = "DEFAULT" | "CUSTOMIZED_COLOR" | number;
+export type hu8_e2 = "DEFAULT_BIG_BANNER" | "DEFAULT_SMALL_BANNER" | number;
+export type hu8_i2 = "NONE" | "PARTIAL" | "FULL" | number;
 export type hu8_i5 =
 	| "LYP_STANDARD"
 	| "LYP_NETFLIX_AD"
 	| "LYP_NETFLIX_STD"
 	| "LYP_NETFLIX_PREM"
-	| "LYP_LITE_ENJOY";
-export type hu8_o5 = "STATIC" | "ANIMATION";
-export type hu8_q5 = "DENY" | "ALLOW";
-export type hu8_x = "FORBIDDEN" | "ALLOWED" | "SAME_PACKAGE";
-export type io7_e0 = "TOP" | "BOTTOM";
-export type io7_i0 = "LABEL" | "BADGE" | "LOGO" | "NONE";
-export type io7_j0 = "COMMON" | "FONT" | "APP_ICON" | "ALBUM" | "SUB_PROFILE";
-export type io7_k0 = "FALSE" | "TRUE_CANCELED" | "FALSE_RETENTION" | "TRUE" | "TRUE_TRIAL" | "ALL";
-export type io7_t = "SHOW_ALL" | "FILTER_ONLY_IOS" | "FILTER_ONLY_ANDROID" | "FILTER_BOTH";
-export type io7_y = "EVERY_TIME" | "DAILY_LIMIT" | "TOTAL_LIMIT";
+	| "LYP_LITE_ENJOY"
+	| number;
+export type hu8_o5 = "STATIC" | "ANIMATION" | number;
+export type hu8_q5 = "DENY" | "ALLOW" | number;
+export type hu8_x = "FORBIDDEN" | "ALLOWED" | "SAME_PACKAGE" | number;
+export type io7_e0 = "TOP" | "BOTTOM" | number;
+export type io7_i0 = "LABEL" | "BADGE" | "LOGO" | "NONE" | number;
+export type io7_j0 = "COMMON" | "FONT" | "APP_ICON" | "ALBUM" | "SUB_PROFILE" | number;
+export type io7_k0 =
+	| "FALSE"
+	| "TRUE_CANCELED"
+	| "FALSE_RETENTION"
+	| "TRUE"
+	| "TRUE_TRIAL"
+	| "ALL"
+	| number;
+export type io7_t = "SHOW_ALL" | "FILTER_ONLY_IOS" | "FILTER_ONLY_ANDROID" | "FILTER_BOTH" | number;
+export type io7_y = "EVERY_TIME" | "DAILY_LIMIT" | "TOTAL_LIMIT" | number;
 export type io7_z =
 	| "ONE_BUTTON"
 	| "TWO_BUTTON_HORIZONTAL"
 	| "TWO_BUTTON_VERTICAL"
 	| "THREE_BUTTON"
-	| "BOTTOM_SHEET";
-export type iu8_e0 = "UNKNOWN" | "FOREGROUND" | "BACKGROUND";
-export type iu8_fg = "STATIC" | "ANIMATION";
-export type iu8_k7 = "BIRTHDAY";
-export type iu8_ld = "ID_CREDENTIAL" | "QRCODE" | "ID_CREDENTIAL_WITH_E2EE";
-export type iu8_p6 = "LOW";
-export type iu8_r9 = "BIRTHDAY";
-export type iu8_v1 = "UNVERIFIED" | "VERIFIED" | "PREMIUM";
-export type iu8_vd = "NONE" | "NOT_SUPPORTED_MEMBER_IN_CHAT";
-export type iu8_yg = "RESERVATION" | "MEMBERSHIP" | "COUPON" | "SHOPCARD" | "AI_AGENT";
-export type iu8_zq = "NONE" | "BLUE" | "GREEN";
-export type j50_w = "RESERVATION" | "MEMBERSHIP" | "COUPON" | "SHOPCARD" | "AI_AGENT";
-export type kf_z = "ENTER";
+	| "BOTTOM_SHEET"
+	| number;
+export type iu8_e0 = "UNKNOWN" | "FOREGROUND" | "BACKGROUND" | number;
+export type iu8_fg = "STATIC" | "ANIMATION" | number;
+export type iu8_k7 = "BIRTHDAY" | number;
+export type iu8_ld = "ID_CREDENTIAL" | "QRCODE" | "ID_CREDENTIAL_WITH_E2EE" | number;
+export type iu8_p6 = "LOW" | number;
+export type iu8_r9 = "BIRTHDAY" | number;
+export type iu8_v1 = "UNVERIFIED" | "VERIFIED" | "PREMIUM" | number;
+export type iu8_vd = "NONE" | "NOT_SUPPORTED_MEMBER_IN_CHAT" | number;
+export type iu8_yg = "RESERVATION" | "MEMBERSHIP" | "COUPON" | "SHOPCARD" | "AI_AGENT" | number;
+export type iu8_zq = "NONE" | "BLUE" | "GREEN" | number;
+export type j50_w = "RESERVATION" | "MEMBERSHIP" | "COUPON" | "SHOPCARD" | "AI_AGENT" | number;
+export type kf_z = "ENTER" | number;
 export type l45_o =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
@@ -2326,7 +2505,8 @@ export type l45_o =
 	| "MAX_PASSKEY_REGISTERED"
 	| "EMAIL_NOT_REGISTERED"
 	| "INVALID_CONTEXT"
-	| "APP_UPGRADE_REQUIRED";
+	| "APP_UPGRADE_REQUIRED"
+	| number;
 export type m45_g =
 	| "INTERNAL_ERROR"
 	| "ILLEGAL_ARGUMENT"
@@ -2334,32 +2514,42 @@ export type m45_g =
 	| "NOT_FOUND"
 	| "RETRY_LATER"
 	| "APP_UPGRADE_REQUIRED"
-	| "LAST_AUTH_FACTOR";
+	| "LAST_AUTH_FACTOR"
+	| number;
 export type mh7_h1 =
 	| "NOT_DISPLAY"
 	| "DISPLAY_SUSPICIOUS_WORDING"
-	| "DISPLAY_DEFINITELY_NOT_CELEBRITY_WORDING";
-export type mh7_m1 = "ALL" | "DELETED" | "NOT_DELETED";
-export type n45_b = "EMAIL" | "PASSWORD";
+	| "DISPLAY_DEFINITELY_NOT_CELEBRITY_WORDING"
+	| number;
+export type mh7_m1 = "ALL" | "DELETED" | "NOT_DELETED" | number;
+export type n45_b = "EMAIL" | "PASSWORD" | number;
 export type p35_q0 =
 	| "PREMIUM_STATUS_UNSPECIFIED"
 	| "PREMIUM_STATUS_INACTIVE"
 	| "PREMIUM_STATUS_LYP_ACTIVE"
-	| "PREMIUM_STATUS_LINE_ACTIVE";
-export type p58_a5 = "SHOW" | "HIDE" | "NO_CHANGE";
-export type p58_b4 = "OWNED" | "SHOPCARD" | "RECOMMENDED";
-export type p58_c5 = "FAVORITES_CHANGED";
-export type p58_d = "MAX_FAVORITES_EXCEEDED";
-export type p58_d2 = "LV2" | "LV3" | "LV9" | "UNKNOWN";
-export type p58_k2 = "RECOMMENDATION" | "FAVORITE" | "HISTORY";
-export type p58_t = "CHEVRON_RIGHT" | "CHEVRON_DOUBLE_DOWN";
-export type p58_v2 = "POI" | "BIT" | "LIN" | "SCO" | "POC";
-export type rf7_a = "INTERNAL_ERROR";
-export type t60_h0 = "UNDEFINED" | "CHAT" | "FRIEND";
-export type zh7_a = "NONE" | "LINE_POINT" | "PAYPAY_POINT";
-export type zm7_c = "FOREGROUND" | "BACKGROUND";
-export type zm7_e = "STATIC" | "ANIMATION" | "SOUND" | "ANIMATION_SOUND" | "POPUP" | "POPUP_SOUND";
-export type zm7_f = "NORMAL" | "BIG";
+	| "PREMIUM_STATUS_LINE_ACTIVE"
+	| number;
+export type p58_a5 = "SHOW" | "HIDE" | "NO_CHANGE" | number;
+export type p58_b4 = "OWNED" | "SHOPCARD" | "RECOMMENDED" | number;
+export type p58_c5 = "FAVORITES_CHANGED" | number;
+export type p58_d = "MAX_FAVORITES_EXCEEDED" | number;
+export type p58_d2 = "LV2" | "LV3" | "LV9" | "UNKNOWN" | number;
+export type p58_k2 = "RECOMMENDATION" | "FAVORITE" | "HISTORY" | number;
+export type p58_t = "CHEVRON_RIGHT" | "CHEVRON_DOUBLE_DOWN" | number;
+export type p58_v2 = "POI" | "BIT" | "LIN" | "SCO" | "POC" | number;
+export type rf7_a = "INTERNAL_ERROR" | number;
+export type t60_h0 = "UNDEFINED" | "CHAT" | "FRIEND" | number;
+export type zh7_a = "NONE" | "LINE_POINT" | "PAYPAY_POINT" | number;
+export type zm7_c = "FOREGROUND" | "BACKGROUND" | number;
+export type zm7_e =
+	| "STATIC"
+	| "ANIMATION"
+	| "SOUND"
+	| "ANIMATION_SOUND"
+	| "POPUP"
+	| "POPUP_SOUND"
+	| number;
+export type zm7_f = "NORMAL" | "BIG" | number;
 
 export interface AccessTokenRefreshExceptionStruct extends ThriftStructLike {
 	errorCode?: P70_g;

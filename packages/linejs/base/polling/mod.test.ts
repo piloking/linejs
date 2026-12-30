@@ -255,7 +255,7 @@ test("resyncTalk polls until caught up and reports revision gaps", async () => {
 	const received = await polling.resyncTalk();
 	assert.deepEqual(
 		received.map((op) => op.revision),
-		[11, 14, 15],
+		[11, 14, 15] as unknown as bigint[],
 	);
 	assert.deepEqual(polling.sync.talk.revision, 15);
 	assert.deepEqual(gaps, [{ expected: 12n, received: 14n, missing: 2n }]);
@@ -454,9 +454,7 @@ test("fallback polling runs only while push is down", async () => {
 			opStream: { renew() {}, stream: new ReadableStream(), enqueue() {} },
 			sqStream: { renew() {}, stream: new ReadableStream(), enqueue() {} },
 			initializeConn() {
-				return pushDown
-					? Promise.reject(new Error("push down"))
-					: Promise.resolve();
+				return pushDown ? Promise.reject(new Error("push down")) : Promise.resolve();
 			},
 			InitAndRead() {
 				return new Promise<void>((resolve) => {

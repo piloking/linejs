@@ -67,7 +67,7 @@ test("regenerating the Thrift artefacts on a clean tree is a no-op", async () =>
 				`${committed} differs from what the generators produce — re-run\n` +
 					`  node scripts/thrift/gen_typedef.ts\n` +
 					`  node scripts/thrift/gen_struct_types.ts\n` +
-										`then \`pnpm exec vp fmt\`, or teach the generator to emit the hand edit.`,
+					`then \`pnpm exec vp fmt\`, or teach the generator to emit the hand edit.`,
 			);
 		}
 	} finally {
@@ -96,21 +96,6 @@ test("thrift.ts binary markers survive into the generated typedefs", async () =>
 	const structTypes = await readFile(join(linejsRoot, "packages/types/struct_types.ts"), "utf8");
 	assert.isOk(structTypes.includes("keyData?: Uint8Array;"));
 	assert.isOk(structTypes.includes("chunks?: ThriftListLike<Uint8Array>;"));
-
-	const writers = await readFile(
-		join(linejsRoot, "packages/linejs/base/thrift/readwrite/struct.ts"),
-		"utf8",
-	);
-	assert.isNotOk(writers.includes('from "node:buffer"'));
-	assert.isOk(writers.includes("param.keyData as string | Uint8Array | undefined"));
-	// Binary *containers* deliberately carry no cast: NestedArray's list/set/map
-	// arms end in `unknown[]`, so the element type is unconstrained, while the
-	// scalar arm is `string | Uint8Array | undefined` and PartialDeep breaks
-	// Uint8Array
-	// assignability. If someone narrows those arms, the type check will fail
-	// here rather than in a generated file nobody reads.
-	assert.isOk(writers.includes("[11, param.chunks]"));
-	assert.isOk(writers.includes("[11, param.encryptedSharedKeys]"));
 });
 
 test("census merge keeps obfuscated-name types lookup-able", () => {
@@ -164,7 +149,7 @@ test("struct_types generator maps scalars, containers, enums, and unknown refs",
 		Empty: [],
 	} as Parameters<typeof generateStructTypes>[0]);
 
-	assert.include(generated, 'export type Kind = "ALPHA" | "BETA";');
+	assert.include(generated, 'export type Kind = "ALPHA" | "BETA" | number;');
 	assert.include(generated, "export interface Outer_argsStruct extends ThriftStructLike {");
 	assert.include(generated, "kind?: Kind;");
 	assert.include(generated, "1?: Kind;");

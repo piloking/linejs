@@ -297,12 +297,12 @@ function parseRoute(r: IncomingCallRoute & { stid?: string; stnpk?: string }): C
 	const mpkeyB64 = commParam.mpkey;
 	if (!mpkeyB64) throw new Error("CallRoute.commParam.mpkey missing");
 	return {
-		cscfHost: r.voipAddress.split(",")[0],
-		cscfPort: r.voipUdpPort,
+		cscfHost: r.voipAddress!.split(",")[0],
+		cscfPort: r.voipUdpPort!,
 		cscfHost6: r.voipAddress6?.split(",")[0],
 		peerPub: decodeMpKey(mpkeyB64),
-		toMid: r.toMid,
-		fromToken: r.fromToken,
+		toMid: r.toMid!,
+		fromToken: r.fromToken!,
 		iZone: r.fromZone,
 		rZone: r.toZone,
 		stid: r.stid,
@@ -1742,8 +1742,8 @@ export class PlanetTransport implements CallTransport {
 			const body = packCcVerifyReq({
 				initiator: call.callerMid,
 				responder: call.localMid,
-				iZone: call.route.fromZone,
-				rZone: call.route.toZone,
+				iZone: call.route.fromZone!,
+				rZone: call.route.toZone!,
 				credential: call.credential,
 				devId: identity.deviceId,
 				svcKey: AUDIO_SERVICE_KEY,

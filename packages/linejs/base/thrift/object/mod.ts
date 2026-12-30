@@ -20,7 +20,11 @@
  * `@evex-dev/linejs-types/struct_types`.
  */
 import { Thrift as schemaDef } from "@evex-dev/linejs-types/thrift";
-import type { StructOf, ThriftStructRegistry } from "@evex-dev/linejs-types/struct_types";
+import type {
+	StructOf,
+	ThriftStructLike,
+	ThriftStructRegistry,
+} from "@evex-dev/linejs-types/struct_types";
 import type { NestedArray } from "../readwrite/declares.ts";
 import {
 	TBinaryProtocol,
@@ -654,12 +658,12 @@ export class ThriftStruct {
 		return out;
 	}
 
-	$clone(): ThriftStruct {
-		return fromEnvelope(this.$serialize());
+	$clone(): this {
+		return fromEnvelope(this.$serialize()) as this;
 	}
 
 	/** Order-independent equality over the envelope form. */
-	$equals(other: ThriftStruct): boolean {
+	$equals(other: ThriftStructLike): boolean {
 		return canonicalEnvelope(this.$serialize()) === canonicalEnvelope(other.$serialize());
 	}
 
@@ -813,6 +817,10 @@ function decodeEnvelopeValue(ttype: number, value: unknown, spec?: ValueSpec | F
 	}
 }
 
+export function fromEnvelope<N extends keyof ThriftStructRegistry>(
+	envelope: ThriftEnvelope & { struct: N },
+): ThriftStruct & StructOf<N>;
+export function fromEnvelope(envelope: ThriftEnvelope): ThriftStruct;
 export function fromEnvelope(envelope: ThriftEnvelope): ThriftStruct {
 	if (!envelope || envelope.$thrift !== 1 || !Array.isArray(envelope.fields)) {
 		throw new TypeError("thrift-object: not a $thrift:1 envelope");
@@ -883,17 +891,24 @@ type InitField<V, D extends unknown[] = []> = D["length"] extends 8
  */
 export function fromPlain<N extends keyof ThriftStructRegistry>(
 	structName: N,
-	init?: StructInit<ThriftStructRegistry[N]>,
-): ThriftStructRegistry[N];
+	init?: StructInit<ThriftStructRegistry[N]> | ThriftStructLike,
+): ThriftStruct & StructOf<N>;
 export function fromPlain(
 	structName: string,
-	init?: Record<string, unknown> | ThriftStruct,
+	init?: Record<string, unknown> | ThriftStructLike,
 ): ThriftStruct;
 export function fromPlain(
 	structName: string,
-	init: Record<string, unknown> | ThriftStruct = {},
+	init: Record<string, unknown> | ThriftStructLike = {},
 ): ThriftStruct {
 	if (init instanceof ThriftStruct) return init.$clone();
+	// A structural ThriftStructLike that is not a real instance (the
+	// widened init type admits it): rebuild through its envelope so
+	// the result is a real instance with the same fields, instead of
+	// reading its non-enumerable accessors as an empty plain object.
+	if (typeof (init as ThriftStructLike).$serialize === "function") {
+		return fromEnvelope((init as ThriftStructLike).$serialize() as ThriftEnvelope);
+	}
 	const cls = structClass(structName);
 	const instance = new cls([], structName);
 	for (const [key, value] of Object.entries(init)) {
@@ -907,15 +922,15 @@ export function fromPlain(
 
 export function createStruct<N extends keyof ThriftStructRegistry>(
 	structName: N,
-	init?: StructInit<ThriftStructRegistry[N]>,
-): ThriftStructRegistry[N];
+	init?: StructInit<ThriftStructRegistry[N]> | ThriftStructLike,
+): ThriftStruct & StructOf<N>;
 export function createStruct(
 	structName: string,
-	init?: Record<string, unknown> | ThriftStruct,
+	init?: Record<string, unknown> | ThriftStructLike,
 ): ThriftStruct;
 export function createStruct(
 	structName: string,
-	init: Record<string, unknown> | ThriftStruct = {},
+	init: Record<string, unknown> | ThriftStructLike = {},
 ): ThriftStruct {
 	return fromPlain(structName, init as Record<string, unknown>);
 }
@@ -927,8 +942,13 @@ export function createStruct(
  * Used where the result struct is not in the schema but the success
  * or exception struct is (the request layer's string `parse` form).
  */
-export function reinterpretStruct(value: ThriftStruct, structName: string): ThriftStruct {
-	if (value.$structName === structName) return value;
+export function reinterpretStruct<N extends keyof ThriftStructRegistry>(
+	value: ThriftStructLike,
+	structName: N,
+): ThriftStruct & StructOf<N>;
+export function reinterpretStruct(value: ThriftStructLike, structName: string): ThriftStruct;
+export function reinterpretStruct(value: ThriftStructLike, structName: string): ThriftStruct {
+	if (value.$structName === structName) return value as ThriftStruct;
 	return decodeStruct(encodeStruct(value), structName);
 }
 
@@ -966,6 +986,14 @@ function fidObjectValue(spec: ValueSpec | FieldSpec | undefined, value: unknown)
  * ttype cannot be recovered from the plain value. This replaces the
  * deleted rename parser for that path.
  */
+export function structFromFidObject<N extends keyof ThriftStructRegistry>(
+	structName: N,
+	object: Record<string, unknown>,
+): ThriftStruct & StructOf<N>;
+export function structFromFidObject(
+	structName: string,
+	object: Record<string, unknown>,
+): ThriftStruct;
 export function structFromFidObject(
 	structName: string,
 	object: Record<string, unknown>,
@@ -1083,6 +1111,16 @@ function readRawStruct(proto: TProtocol, structName: string | undefined): Thrift
 }
 
 /** Decode bare struct bytes (no message header) into a ThriftStruct. */
+export function decodeStruct<N extends keyof ThriftStructRegistry>(
+	data: Uint8Array,
+	structName: N,
+	Protocol?: ProtocolClass,
+): ThriftStruct & StructOf<N>;
+export function decodeStruct(
+	data: Uint8Array,
+	structName?: string,
+	Protocol?: ProtocolClass,
+): ThriftStruct;
 export function decodeStruct(
 	data: Uint8Array,
 	structName?: string,
@@ -1091,12 +1129,22 @@ export function decodeStruct(
 	return readRawStruct(new Protocol(data), structName);
 }
 
-export interface DecodedMessage {
-	data: ThriftStruct;
+export interface DecodedMessage<N extends keyof ThriftStructRegistry = never> {
+	data: [N] extends [never] ? ThriftStruct : ThriftStruct & StructOf<N>;
 	_info: TMessage;
 }
 
 /** Decode a full thrift message; `structName` names the result struct. */
+export function decodeMessage<N extends keyof ThriftStructRegistry>(
+	data: Uint8Array,
+	structName: N,
+	Protocol?: ProtocolClass,
+): DecodedMessage<N>;
+export function decodeMessage(
+	data: Uint8Array,
+	structName?: string,
+	Protocol?: ProtocolClass,
+): DecodedMessage;
 export function decodeMessage(
 	data: Uint8Array,
 	structName?: string,
@@ -1111,20 +1159,20 @@ export function decodeMessage(
 
 /** Encode to bare struct bytes through the existing NestedArray writer. */
 export function encodeStruct(
-	value: ThriftStruct,
+	value: ThriftStructLike,
 	Protocol: ProtocolClass = TCompactProtocol,
 ): Uint8Array {
-	const nested = value.$toNestedArray();
+	const nested = value.$toNestedArray() as NestedArray;
 	return writeStruct(nested.length ? nested : [null], Protocol);
 }
 
 /** Encode to a full thrift message through the existing writer. */
 export function encodeMessage(
-	value: ThriftStruct,
+	value: ThriftStructLike,
 	name: string,
 	Protocol: ProtocolClass = TCompactProtocol,
 ): Uint8Array {
-	const nested = value.$toNestedArray();
+	const nested = value.$toNestedArray() as NestedArray;
 	return writeThrift(nested.length ? nested : [null], name, Protocol);
 }
 
@@ -1134,4 +1182,10 @@ export function encodeMessage(
  * struct, all fields optional, fname + fid keys). Re-exported here
  * so base code has a single thrift import surface.
  */
-export type { StructOf, ThriftStructRegistry };
+export type {
+	StructOf,
+	ThriftListLike,
+	ThriftMapLike,
+	ThriftStructLike,
+	ThriftStructRegistry,
+} from "@evex-dev/linejs-types/struct_types";

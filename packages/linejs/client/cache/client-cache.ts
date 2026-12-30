@@ -10,7 +10,7 @@ import type {
 	SquareMessageStruct,
 	SquareStruct,
 } from "@evex-dev/linejs-types/struct_types";
-import { fromEnvelope, type ThriftEnvelope, type ThriftStruct } from "../../base/thrift/mod.ts";
+import { fromEnvelope, type ThriftEnvelope, type ThriftStructLike } from "../../base/thrift/mod.ts";
 import type { CacheBaseStorage, CacheRecord } from "../../base/storage/cache.ts";
 import { Chat } from "../features/chat/mod.ts";
 import { SquareMessage, TalkMessage } from "../features/message/mod.ts";
@@ -69,7 +69,7 @@ export class ClientCache {
 		// ThriftStruct envelope; restore goes through fromEnvelope.
 		const persist =
 			(store: string, meta: (raw: never) => Record<string, unknown> = () => ({})) =>
-			async (entity: { raw: ThriftStruct }) => {
+			async (entity: { raw: ThriftStructLike }) => {
 				if (!this.#storage || this.#restoring) return;
 				const raw = entity.raw;
 				await this.#storage.putRecord(store, {
@@ -195,7 +195,7 @@ export class ClientCache {
 		});
 	}
 
-	#idOf(store: string, raw: ThriftStruct): string {
+	#idOf(store: string, raw: ThriftStructLike): string {
 		switch (store) {
 			case "users":
 				return (raw as GetContactV3ResponseStruct).targetUserMid ?? "";
@@ -255,12 +255,12 @@ export class ClientCache {
 		this.#restoring = true;
 		let count = 0;
 		try {
-			const load = async <T, R extends ThriftStruct>(
+			const load = async <T, R extends ThriftStructLike>(
 				store: string,
 				manager: CachedManager<T, R>,
 			) => {
 				for await (const record of this.#storage!.scan(store)) {
-					manager._add(fromEnvelope(record.raw as ThriftEnvelope) as R);
+					manager._add(fromEnvelope(record.raw as ThriftEnvelope) as unknown as R);
 					count++;
 				}
 			};

@@ -3,6 +3,7 @@ import {
 	ThriftList,
 	ThriftMap,
 	ThriftStruct,
+	type ThriftStructLike,
 	ThriftType,
 } from "../base/thrift/mod.ts";
 
@@ -17,11 +18,11 @@ import {
  */
 
 /** Creates a raw struct of the named schema type from plain init fields. */
-export function createRaw<T extends ThriftStruct>(
+export function createRaw<T extends ThriftStructLike>(
 	structName: string,
 	init: Record<string, unknown> = {},
 ): T {
-	return createStruct(structName, init) as T;
+	return createStruct(structName, init) as unknown as T;
 }
 
 /** Deep-copies a raw field value (struct/list/map/binary), scalars as-is. */
@@ -59,7 +60,7 @@ export function cloneStructValue<T>(value: T): T {
  * replace wholesale), lists/maps/scalars replace. Unknown fields and
  * wire ttypes from both sides are preserved.
  */
-export function mergeStructFields<T extends ThriftStruct>(old: T, next: T, levels = 3): T {
+export function mergeStructFields<T extends ThriftStructLike>(old: T, next: T, levels = 3): T {
 	const merged = old.$clone() as T;
 	for (const field of next.$fields()) {
 		if (field.value === undefined) continue;
@@ -74,7 +75,7 @@ export function mergeStructFields<T extends ThriftStruct>(old: T, next: T, level
 }
 
 /** Wholesale-replacement copy of a raw struct for `_patch` (merge: false). */
-export function replaceStruct<T extends ThriftStruct>(raw: T): T {
+export function replaceStruct<T extends ThriftStructLike>(raw: T): T {
 	return raw.$clone() as T;
 }
 
@@ -83,7 +84,7 @@ export function replaceStruct<T extends ThriftStruct>(raw: T): T {
  * `updateSquare({ square: { name } })` merged over the current raw).
  * `undefined` entries are skipped; the input raw is not mutated.
  */
-export function applyPlainFields<T extends ThriftStruct>(
+export function applyPlainFields<T extends ThriftStructLike>(
 	raw: T,
 	fields: Record<string, unknown>,
 ): T {
@@ -95,7 +96,7 @@ export function applyPlainFields<T extends ThriftStruct>(
 }
 
 /** True when `raw` carries any field beyond the given id field names. */
-export function hasFieldBeyond(raw: ThriftStruct, ...idFieldNames: string[]): boolean {
+export function hasFieldBeyond(raw: ThriftStructLike, ...idFieldNames: string[]): boolean {
 	return raw
 		.$fields()
 		.some((field) => field.name === undefined || !idFieldNames.includes(field.name));

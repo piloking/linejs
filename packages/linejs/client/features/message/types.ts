@@ -1,4 +1,4 @@
-import type { MIDType } from "@evex-dev/linejs-types";
+import type { MIDType } from "@evex-dev/linejs-types/struct_types";
 
 export type MentionTarget =
 	| {

@@ -262,14 +262,18 @@ export function generateStructTypes(
 `);
 	out.push(BASE_BLOCK);
 
-	// Enum name unions. The runtime surfaces enum values as their name
-	// string (unknown wire values pass through as numbers, which this
-	// type deliberately does not model — same choice as the name half
-	// of line_types' \`name | number\` unions).
+	// Enum name unions plus `number`: the runtime surfaces known enum
+	// values as their name string, but unknown wire values pass
+	// through as numbers, and init/plain input may also set an enum
+	// field numerically (line_types' enums are name-or-numeric-literal
+	// unions, and service params still use those). Modelling only the
+	// names would make both unrepresentable and force callers to drop
+	// the numeric arm of the name-or-number comparisons that exist
+	// precisely for the numeric form.
 	for (const [name, table] of enums) {
 		const names = [...new Set(Object.values(table))];
 		const union = names.length ? names.map((n) => JSON.stringify(n)).join(" | ") : "string";
-		out.push(`export type ${enumTypeName.get(name)} = ${union};`);
+		out.push(`export type ${enumTypeName.get(name)} = ${union} | number;`);
 	}
 	out.push("");
 

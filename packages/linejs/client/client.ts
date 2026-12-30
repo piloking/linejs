@@ -451,9 +451,11 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 							raw: createRaw<GetContactV3ResponseStruct>("GetContactV3Response", {
 								targetUserMid: mid,
 								targetProfileDetail: {
-									profileName: entry.displayName,
-									picturePath: entry.picturePath,
-									statusMessage: entry.statusMessage ? { content: entry.statusMessage } : undefined,
+									profileName: (entry as { displayName?: string }).displayName,
+									picturePath: (entry as { picturePath?: string }).picturePath,
+									statusMessage: (entry as { statusMessage?: string }).statusMessage
+										? { content: (entry as { statusMessage?: string }).statusMessage }
+										: undefined,
 								},
 							}),
 						}),

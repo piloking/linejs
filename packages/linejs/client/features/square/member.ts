@@ -1,8 +1,11 @@
 import type * as LINETypes from "@evex-dev/linejs-types";
 import type {
 	SquareChatMemberStruct,
+	SquareChatMembershipState,
 	SquareMemberRelationStruct,
+	SquareMemberRole,
 	SquareMemberStruct,
+	SquareMembershipState,
 } from "@evex-dev/linejs-types/struct_types";
 import {
 	applyPlainFields,
@@ -139,10 +142,10 @@ export class SquareMember {
 	get ableToReceiveMessage(): boolean {
 		return this.raw.ableToReceiveMessage ?? false;
 	}
-	get membershipState(): LINETypes.SquareMembershipState {
+	get membershipState(): SquareMembershipState {
 		return this.raw.membershipState ?? "JOINED";
 	}
-	get role(): LINETypes.SquareMemberRole {
+	get role(): SquareMemberRole {
 		return this.raw.role ?? "MEMBER";
 	}
 	get revision(): number | bigint {
@@ -166,8 +169,8 @@ export class SquareMember {
 	}
 
 	/** Chat membership states by squareChatMid (seen chats only). */
-	get chatMembershipStates(): Record<string, LINETypes.SquareChatMembershipState> {
-		const out: Record<string, LINETypes.SquareChatMembershipState> = {};
+	get chatMembershipStates(): Record<string, SquareChatMembershipState> {
+		const out: Record<string, SquareChatMembershipState> = {};
 		for (const [chatMid, chatMember] of this.#chatMembers) {
 			if (chatMember.membershipState !== undefined) {
 				out[chatMid] = chatMember.membershipState;
@@ -213,7 +216,7 @@ export class SquareMember {
 		return this.#chatMembers.get(squareChatMid);
 	}
 	/** Chat membership state, `undefined` when not seen via that chat. */
-	chatMembershipState(squareChatMid: string): LINETypes.SquareChatMembershipState | undefined {
+	chatMembershipState(squareChatMid: string): SquareChatMembershipState | undefined {
 		return this.#chatMembers.get(squareChatMid)?.membershipState;
 	}
 
@@ -338,7 +341,7 @@ export class SquareMember {
 				relation: { state, revision: this.#relation?.revision ?? 0 },
 			},
 		});
-		this.#applyRelation(res.relation);
+		this.#applyRelation(res.relation!);
 	}
 
 	/**

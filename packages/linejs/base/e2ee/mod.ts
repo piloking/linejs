@@ -1,5 +1,6 @@
 import { InternalError } from "../core/utils/error.ts";
 import * as LINETypes from "@evex-dev/linejs-types";
+import type { ContentType } from "@evex-dev/linejs-types/struct_types";
 import type { BaseClient } from "../core/mod.ts";
 import {
 	createStruct,
@@ -476,7 +477,7 @@ export class E2EE {
 		for (let i = 0; i < keys.length; i++) {
 			const key = keys[i];
 			const keyId = key.keyId ?? (key as unknown as { "2"?: string })[2];
-			const _keyData = await this.getE2EESelfKeyDataByKeyId(keyId);
+			const _keyData = await this.getE2EESelfKeyDataByKeyId(keyId!);
 			if (_keyData) {
 				await this.saveE2EESelfKeyData(_keyData);
 				return _keyData;
@@ -643,7 +644,9 @@ export class E2EE {
 		const creator = e2eeGroupSharedKey.creator as string;
 		const creatorKeyId = e2eeGroupSharedKey.creatorKeyId as number;
 		const receiverKeyId = e2eeGroupSharedKey.receiverKeyId as number;
-		const encryptedSharedKey = toBytes(e2eeGroupSharedKey.encryptedSharedKey as Uint8Array);
+		const encryptedSharedKey = toBytes(
+			e2eeGroupSharedKey.encryptedSharedKey as unknown as Uint8Array,
+		);
 		const selfKey = base64ToBytes((await this.getE2EESelfKeyDataByKeyId(receiverKeyId))["privKey"]);
 		const creatorKey = await this.getE2EELocalPublicKey(creator, creatorKeyId);
 
@@ -684,7 +687,7 @@ export class E2EE {
 		const members: string[] = [];
 		const keyIds: number[] = [];
 		const encryptedSharedKeys: Uint8Array[] = [];
-		const selfKeyId = e2eePublicKeys.get(this.client.profile!.mid)?.keyId as number;
+		const selfKeyId = e2eePublicKeys.get(this.client.profile!.mid!)?.keyId as number;
 		const selfKeyData = await this.getE2EESelfKeyDataByKeyId(selfKeyId);
 		if (!selfKeyData) {
 			throw new InternalError(
@@ -1011,7 +1014,7 @@ export class E2EE {
 	public async encryptE2EEMessage(
 		to: string,
 		data: string | Location | Record<string, LooseType>,
-		contentType: LINETypes.ContentType = 0,
+		contentType: ContentType = 0,
 		specVersion = 2,
 	): Promise<Uint8Array[]> {
 		const contentTypeValue = thriftEnumValue("ContentType", contentType) ?? 0;
@@ -1023,7 +1026,7 @@ export class E2EE {
 		}
 
 		const senderKeyId = selfKeyData.keyId;
-		let receiverKeyId, keyData;
+		let receiverKeyId: number, keyData;
 		let allowedTypes: number[] | undefined;
 
 		if (this.client.getToType(to) === LINETypes.enums.MIDType.USER) {
@@ -1036,7 +1039,7 @@ export class E2EE {
 			// decide how this message is encrypted. UNKNOWN (-1) or any
 			// other value means E2EE is not usable for this peer: throw
 			// rather than send plaintext or guess a version.
-			specVersion = receiverKeyData.specVersion;
+			specVersion = receiverKeyData.specVersion!;
 			allowedTypes = normalizeAllowedTypes(receiverKeyData.allowedTypes);
 
 			if (specVersion !== 1 && specVersion !== 2) {
@@ -1047,7 +1050,7 @@ export class E2EE {
 			if (!publicKey) {
 				throw new InternalError("No E2EEKey", `No E2EE public key negotiated for ${to}`);
 			}
-			receiverKeyId = publicKey.keyId;
+			receiverKeyId = publicKey.keyId!;
 			await this.saveE2EEUsableInfo(to, {
 				currentKeyId: receiverKeyId,
 				specVersion,
@@ -1312,7 +1315,7 @@ export class E2EE {
 		if (specVersion === undefined) {
 			throw new InternalError(
 				"E2EEUnknownVersion",
-				`Unknown or missing e2eeVersion: ${messageObj.contentMetadata?.e2eeVersion}`,
+				`Unknown or missing e2eeVersion: ${(messageObj.contentMetadata as { e2eeVersion?: string } | undefined)?.e2eeVersion}`,
 			);
 		}
 		return specVersion;
@@ -1341,7 +1344,7 @@ export class E2EE {
 			messageObj.contentMetadata = {
 				...Object.fromEntries(messageObj.contentMetadata ?? []),
 				...meta,
-			} as Message["contentMetadata"];
+			} as unknown as Message["contentMetadata"];
 		} else if (
 			(messageObj.contentType === "LOCATION" ||
 				messageObj.contentType === LINETypes.enums.ContentType.LOCATION) &&
@@ -1387,7 +1390,7 @@ export class E2EE {
 			const selfKeyId = isSelf ? senderKeyId : receiverKeyId;
 			let selfKey = await this.getE2EESelfKeyDataByKeyId(selfKeyId);
 			if (!selfKey) {
-				selfKey = await this.getE2EESelfKeyData(this.client.profile!.mid);
+				selfKey = await this.getE2EESelfKeyData(this.client.profile!.mid!);
 			}
 			privK = base64ToBytes(selfKey.privKey);
 			selfPubKey = base64ToBytes(selfKey.pubKey);
@@ -1396,7 +1399,7 @@ export class E2EE {
 				isSelf ? receiverKeyId : senderKeyId,
 			);
 		} else {
-			const selfKey = await this.getE2EESelfKeyData(this.client.profile!.mid);
+			const selfKey = await this.getE2EESelfKeyData(this.client.profile!.mid!);
 			selfPubKey = base64ToBytes(selfKey.pubKey);
 			const groupK = (await this.getE2EELocalPublicKey(to, receiverKeyId)) as GroupKey;
 			privK = base64ToBytes(groupK.privKey);
@@ -1443,11 +1446,11 @@ export class E2EE {
 		messageObj: Message,
 		isSelf = false,
 	): Promise<StructOf<"Location">> {
-		const _from = messageObj.from;
+		const _from = messageObj.from as string;
 		if (_from === this.client.profile?.mid) {
 			isSelf = true;
 		}
-		const to = messageObj.to;
+		const to = messageObj.to as string;
 		const toType = messageObj.toType;
 		const specVersion = this.#specVersionOrThrow(messageObj);
 		// Incoming messages carry the enum *name* (e.g. "LOCATION"):
@@ -1770,7 +1773,7 @@ export class E2EE {
 			await this.client.storage.set("e2eeKeys:" + keyId, keyData);
 			await this.saveE2EESelfKeyData(keyData);
 			this.e2eeLog("registerE2EEKeyPairSuccess", { keyId });
-			return { keyId, privKey, pubKey, e2eeVersion: 1 };
+			return { keyId: keyId!, privKey, pubKey, e2eeVersion: 1 };
 		} catch (e) {
 			this.e2eeLog("registerE2EEKeyPairFailed", e);
 			return undefined;

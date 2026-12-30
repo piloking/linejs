@@ -1,6 +1,10 @@
-import type { ContentType, Location, MessageReactionType } from "@evex-dev/linejs-types";
-import type { MessageStruct, ReactionStruct } from "@evex-dev/linejs-types/struct_types";
-import type { ThriftMap } from "../../../base/thrift/mod.ts";
+import type { Location, MessageReactionType } from "@evex-dev/linejs-types";
+import type {
+	ContentType,
+	MessageStruct,
+	ReactionStruct,
+} from "@evex-dev/linejs-types/struct_types";
+import type { ThriftMapLike } from "../../../base/thrift/mod.ts";
 import {
 	createRaw,
 	diffProps,
@@ -341,8 +345,10 @@ export class TalkMessage {
 				mention: i,
 			});
 		});
-		const replace = emojiData?.REPLACE
-			? (JSON.parse(emojiData?.REPLACE) as EmojiMeta["REPLACE"])
+		const replace = (emojiData as { REPLACE?: string } | undefined)?.REPLACE
+			? (JSON.parse(
+					(emojiData as { REPLACE?: string } | undefined)?.REPLACE as string,
+				) as EmojiMeta["REPLACE"])
 			: undefined;
 		const emojiResources = replace?.sticon?.resources ?? [];
 		emojiResources.forEach((e, i) => {
@@ -358,7 +364,7 @@ export class TalkMessage {
 					});
 				}
 				const content: DecorationsData = {
-					text: this.raw.text?.substring(e.start, e.end),
+					text: this.raw.text?.substring(e.start, e.end) as string,
 				};
 				if (typeof e.emoji === "number") {
 					const emoji = emojiResources[e.emoji];
@@ -509,7 +515,7 @@ export class TalkMessage {
 	get deliveredTime(): number | bigint {
 		return this.raw.deliveredTime ?? 0;
 	}
-	get contentMetadata(): ThriftMap<string, string> {
+	get contentMetadata(): ThriftMapLike<string, string> {
 		return this.raw.contentMetadata ?? emptyContentMetadata();
 	}
 	/** Reply-target message id, `""` when not a reply or unknown. */
