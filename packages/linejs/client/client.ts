@@ -1,5 +1,8 @@
 import type { BaseClient } from "../base/mod.ts";
 import { Square, SquareChat } from "./features/square/mod.ts";
+import { ClientCache, type CacheOptions } from "./cache/client-cache.ts";
+export { ClientCache, type CacheOptions } from "./cache/client-cache.ts";
+export { Collection, CachedManager } from "./cache/mod.ts";
 import { continueRequest } from "../base/mod.ts";
 import { Chat } from "./features/chat/mod.ts";
 import { User } from "./features/user/mod.ts";
@@ -87,6 +90,24 @@ export type ClientEvents = {
 	event: (event: LINETypes.Operation) => void;
 	"square:message": (message: SquareMessage) => void;
 	"square:event": (event: LINETypes.SquareEvent) => void;
+	messageCreate: (message: TalkMessage) => void;
+	messageUpdate: (
+		oldMessage: TalkMessage,
+		newMessage: TalkMessage,
+		changed: ReadonlySet<string>,
+	) => void;
+	messageDelete: (message: TalkMessage) => void;
+	chatUpdate: (oldChat: Chat, newChat: Chat, changed: ReadonlySet<string>) => void;
+	userUpdate: (oldUser: User, newUser: User, changed: ReadonlySet<string>) => void;
+	squareMessageCreate: (message: SquareMessage) => void;
+	squareMessageUpdate: (
+		oldMessage: SquareMessage,
+		newMessage: SquareMessage,
+		changed: ReadonlySet<string>,
+	) => void;
+	squareMessageDelete: (message: SquareMessage) => void;
+	"cache:gap": (gap: { expected: bigint; received: bigint }) => void;
+	ready: () => void;
 	"call:incoming": (event: IncomingCallEvent) => void;
 	"call:cancel": (event: CancelCallEvent) => void;
 };
@@ -98,6 +119,60 @@ function isApiNotCapable(e: unknown): boolean {
 
 export class Client extends TypedEventEmitter<ClientEvents> {
 	readonly base: BaseClient;
+	#cache?: ClientCache;
+
+	/** Cache layer, present after {@link enableCache}. */
+	get cache(): ClientCache | undefined {
+		return this.#cache;
+	}
+	get users() {
+		return this.#requireCache().users;
+	}
+	get chats() {
+		return this.#requireCache().chats;
+	}
+	get messages() {
+		return this.#requireCache().messages;
+	}
+	get squares() {
+		return this.#requireCache().squares;
+	}
+	get squareChats() {
+		return this.#requireCache().squareChats;
+	}
+	get squareMessages() {
+		return this.#requireCache().squareMessages;
+	}
+	#requireCache(): ClientCache {
+		if (!this.#cache) {
+			throw new Error("cache is not enabled; call client.enableCache() first");
+		}
+		return this.#cache;
+	}
+
+	/**
+	 * Enables the cache/Manager layer (opt-in). Restores from storage when
+	 * given, bootstraps on empty cache, and throws without touching storage
+	 * when it belongs to another account.
+	 */
+	async enableCache(options: CacheOptions = {}): Promise<ClientCache> {
+		if (this.#cache) return this.#cache;
+		const cache = new ClientCache(this, options);
+		cache.messages.on("create", (m) => this.emit("messageCreate", m));
+		cache.messages.on("update", (o, n, changed) => this.emit("messageUpdate", o, n, changed));
+		cache.messages.on("delete", (m) => this.emit("messageDelete", m));
+		cache.chats.on("update", (o, n, changed) => this.emit("chatUpdate", o, n, changed));
+		cache.users.on("update", (o, n, changed) => this.emit("userUpdate", o, n, changed));
+		cache.squareMessages.on("create", (m) => this.emit("squareMessageCreate", m));
+		cache.squareMessages.on("update", (o, n, changed) =>
+			this.emit("squareMessageUpdate", o, n, changed),
+		);
+		cache.squareMessages.on("delete", (m) => this.emit("squareMessageDelete", m));
+		await cache.init(options);
+		this.#cache = cache;
+		this.emit("ready");
+		return cache;
+	}
 	#birthdayBoard?: BirthdayBoardClient;
 	#liff?: LiffClient;
 	constructor(base: BaseClient) {
@@ -172,13 +247,15 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 				for await (const event of polling.listenTalkEvents()) {
 					try {
 						this.emit("event", event);
+						const cached = this.#cache ? await this.#cache.applyTalkOperation(event) : undefined;
 						if (event.type === "SEND_MESSAGE" || event.type === "RECEIVE_MESSAGE") {
 							this.emit(
 								"message",
-								new TalkMessage({
-									raw: await this.base.e2ee.decryptE2EEMessage(event.message),
-									client: this,
-								}),
+								cached ??
+									new TalkMessage({
+										raw: await this.base.e2ee.decryptE2EEMessage(event.message),
+										client: this,
+									}),
 							);
 						} else if (
 							// 159: someone else edited a message in a chat we are in.
@@ -190,10 +267,11 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 						) {
 							this.emit(
 								"message:edit",
-								new TalkMessage({
-									raw: await this.base.e2ee.decryptE2EEMessage(event.message),
-									client: this,
-								}),
+								cached ??
+									new TalkMessage({
+										raw: await this.base.e2ee.decryptE2EEMessage(event.message),
+										client: this,
+									}),
 							);
 						} else if (event.type === "NOTIFIED_RECEIVED_CALL") {
 							this.emit("call:incoming", parseIncomingCall(event, this.base.profile?.mid));
@@ -211,13 +289,15 @@ export class Client extends TypedEventEmitter<ClientEvents> {
 				for await (const event of polling.listenSquareEvents()) {
 					try {
 						this.emit("square:event", event);
+						const cachedSquare = this.#cache?.applySquareEvents([event], "myEvents");
 						if (event.type === "NOTIFICATION_MESSAGE") {
 							this.emit(
 								"square:message",
-								new SquareMessage({
-									raw: event.payload.notificationMessage.squareMessage,
-									client: this,
-								}),
+								cachedSquare?.[0] ??
+									new SquareMessage({
+										raw: event.payload.notificationMessage.squareMessage,
+										client: this,
+									}),
 							);
 						}
 					} catch (error) {

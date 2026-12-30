@@ -1,0 +1,357 @@
+import type * as LINETypes from "@evex-dev/linejs-types";
+import type { CacheBaseStorage, CacheRecord } from "../../base/storage/cache.ts";
+import { Chat } from "../features/chat/mod.ts";
+import { SquareMessage, TalkMessage } from "../features/message/mod.ts";
+import { Square, SquareChat } from "../features/square/mod.ts";
+import { User } from "../features/user/mod.ts";
+import type { Client } from "../client.ts";
+import { CachedManager } from "./manager.ts";
+
+export interface CacheOptions {
+	/** Persistence backend. Omit for memory-only cache. */
+	storage?: CacheBaseStorage;
+	/** Per-chat message retention. Default 500. */
+	messageLimitPerChat?: number;
+	/** Skip bootstrap fetch when storage is empty. Default false. */
+	skipBootstrap?: boolean;
+}
+
+const ACCOUNT_KEY = "cache:accountMid";
+const SCHEMA_KEY = "cache:schemaVersion";
+const SCHEMA_VERSION = 1;
+
+type Raw = Record<string, unknown>;
+
+function envelopeOf(raw: unknown): unknown {
+	const r = raw as { $serialize?: () => unknown } | null;
+	return r && typeof r.$serialize === "function" ? r.$serialize() : raw;
+}
+
+/**
+ * Client cache: Managers + optional persistence + sync application.
+ * Opt-in via `client.enableCache()`. See CLIENT-CACHE-MANAGER-DESIGN.md.
+ */
+export class ClientCache {
+	readonly users: CachedManager<User, LINETypes.GetContactV3Response>;
+	readonly chats: CachedManager<Chat, LINETypes.Chat>;
+	readonly messages: CachedManager<TalkMessage, LINETypes.Message>;
+	readonly squares: CachedManager<Square, LINETypes.Square>;
+	readonly squareChats: CachedManager<SquareChat, LINETypes.SquareChat>;
+	readonly squareMessages: CachedManager<SquareMessage, LINETypes.SquareMessage>;
+
+	#client: Client;
+	#storage?: CacheBaseStorage;
+	#limit: number;
+	#restoring = false;
+	/** talk revision cursor (bigint as string in storage). */
+	talkRevision?: bigint;
+	/** fetchMyEvents continuation token. */
+	squareContinuationToken?: string;
+
+	constructor(client: Client, options: CacheOptions = {}) {
+		this.#client = client;
+		this.#storage = options.storage;
+		this.#limit = options.messageLimitPerChat ?? 500;
+
+		const persist =
+			(store: string, meta: (raw: never) => Raw = () => ({})) =>
+			async (_entity: unknown, raw: never) => {
+				if (!this.#storage || this.#restoring) return;
+				const id = this.#idOf(store, raw);
+				await this.#storage.putRecord(store, {
+					key: id,
+					raw: envelopeOf(raw),
+					...meta(raw),
+				} as CacheRecord);
+			};
+		const deletePersist = (store: string) => async (id: string) => {
+			await this.#storage?.deleteRecord(store, id);
+		};
+
+		this.users = new CachedManager<User, LINETypes.GetContactV3Response>({
+			idOf: (raw) => raw.targetUserMid,
+			idOfEntity: (u) => u.mid,
+			create: (raw, { partial }) => new User({ client, raw, partial }),
+			patch: (u, raw, { partial }) => u._patch(raw, { partial }),
+			isPartial: (u) => u.partial,
+			onPersist: persist("users"),
+			onDeletePersist: deletePersist("users"),
+			fetchOne: async (mid) =>
+				(await client.base.relation.getContactsV3({ mids: [mid] })).responses[0],
+		});
+		this.chats = new CachedManager<Chat, LINETypes.Chat>({
+			idOf: (raw) => raw.chatMid,
+			idOfEntity: (c) => c.mid,
+			create: (raw, { partial }) => new Chat({ client, raw, partial }),
+			patch: (c, raw, { partial }) => c._patch(raw, { partial }),
+			isPartial: (c) => c.partial,
+			onPersist: persist("chats"),
+			onDeletePersist: deletePersist("chats"),
+			fetchOne: (chatMid) =>
+				client.base.talk.getChat({
+					chatMid,
+					withInvitees: true,
+					withMembers: true,
+				}),
+		});
+		this.messages = new CachedManager<TalkMessage, LINETypes.Message>({
+			idOf: (raw) => `${raw.to}:${raw.id}`,
+			idOfEntity: (m) => `${m.chatMid}:${m.id}`,
+			create: (raw, { partial }) => new TalkMessage({ client, raw, partial }),
+			patch: (m, raw, { partial }) => m._patch(raw, { partial }),
+			isPartial: (m) => m.partial,
+			onPersist: persist("messages", (raw: LINETypes.Message) => ({
+				chatMid: raw.to,
+				createdAt: Number(raw.createdTime ?? 0),
+			})),
+			onDeletePersist: deletePersist("messages"),
+		});
+		this.squares = new CachedManager<Square, LINETypes.Square>({
+			idOf: (raw) => raw.mid,
+			idOfEntity: (s) => s.mid,
+			create: (raw, { partial }) => new Square({ client, raw, partial }),
+			patch: (s, raw, { partial }) => s._patch(raw, { partial }),
+			isPartial: (s) => s.partial,
+			onPersist: persist("squares"),
+			onDeletePersist: deletePersist("squares"),
+			fetchOne: async (squareMid) => (await client.base.square.getSquare({ squareMid })).square,
+		});
+		this.squareChats = new CachedManager<SquareChat, LINETypes.SquareChat>({
+			idOf: (raw) => raw.squareChatMid,
+			idOfEntity: (c) => c.mid,
+			create: (raw, { partial }) => new SquareChat({ client, raw, partial }),
+			patch: (c, raw, { partial }) => c._patch(raw, { partial }),
+			isPartial: (c) => c.partial,
+			onPersist: persist("squareChats", (raw: LINETypes.SquareChat) => ({
+				squareMid: raw.squareMid,
+			})),
+			onDeletePersist: deletePersist("squareChats"),
+			fetchOne: async (squareChatMid) =>
+				(await client.base.square.getSquareChat({ squareChatMid })).squareChat,
+		});
+		this.squareMessages = new CachedManager<SquareMessage, LINETypes.SquareMessage>({
+			idOf: (raw) => `${raw.message.to}:${raw.message.id}`,
+			idOfEntity: (m) => `${m.chatMid}:${m.id}`,
+			create: (raw, { partial }) => new SquareMessage({ client, raw, partial }),
+			patch: (m, raw, { partial }) => m._patch(raw, { partial }),
+			isPartial: (m) => m.partial,
+			onPersist: persist("squareMessages", (raw: LINETypes.SquareMessage) => ({
+				chatMid: raw.message.to,
+				createdAt: Number(raw.message.createdTime ?? 0),
+			})),
+			onDeletePersist: deletePersist("squareMessages"),
+		});
+	}
+
+	#idOf(store: string, raw: never): string {
+		switch (store) {
+			case "users":
+				return (raw as LINETypes.GetContactV3Response).targetUserMid;
+			case "chats":
+				return (raw as LINETypes.Chat).chatMid;
+			case "messages": {
+				const m = raw as LINETypes.Message;
+				return `${m.to}:${m.id}`;
+			}
+			case "squares":
+				return (raw as LINETypes.Square).mid;
+			case "squareChats":
+				return (raw as LINETypes.SquareChat).squareChatMid;
+			default: {
+				const m = raw as LINETypes.SquareMessage;
+				return `${m.message.to}:${m.message.id}`;
+			}
+		}
+	}
+
+	/**
+	 * Account check + restore + bootstrap.
+	 * Account mismatch throws and leaves storage untouched.
+	 */
+	async init(options: CacheOptions = {}): Promise<void> {
+		const mid = this.#client.base.profile?.mid;
+		if (this.#storage && mid) {
+			const stored = await this.#storage.get(ACCOUNT_KEY);
+			if (typeof stored === "string" && stored !== mid) {
+				throw new Error(
+					`cache storage belongs to another account (${stored} !== ${mid}); refusing to modify it`,
+				);
+			}
+			if (stored === undefined) await this.#storage.set(ACCOUNT_KEY, mid);
+			const schema = await this.#storage.get(SCHEMA_KEY);
+			if (schema !== SCHEMA_VERSION) {
+				for (const store of [
+					"users",
+					"chats",
+					"messages",
+					"squares",
+					"squareChats",
+					"squareMessages",
+				]) {
+					await this.#storage.clearStore(store);
+				}
+				await this.#storage.set(SCHEMA_KEY, SCHEMA_VERSION);
+			}
+		}
+		const restored = await this.#restore();
+		if (!restored && !options.skipBootstrap) await this.bootstrap();
+	}
+
+	async #restore(): Promise<boolean> {
+		if (!this.#storage) return false;
+		this.#restoring = true;
+		let count = 0;
+		try {
+			const load = async <T, R>(store: string, manager: CachedManager<T, R>) => {
+				for await (const record of this.#storage!.scan(store)) {
+					manager._add(record.raw as R);
+					count++;
+				}
+			};
+			await load("users", this.users);
+			await load("chats", this.chats);
+			await load("messages", this.messages);
+			await load("squares", this.squares);
+			await load("squareChats", this.squareChats);
+			await load("squareMessages", this.squareMessages);
+			const rev = await this.#storage.get("cache:talkRevision");
+			if (typeof rev === "string") this.talkRevision = BigInt(rev);
+			const token = await this.#storage.get("cache:squareContinuation");
+			if (typeof token === "string") this.squareContinuationToken = token;
+		} finally {
+			this.#restoring = false;
+		}
+		return count > 0;
+	}
+
+	/** Initial full fetch; only meaningful on empty cache. */
+	async bootstrap(): Promise<void> {
+		const client = this.#client;
+		for (const chat of await client.fetchJoinedChats()) {
+			this.chats._add(chat.raw);
+		}
+		for (const user of await client.fetchUsers()) {
+			this.users._add(user.raw);
+		}
+		// Square list level: fetchMyEvents (NOTIFICATED latest only).
+		const response = await client.base.square.fetchMyEvents({ limit: 200 });
+		this.applySquareEvents(response.events, "myEvents");
+		if (response.continuationToken) {
+			this.squareContinuationToken = response.continuationToken;
+			await this.#storage?.set("cache:squareContinuation", response.continuationToken);
+		}
+	}
+
+	/** Apply a talk operation idempotently. Returns the message if any. */
+	async applyTalkOperation(event: LINETypes.Operation): Promise<TalkMessage | undefined> {
+		const revision = event.revision;
+		if (revision !== undefined && revision !== null) {
+			const rev = BigInt(revision as bigint);
+			if (this.talkRevision !== undefined && rev > this.talkRevision + 1n) {
+				// Gap: caller should resync; still apply (idempotent).
+				this.#client.emit("cache:gap", {
+					expected: this.talkRevision + 1n,
+					received: rev,
+				});
+			}
+			if (this.talkRevision === undefined || rev > this.talkRevision) {
+				this.talkRevision = rev;
+				await this.#storage?.set("cache:talkRevision", String(rev));
+			}
+		}
+		if (
+			(event.type === "SEND_MESSAGE" ||
+				event.type === "RECEIVE_MESSAGE" ||
+				event.type === "EDIT_MESSAGE" ||
+				event.type === "NOTIFIED_EDIT_MESSAGE") &&
+			event.message
+		) {
+			const raw = await this.#client.base.e2ee.decryptE2EEMessage(event.message);
+			const key = `${raw.to}:${raw.id}`;
+			const isNew = !this.messages.has(key);
+			const message = this.messages._add(raw);
+			if (isNew && event.type === "RECEIVE_MESSAGE") {
+				const chat = this.chats.get(raw.to);
+				if (chat) {
+					chat.unreadCount += 1;
+					chat.lastMessageAt = Number(raw.createdTime ?? 0);
+				}
+			}
+			await this.#evict(this.messages, raw.to);
+			return message;
+		}
+		if (
+			(event.type === "DESTROY_MESSAGE" || event.type === "NOTIFIED_DESTROY_MESSAGE") &&
+			event.message
+		) {
+			// unsend: delete event fires before storage removal (_remove order).
+			await this.messages._remove(`${event.message.to}:${event.message.id}`);
+		}
+		return undefined;
+	}
+
+	/**
+	 * Apply square events. `myEvents` is list-level (NOTIFICATED latest,
+	 * detail may be missing); `chatEvents` is the opened chat's history.
+	 */
+	applySquareEvents(
+		events: LINETypes.SquareEvent[],
+		_source: "myEvents" | "chatEvents",
+	): SquareMessage[] {
+		const out: SquareMessage[] = [];
+		for (const event of events) {
+			const payload = event.payload ?? ({} as LINETypes.SquareEventPayload);
+			if (payload.notifiedCreateSquareChatMember) {
+				const { chat } = payload.notifiedCreateSquareChatMember;
+				if (chat) this.squareChats._add(chat);
+			}
+			const squareMessage =
+				payload.notificationMessage?.squareMessage ??
+				payload.sendMessage?.squareMessage ??
+				payload.receiveMessage?.squareMessage;
+			if (squareMessage) {
+				const key = `${squareMessage.message.to}:${squareMessage.message.id}`;
+				const isNew = !this.squareMessages.has(key);
+				out.push(this.squareMessages._add(squareMessage));
+				if (isNew) {
+					const chat = this.squareChats.get(squareMessage.message.to);
+					if (chat) {
+						// NOTIFICATED and detailed delivery of the same message
+						// must not double-count unread: only first sight counts.
+						if (event.type === "NOTIFICATION_MESSAGE" || event.type === "RECEIVE_MESSAGE") {
+							chat.unreadCount += 1;
+						}
+						chat.lastMessageAt = Number(squareMessage.message.createdTime ?? 0);
+					}
+				}
+				void this.#evict(this.squareMessages, squareMessage.message.to);
+			}
+			if (payload.notifiedDestroyMessage) {
+				const d = payload.notifiedDestroyMessage;
+				void this.squareMessages._remove(`${d.squareChatMid}:${d.messageId}`);
+			}
+		}
+		return out;
+	}
+
+	async #evict<T extends { chatMid: string; createdTime: number | bigint }>(
+		manager: CachedManager<T, any>,
+		chatMid: string,
+	): Promise<void> {
+		const inChat = [...manager.cache.entries()]
+			.filter(([key]) => key.startsWith(`${chatMid}:`))
+			.map(([, m]) => m)
+			.sort((a, b) => Number(a.createdTime) - Number(b.createdTime));
+		const excess = inChat.length - this.#limit;
+		if (excess <= 0) return;
+		for (const message of inChat.slice(0, excess)) {
+			// Silent eviction: no delete event (not an unsend).
+			const key = [...manager.cache.entries()].find(([, v]) => v === message)?.[0];
+			if (key) {
+				manager.cache.delete(key);
+				const store = manager === (this.messages as unknown) ? "messages" : "squareMessages";
+				await this.#storage?.deleteRecord(store, key);
+			}
+		}
+	}
+}

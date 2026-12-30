@@ -680,16 +680,20 @@ export class SquareChat extends TypedEventEmitter<SquareChatEvents> {
 	#dispatchEvent(event: LINETypes.SquareEvent): void {
 		this.emit("event", event);
 		if (event.type === "SEND_MESSAGE" && event.payload.sendMessage) {
-			const message = new SquareMessage({
-				client: this.#client,
-				raw: event.payload.sendMessage.squareMessage,
-			});
+			const message =
+				this.#client.cache?.applySquareEvents([event], "chatEvents")[0] ??
+				new SquareMessage({
+					client: this.#client,
+					raw: event.payload.sendMessage.squareMessage,
+				});
 			this.emit("message", message);
 		} else if (event.type === "RECEIVE_MESSAGE" && event.payload.receiveMessage) {
-			const message = new SquareMessage({
-				client: this.#client,
-				raw: event.payload.receiveMessage.squareMessage,
-			});
+			const message =
+				this.#client.cache?.applySquareEvents([event], "chatEvents")[0] ??
+				new SquareMessage({
+					client: this.#client,
+					raw: event.payload.receiveMessage.squareMessage,
+				});
 			this.emit("message", message);
 			// Only text messages carry decorations: getTextDecorations() throws
 			// for stickers, images and every other content type.
