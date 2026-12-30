@@ -154,6 +154,10 @@ function makeQrClient(handlers: Record<string, QrStepHandler>) {
 		},
 		storage: {
 			get: (key: string) => Promise.resolve(stored.get(key)),
+			delete: (key: string) => {
+				stored.delete(key);
+				return Promise.resolve();
+			},
 			set: (key: string, value: unknown) => {
 				stored.set(key, value);
 				return Promise.resolve();
@@ -163,6 +167,7 @@ function makeQrClient(handlers: Record<string, QrStepHandler>) {
 			emitted.push([event, value]);
 		},
 		log: () => {},
+		obs: { clearEncryptedAccessTokens: () => {} },
 	};
 	return { calls, emitted, stored, client, login: new Login(client as unknown as BaseClient) };
 }
@@ -243,6 +248,7 @@ test("withQrCode abort after the scan does not fall through to PIN or install a 
 		qrCodeLoginV2ForSecure: () =>
 			Promise.resolve({ 1: "pem", 3: { 1: "token", 2: "refresh", 3: 0, 6: 0 } }),
 	});
+	stored.set("qrCert", "existing-cert");
 	let caught: unknown;
 	try {
 		await login.withQrCode({ signal: controller.signal });
@@ -259,7 +265,7 @@ test("withQrCode abort after the scan does not fall through to PIN or install a 
 		emitted.map(([event]) => event),
 		["qrcall"],
 	);
-	assert.equal(stored.has("qrCert"), false);
+	assert.equal(stored.get("qrCert"), "existing-cert");
 	assert.equal(stored.has("refreshToken"), false);
 });
 

@@ -85,7 +85,7 @@ test("sequence number persists via storage, pre-increments and wraps (#26)", asy
 	assert.equal(storage.store.get(`e2eeSequenceNumbers:${PEER_MID}`), "0");
 
 	storage.store.set(`e2eeSequenceNumbers:${PEER_MID}`, "not-a-number");
-	assert.equal(await make().nextE2EESequenceNumber(PEER_MID), 1n);
+	await assertRejectsWith(() => make().nextE2EESequenceNumber(PEER_MID), /corrupt/);
 
 	const e2ee = make();
 	storage.store.delete(`e2eeSequenceNumbers:${GROUP_MID}`);

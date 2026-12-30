@@ -29,6 +29,6 @@ test("registerE2EEKeyPair sends the raw 32-byte public key", async () => {
 	assert.deepEqual(keyData.length, 32);
 	assert.deepEqual(result?.keyId, 7);
 	assert.deepEqual(result?.pubKey, keyData);
-	assert.isOk(stored.has("e2eeKeys:7"));
+	assert.isOk(stored.has("e2eeKeys:u-self:7"));
 	assert.isOk(stored.has("e2eeKeys:u-self"));
 });

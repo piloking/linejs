@@ -24,6 +24,33 @@ export {
 	type ParsedEncryptedAccessToken,
 } from "./token.ts";
 
+function encodeObsPath(path: string): string {
+	return path
+		.split("/")
+		.map((seg) => encodeURIComponent(seg))
+		.join("/");
+}
+function safeFileName(name: unknown): string {
+	if (typeof name !== "string" || !name)
+		throw new InternalError("ObsError", "Missing file name in OBS metadata");
+	const base = name.split(/[\\/]/).filter(Boolean).at(-1);
+	if (!base || base === "." || base === "..")
+		throw new InternalError("ObsError", "Invalid file name in OBS metadata");
+	return base;
+}
+const EXT_MIME: Record<string, string> = {
+	jpg: "image/jpeg",
+	jpeg: "image/jpeg",
+	png: "image/png",
+	gif: "image/gif",
+	webp: "image/webp",
+	mp4: "video/mp4",
+	mov: "video/quicktime",
+	m4a: "audio/mp4",
+	mp3: "audio/mpeg",
+	pdf: "application/pdf",
+	txt: "text/plain",
+};
 export type ObjType = "image" | "gif" | "video" | "audio" | "file";
 export interface ObsMetadata {
 	status: string;
@@ -63,8 +90,8 @@ export interface ObsMetadata {
 }
 
 export class LineObs {
-	client: BaseClient;
-	prefix = "https://obs.line-apps.com/";
+	readonly client: BaseClient;
+	readonly prefix = "https://obs.line-apps.com/";
 	/**
 	 * Encrypted access tokens for OBS requests (see token.ts). Official
 	 * clients send these as x-line-access instead of the normal access
@@ -117,7 +144,13 @@ export class LineObs {
 	 */
 	async #fetchObs(url: string, init: RequestInit = {}): Promise<Response> {
 		const headers = new Headers(init.headers);
-		const isPlayback = url.includes("playback.obs");
+		let isPlayback = false;
+		try {
+			const u = new URL(url);
+			isPlayback = u.hostname.startsWith("playback.obs") || u.pathname.endsWith("/playback.obs");
+		} catch {
+			isPlayback = false;
+		}
 		const featureType: ObsFeatureType = isPlayback ? OBS_VIDEO : OBS_GENERAL;
 		let attachedToken: string | null = null;
 		if (headers.has("x-line-channeltoken")) {
@@ -126,25 +159,41 @@ export class LineObs {
 			try {
 				attachedToken = await this.encryptedTokens.get(featureType);
 				headers.set("x-line-access", attachedToken);
-				if (isPlayback) headers.set("cookie", `la=${attachedToken}`);
+				if (isPlayback) {
+					const existing = headers.get("cookie");
+					headers.set(
+						"cookie",
+						existing ? `${existing}; la=${attachedToken}` : `la=${attachedToken}`,
+					);
+				}
 			} catch {
+				// Never fall back to the normal access token on OBS.
 				attachedToken = null;
+				headers.delete("x-line-access");
 			}
 		}
 		let response = await this.client.fetch(url, { ...init, headers });
 		if (response.status === 401 && attachedToken !== null) {
+			let renewed: string;
 			try {
-				const renewed = await this.encryptedTokens.renew(featureType);
-				const retryHeaders = new Headers(headers);
-				retryHeaders.set("x-line-access", renewed);
-				if (isPlayback) retryHeaders.set("cookie", `la=${renewed}`);
-				response = await this.client.fetch(url, {
-					...init,
-					headers: retryHeaders,
-				});
+				renewed = await this.encryptedTokens.renew(featureType);
 			} catch {
-				// Renewal failed: surface the original 401.
+				return response;
 			}
+			await response.body?.cancel().catch(() => {});
+			const retryHeaders = new Headers(headers);
+			retryHeaders.set("x-line-access", renewed);
+			if (isPlayback) {
+				const existing = retryHeaders.get("cookie");
+				const kept = existing
+					? existing
+							.split(";")
+							.map((c) => c.trim())
+							.filter((c) => c && !c.startsWith("la="))
+					: [];
+				retryHeaders.set("cookie", [...kept, `la=${renewed}`].join("; "));
+			}
+			response = await this.client.fetch(url, { ...init, headers: retryHeaders });
 		}
 		return response;
 	}
@@ -167,26 +216,28 @@ export class LineObs {
 	}
 
 	/**
-	 * Gets a message image URI by appending the given message ID to the prefixSticker
+	 * Gets a message data URI
 	 * @param {string} [messageId] - The message ID to use in the URLSticker
 	 * @param {boolean} [isPreview=false] - Whether to append '/preview' to the URL.
-	 * @return {string} The getted message image
+	 * @return {string} The message URI
 	 */
 	public getMessageDataUrl(
 		messageId: string,
 		isPreview: boolean = false,
 		square: boolean = false,
 	): string {
-		return `${this.prefix}r/${square ? "g2" : "talk"}/m/${messageId}${isPreview ? "/preview" : ""}`;
+		if (!messageId) throw new InternalError("ObsError", "Missing messageId");
+		return `${this.prefix}r/${square ? "g2" : "talk"}/m/${encodeURIComponent(messageId)}${isPreview ? "/preview" : ""}`;
 	}
 
 	/**
-	 * Gets a message image URI by appending the given message ID to the prefixSticker
+	 * Gets a message data URI
 	 * @param {string} [messageId] - The message ID to use in the URLSticker
-	 * @return {string} The getted message image
+	 * @return {string} The message URI
 	 */
 	public getMessageMetadataUrl(messageId: string, square: boolean = false): string {
-		return `${this.prefix}r/${square ? "g2" : "talk"}/m/${messageId}/object_info.obs`;
+		if (!messageId) throw new InternalError("ObsError", "Missing messageId");
+		return `${this.prefix}r/${square ? "g2" : "talk"}/m/${encodeURIComponent(messageId)}/object_info.obs`;
 	}
 
 	/**
@@ -216,7 +267,9 @@ export class LineObs {
 			messageId,
 			isSquare,
 		});
-		return new File([blob], fileInfo.name, { type: blob.type });
+		return new File([blob], safeFileName(fileInfo.name), {
+			type: blob.type || fileInfo.mime || "",
+		});
 	}
 
 	/**
@@ -239,7 +292,11 @@ export class LineObs {
 				"x-line-application": this.client.request.systemType,
 			},
 		});
-		return this.#ensureOk(r, "Message metadata request failed").json();
+		const meta = await this.#ensureOk(r, "Message metadata request failed").json();
+		if (!meta || typeof meta !== "object" || typeof meta.name !== "string" || !meta.name) {
+			throw new InternalError("ObsError", "Message metadata missing name");
+		}
+		return meta as ObsMetadata;
 	}
 
 	/**
@@ -260,8 +317,13 @@ export class LineObs {
 		if (!this.client.authToken) {
 			throw new InternalError("Not setup yet", "Please call 'login()' first");
 		}
-		const ext = MimeType[data.type as keyof typeof MimeType];
-		const reqseqValue = await this.client.getReqseq("talk");
+		if (!to) throw new InternalError("ObsError", "Missing destination mid");
+		if (!data || data.size === 0) throw new InternalError("ObsError", "No data to send.");
+		if (durationMs !== undefined && (!Number.isFinite(durationMs) || durationMs < 0)) {
+			throw new InternalError("ObsError", "Invalid durationMs");
+		}
+		const ext = MimeType[(data.type || "").split(";")[0].trim().toLowerCase()] ?? "bin";
+		const reqseqValue = oid ? undefined : await this.client.getReqseq("talk");
 		const param: {
 			oid: string;
 			reqseq?: string;
@@ -280,7 +342,7 @@ export class LineObs {
 				: {
 						oid: "reqseq",
 						tomid: to,
-						reqseq: reqseqValue.toString(),
+						reqseq: String(reqseqValue),
 					}),
 		};
 		if (type === "image") {
@@ -292,7 +354,7 @@ export class LineObs {
 			// LINE uses this obs param verbatim as the displayed length (it does not
 			// recompute it from the uploaded file), so a caller-supplied real duration
 			// must be honoured; keep the historical value as the fallback.
-			param.duration = (durationMs ?? 1919).toString();
+			param.duration = String(Math.round(durationMs ?? 1919));
 		}
 		const toType: "talk" | "g2" = to[0] === "m" || to[0] === "t" ? "g2" : "talk";
 		return await this.uploadObjectForService({
@@ -312,13 +374,20 @@ export class LineObs {
 		filename?: string;
 		addHeaders?: Record<string, string>;
 	}): Promise<{ objId: string; objHash: string; headers: Headers }> {
-		this.client.log("Obs.uploadObjectForService", options);
+		if (!this.client.authToken) {
+			throw new InternalError("Not setup yet", "Please call 'login()' first");
+		}
+		this.client.log("Obs.uploadObjectForService", {
+			oType: options.oType,
+			obsPath: options.obsPath,
+			size: options.data?.size,
+		});
 		let { data, oType, obsPath, params, filename, addHeaders } = {
 			oType: "image",
 			obsPath: "myhome/h",
 			...options,
 		};
-		const obsPathFinal = `/r/${obsPath}`;
+		const obsPathFinal = `/r/${encodeObsPath(obsPath)}`;
 		oType = oType.toLowerCase();
 
 		filename = filename || globalThis.crypto.randomUUID();
@@ -347,13 +416,15 @@ export class LineObs {
 			body: data,
 		});
 
+		this.#ensureOk(response, "Object upload failed");
 		const objId = response.headers.get("x-obs-oid") ?? "";
 		const objHash = response.headers.get("x-obs-hash") ?? "";
-		this.client.log("Obs.uploadObjectForServiceResponse", {
-			objId,
-			objHash,
-			headers: response.headers.toString(),
-		});
+		if (!objId) {
+			throw new InternalError("ObsError", "Object upload failed: missing x-obs-oid", {
+				status: response.status,
+			});
+		}
+		this.client.log("Obs.uploadObjectForServiceResponse", { objId, status: response.status });
 
 		return { objId, objHash, headers: response.headers };
 	}
@@ -363,19 +434,23 @@ export class LineObs {
 		oid: string;
 		addHeaders?: Record<string, string>;
 	}): Promise<Blob> {
+		if (!this.client.authToken) {
+			throw new InternalError("Not setup yet", "Please call 'login()' first");
+		}
 		let { obsPath, oid, addHeaders } = {
 			addHeaders: {},
 			...options,
 		};
+		if (!oid) throw new InternalError("ObsError", "Missing oid");
 		if (obsPath.includes("{oid}")) {
-			obsPath = obsPath.replace("{oid}", oid);
+			obsPath = obsPath.split("{oid}").join(oid);
 		} else {
 			obsPath += "/" + oid;
 		}
 		let headers: Record<string, string> = this.client.request.getHeader("GET");
 		headers = { ...headers, ...addHeaders };
 
-		const obsPathFinal = "r/" + obsPath;
+		const obsPathFinal = "r/" + encodeObsPath(obsPath);
 		const response = await this.#fetchObs(this.prefix + obsPathFinal, {
 			method: "GET",
 			headers,
@@ -412,7 +487,13 @@ export class LineObs {
 			gif: ["emi", 1],
 		};
 
-		const ext = (filename && filename.split(".").at(-1)) || MimeType[data.type];
+		if (!data || data.size === 0) throw new InternalError("ObsError", "No data to send.");
+		if (preview && preview.size === 0) throw new InternalError("ObsError", "Empty preview data.");
+		if (!(oType in typeSet)) throw new InternalError("ObsError", `Invalid media type: ${oType}`);
+		const ext =
+			(filename && filename.split(".").at(-1)) ||
+			MimeType[(data.type || "").split(";")[0].trim().toLowerCase()] ||
+			"bin";
 
 		const serviceName = "talk";
 		const [obsNamespace, contentType] = typeSet[oType];
@@ -433,6 +514,14 @@ export class LineObs {
 		);
 		const tempId = "reqid-" + globalThis.crypto.randomUUID();
 		const mediaName = filename || "line." + ext;
+		// Encrypt (negotiation/allowed-types) before uploading so a
+		// failure here leaves no orphan OBS object.
+		const chunks = await this.client.e2ee.encryptE2EEMessage(
+			to,
+			{ keyMaterial, fileName: mediaName },
+			contentType,
+		);
+
 		// @ts-expect-error: will fix cuz typescript version change
 		const edata = new Blob([encryptedData]);
 		const { objId } = await this.uploadObjectForService({
@@ -495,12 +584,6 @@ export class LineObs {
 			});
 		}
 
-		const chunks = await this.client.e2ee.encryptE2EEMessage(
-			to,
-			{ keyMaterial, fileName: mediaName },
-			contentType,
-		);
-
 		// obs only ever sees the encrypted blob here, so it cannot read the length
 		// out of the container the way it does for a plain upload; without this
 		// LINE clients render the video as a 0:00 clip.
@@ -551,7 +634,19 @@ export class LineObs {
 		if (!chunks || !chunks.length) {
 			return null;
 		}
+		const oid = contentMetadata?.OID;
+		const sid = contentMetadata?.SID;
+		if (!oid || typeof oid !== "string")
+			throw new InternalError("ObsError", "Missing OID in contentMetadata");
+		if (!sid || typeof sid !== "string" || !/^[A-Za-z0-9_-]+$/.test(sid)) {
+			throw new InternalError("ObsError", "Invalid SID in contentMetadata");
+		}
+		if (id === undefined || id === null || id === "")
+			throw new InternalError("ObsError", "Missing message id");
 		const { keyMaterial, fileName } = await this.client.e2ee.decryptE2EEDataMessage(message);
+		if (!keyMaterial || (typeof keyMaterial !== "string" && !(keyMaterial instanceof Uint8Array)))
+			throw new InternalError("ObsError", "Missing keyMaterial in decrypted metadata");
+		const safeName = safeFileName(fileName);
 		const talkMeta = bytesToBase64(
 			utf8Encode(
 				JSON.stringify({
@@ -568,8 +663,8 @@ export class LineObs {
 			),
 		);
 		const data = await this.downloadObjectForService({
-			oid: contentMetadata.OID,
-			obsPath: "talk/" + contentMetadata.SID,
+			oid,
+			obsPath: "talk/" + sid,
 			addHeaders: { "X-Talk-Meta": talkMeta },
 		});
 		const fileData = new File(
@@ -580,7 +675,8 @@ export class LineObs {
 					keyMaterial,
 				),
 			],
-			fileName,
+			safeName,
+			{ type: EXT_MIME[safeName.split(".").at(-1)?.toLowerCase() ?? ""] ?? "" },
 		);
 		return fileData;
 	}

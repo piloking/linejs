@@ -97,14 +97,61 @@ export interface QrCodeLoginOption {
 	signal?: AbortSignal;
 }
 
+function requireString(value: unknown, name: string): string {
+	if (typeof value !== "string" || !value) {
+		throw new InternalError("LoginError", `Login response missing ${name}`);
+	}
+	return value;
+}
+function credentialMessage(sessionKey: string, email: string, password: string): string {
+	for (const [name, value] of [
+		["sessionKey", sessionKey],
+		["email", email],
+		["password", password],
+	] as const) {
+		if (!value || value.length > 255 || !/^[\x00-\x7f]*$/.test(value)) {
+			throw new InternalError("LoginError", `Invalid ${name} for RSA credential message`);
+		}
+	}
+	return (
+		String.fromCharCode(sessionKey.length) +
+		sessionKey +
+		String.fromCharCode(email.length) +
+		email +
+		String.fromCharCode(password.length) +
+		password
+	);
+}
+function isCertificateError(error: unknown): boolean {
+	const e = error as {
+		message?: string;
+		data?: { code?: string; status?: number };
+		status?: number;
+	};
+	const text = `${e?.data?.code ?? ""} ${e?.message ?? String(error)}`;
+	if (/cert/i.test(text)) return true;
+	const status = e?.data?.status ?? e?.status;
+	return status === 400 || status === 401 || status === 403 || status === 404;
+}
+function validPollParams(maxCount: unknown, intervalSec: unknown): [number, number] {
+	const count =
+		typeof maxCount === "number" && Number.isInteger(maxCount) && maxCount >= 1 && maxCount <= 100
+			? maxCount
+			: 12;
+	const interval =
+		typeof intervalSec === "number" &&
+		Number.isFinite(intervalSec) &&
+		intervalSec >= 1 &&
+		intervalSec <= 300
+			? intervalSec
+			: 30;
+	return [count, interval];
+}
+
 export class Login {
 	readonly client: BaseClient;
-	cert: string | null;
-	qrCert: string | null;
 	constructor(client: BaseClient) {
 		this.client = client;
-		this.qrCert = null;
-		this.cert = null;
 	}
 
 	/**
@@ -112,8 +159,9 @@ export class Login {
 	 *
 	 * @param {string | null} cert - The certificate to register. If null, the certificate will be cleared.
 	 */
-	public async registerCert(cert: string, email: string): Promise<void> {
-		await this.client.storage.set("cert:" + email, cert);
+	public async registerCert(cert: string | null, email: string): Promise<void> {
+		if (cert === null) await this.client.storage.delete("cert:" + email);
+		else await this.client.storage.set("cert:" + email, cert);
 	}
 
 	/**
@@ -122,7 +170,8 @@ export class Login {
 	 * @return {Promise<string | undefined>} The certificate, or undefined if it does not exist or an error occurred.
 	 */
 	public async getCert(email: string): Promise<string | undefined> {
-		return (await this.client.storage.get("cert:" + email)) as string;
+		const value = await this.client.storage.get("cert:" + email);
+		return typeof value === "string" && value ? value : undefined;
 	}
 
 	/**
@@ -130,8 +179,9 @@ export class Login {
 	 *
 	 * @param {string | null} qrCert - The certificate to register. If null, the certificate will be cleared.
 	 */
-	public async registerQrCert(qrCert: string): Promise<void> {
-		await this.client.storage.set("qrCert", qrCert);
+	public async registerQrCert(qrCert: string | null): Promise<void> {
+		if (qrCert === null) await this.client.storage.delete("qrCert");
+		else await this.client.storage.set("qrCert", qrCert);
 	}
 
 	/**
@@ -140,7 +190,8 @@ export class Login {
 	 * @return {Promise<string | undefined>} The certificate, or undefined if it does not exist or an error occurred.
 	 */
 	public async getQrCert(): Promise<string | undefined> {
-		return (await this.client.storage.get("qrCert")) as string;
+		const value = await this.client.storage.get("qrCert");
+		return typeof value === "string" && value ? value : undefined;
 	}
 
 	/**
@@ -193,27 +244,127 @@ export class Login {
 	 * // Login with email and password
 	 * await login({ email: 'user@example.com', password: 'your-password' });
 	 */
-	async login(options?: LoginOption) {
-		if (!options) {
-			await this.withQrCode();
-		} else if (options.qr) {
-			await this.withQrCode({ v3: options.v3, signal: options.signal });
-		} else if (options.authToken) {
-			const credential = parseAuthTokenInput(options.authToken);
-			this.client.emit("update:authtoken", credential.accessToken);
-			this.client.authToken = credential.accessToken;
-			if (credential.refreshToken) {
-				await this.client.storage.set("refreshToken", credential.refreshToken);
-			}
-			if (credential.expire !== undefined) {
-				await this.client.storage.set("expire", credential.expire);
-			}
-		} else if (options.email) {
-			await this.withPassword(options);
-		} else {
-			await this.withQrCode({ v3: options.v3, signal: options.signal });
+	#installToken(authToken: string): void {
+		this.client.emit("update:authtoken", authToken);
+		this.client.authToken = authToken;
+		this.client.obs?.clearEncryptedAccessTokens?.();
+	}
+	async #installAndVerify(authToken: string): Promise<void> {
+		const previous = this.client.authToken;
+		this.#installToken(authToken);
+		try {
+			await this.client.e2ee.verifyLoginKey();
+		} catch (error) {
+			this.client.authToken = previous;
+			this.client.obs?.clearEncryptedAccessTokens?.();
+			throw error;
 		}
-		await this.ready({ skipCheck: options?.skipCheck });
+	}
+	async #storeTokenInfo(tokenInfo: LooseType): Promise<string> {
+		const accessToken = requireString(tokenInfo?.accessToken ?? tokenInfo?.[1], "accessToken");
+		const refreshToken = tokenInfo?.refreshToken ?? tokenInfo?.[2];
+		if (typeof refreshToken === "string" && refreshToken) {
+			await this.client.storage.set("refreshToken", refreshToken);
+		}
+		const duration = Number(tokenInfo?.durationUntilRefreshInSec ?? tokenInfo?.[3] ?? NaN);
+		const issued = Number(tokenInfo?.tokenIssueTimeEpochSec ?? tokenInfo?.[6] ?? NaN);
+		if (Number.isFinite(duration) && Number.isFinite(issued) && duration > 0 && issued > 0) {
+			await this.client.storage.set("expire", duration + issued);
+		}
+		return accessToken;
+	}
+	#validateTokenInfo(tokenInfo: LooseType): void {
+		if (!tokenInfo || typeof tokenInfo !== "object") {
+			throw new InternalError("LoginError", "Login response missing tokenV3IssueResult");
+		}
+		requireString(tokenInfo.accessToken ?? tokenInfo[1], "accessToken");
+	}
+	async #fetchLoginJson(url: string, headers: Record<string, string>): Promise<LooseType> {
+		const res = await this.client.fetch(url, { headers, signal: AbortSignal.timeout(30_000) });
+		if (!res.ok)
+			throw new InternalError("LoginError", `Login helper request failed: HTTP ${res.status}`, {
+				status: res.status,
+			});
+		let body: LooseType;
+		try {
+			body = await res.json();
+		} catch {
+			throw new InternalError("LoginError", "Login helper response is not JSON");
+		}
+		if (!body || typeof body !== "object" || body.result === undefined || body.result === null) {
+			throw new InternalError("LoginError", "Login helper response missing result");
+		}
+		if (body.code !== undefined && body.code !== 0 && body.code !== "0") {
+			throw new InternalError("LoginError", `Login helper error code ${body.code}`);
+		}
+		return body.result;
+	}
+	async #pinFlow(
+		sqr: string,
+		maxCount: number | undefined,
+		intervalSec: number | undefined,
+		signal?: AbortSignal,
+	): Promise<void> {
+		const pinResponse = await this.createPinCode(sqr, { signal });
+		const pincode = requireString(
+			(pinResponse as LooseType).pinCode ?? (pinResponse as LooseType)[1],
+			"pinCode",
+		);
+		throwIfAborted(signal);
+		this.client.emit("pincall", pincode);
+		const verified = await this.checkPinCodeVerified(sqr, maxCount, intervalSec, { signal });
+		if (!verified) throw new InternalError("TimeoutError", "checkPinCodeVerified timed out");
+	}
+	async #verifyCertOrPin(
+		sqr: string,
+		maxCount: number | undefined,
+		intervalSec: number | undefined,
+		signal?: AbortSignal,
+	): Promise<void> {
+		const cert = await this.getQrCert();
+		if (!cert) {
+			await this.#pinFlow(sqr, maxCount, intervalSec, signal);
+			return;
+		}
+		try {
+			await this.verifyCertificate(sqr, cert, { signal });
+		} catch (error) {
+			if (signal?.aborted) throw abortReason(signal);
+			if (isAbortError(error)) throw error;
+			if (!isCertificateError(error)) throw error;
+			await this.#pinFlow(sqr, maxCount, intervalSec, signal);
+		}
+	}
+
+	async login(options?: LoginOption) {
+		const previousToken = this.client.authToken;
+		const previousProfile = this.client.profile;
+		try {
+			if (!options) {
+				await this.withQrCode();
+			} else if (options.qr) {
+				await this.withQrCode({ v3: options.v3, signal: options.signal });
+			} else if (options.authToken) {
+				const credential = parseAuthTokenInput(options.authToken);
+				this.#installToken(credential.accessToken);
+				if (credential.refreshToken) {
+					await this.client.storage.set("refreshToken", credential.refreshToken);
+				}
+				if (credential.expire !== undefined) {
+					await this.client.storage.set("expire", credential.expire);
+				}
+			} else if (options.email) {
+				await this.withPassword(options);
+			} else {
+				await this.withQrCode({ v3: options.v3, signal: options.signal });
+			}
+			await this.ready({ skipCheck: options?.skipCheck });
+		} catch (error) {
+			this.client.authToken = previousToken;
+			this.client.profile = previousProfile;
+			this.client.obs?.clearEncryptedAccessTokens?.();
+			throw error;
+		}
 	}
 	/**
 	 * Login with qrcode.
@@ -229,17 +380,17 @@ export class Login {
 		// during the flow (e.g. right after the QR scan) must not
 		// install the token or emit it.
 		throwIfAborted(signal);
-		this.client.emit("update:authtoken", authToken);
-		this.client.authToken = authToken;
-		await this.client.e2ee.verifyLoginKey();
+		await this.#installAndVerify(authToken);
 	}
 
 	public async requestSQR(options: QrCodeLoginRequestOptions = {}): Promise<string> {
 		const { signal } = options;
 		throwIfAborted(signal);
-		const { 1: sqr } = await this.createSession({ signal });
+		const { 1: sqrRaw } = await this.createSession({ signal });
+		const sqr = requireString(sqrRaw, "sessionId");
 		throwIfAborted(signal);
-		let { 1: url } = await this.createQrCode(sqr, { signal });
+		let { 1: urlRaw } = await this.createQrCode(sqr, { signal });
+		let url = requireString(urlRaw, "callbackUrl");
 		throwIfAborted(signal);
 		const [secret, secretUrl] = await this.client.e2ee.createSqrSecret();
 		url = url + secretUrl;
@@ -247,22 +398,11 @@ export class Login {
 		this.client.emit("qrcall", url);
 		if (await this.checkQrCodeVerified(sqr, undefined, undefined, { signal })) {
 			throwIfAborted(signal);
-			try {
-				await this.verifyCertificate(sqr, await this.getQrCert(), { signal });
-			} catch (error) {
-				// Cancellation is not a certificate failure: do not fall
-				// through to the PIN flow.
-				if (signal?.aborted) throw abortReason(signal);
-				if (isAbortError(error)) throw error;
-				throwIfAborted(signal);
-				const { 1: pincode } = await this.createPinCode(sqr, { signal });
-				throwIfAborted(signal);
-				this.client.emit("pincall", pincode);
-				await this.checkPinCodeVerified(sqr, undefined, undefined, { signal });
-			}
+			await this.#verifyCertOrPin(sqr, undefined, undefined, signal);
 			throwIfAborted(signal);
 			const response = await this.qrCodeLogin(sqr, true, { signal });
-			const { 1: pem, 2: authToken, 4: e2eeInfo, 5: _mid } = response;
+			const { 1: pem, 2: authTokenRaw, 4: e2eeInfo, 5: _mid } = response;
+			const authToken = requireString(authTokenRaw, "authToken");
 			throwIfAborted(signal);
 			if (pem) {
 				this.client.emit("update:qrcert", pem);
@@ -275,7 +415,8 @@ export class Login {
 			}
 			if (!e2eeKeyResult) {
 				throwIfAborted(signal);
-				await this.client.e2ee.registerE2EEKeyPair();
+				if (!(await this.client.e2ee.registerE2EEKeyPair()))
+					throw new InternalError("LoginError", "E2EE key registration failed");
 			}
 			throwIfAborted(signal);
 			return authToken;
@@ -286,20 +427,23 @@ export class Login {
 	public async requestSQR2(options: QrCodeLoginRequestOptions = {}): Promise<string> {
 		const { signal } = options;
 		throwIfAborted(signal);
-		const { 1: sqr } = await this.createSession({ signal });
+		const { 1: sqrRaw } = await this.createSession({ signal });
+		const sqr = requireString(sqrRaw, "sessionId");
 		throwIfAborted(signal);
 		const forSecure = await this.createQrCodeForSecure(sqr, { signal });
 		throwIfAborted(signal);
 		// Response shape per `oc4.i` (CreateQrCodeForSecureResponse):
 		//   1: callbackUrl, 2: longPollingMaxCount,
 		//   3: longPollingIntervalSec, 4: nonce
-		let url: string = forSecure[1];
+		let url: string = requireString(forSecure[1], "callbackUrl");
 		// Generous fallbacks: if the server omits these (older builds, or
 		// future protocol drift), we still get up to 6 minutes of total
 		// poll budget instead of immediately giving up.
-		const longPollingMaxCount: number = forSecure[2] ?? 12;
-		const longPollingIntervalSec: number = forSecure[3] ?? 30;
-		const nonce: string = forSecure[4] ?? "";
+		const [longPollingMaxCount, longPollingIntervalSec] = validPollParams(
+			forSecure[2],
+			forSecure[3],
+		);
+		const nonce: string = typeof forSecure[4] === "string" ? forSecure[4] : "";
 		this.client.log("login", {
 			method: "qr_v3",
 			longPollingMaxCount,
@@ -321,21 +465,7 @@ export class Login {
 			})
 		) {
 			throwIfAborted(signal);
-			try {
-				await this.verifyCertificate(sqr, await this.getQrCert(), { signal });
-			} catch (error) {
-				// Cancellation is not a certificate failure: do not fall
-				// through to the PIN flow.
-				if (signal?.aborted) throw abortReason(signal);
-				if (isAbortError(error)) throw error;
-				throwIfAborted(signal);
-				const { 1: pincode } = await this.createPinCode(sqr, { signal });
-				throwIfAborted(signal);
-				this.client.emit("pincall", pincode);
-				await this.checkPinCodeVerified(sqr, longPollingMaxCount, longPollingIntervalSec, {
-					signal,
-				});
-			}
+			await this.#verifyCertOrPin(sqr, longPollingMaxCount, longPollingIntervalSec, signal);
 			throwIfAborted(signal);
 			const response = await this.qrCodeLoginV2ForSecure(
 				sqr,
@@ -351,6 +481,7 @@ export class Login {
 			//   3: tokenV3IssueResult, 4: mid, 5: lastBindTimestamp,
 			//   6: metaData (map<string,string>)
 			const { 1: pem, 3: tokenInfo, 4: _mid, 6: metaData } = response;
+			this.#validateTokenInfo(tokenInfo);
 			throwIfAborted(signal);
 			if (pem) {
 				this.client.emit("update:qrcert", pem);
@@ -367,13 +498,13 @@ export class Login {
 			}
 			if (!e2eeKeyResult) {
 				throwIfAborted(signal);
-				await this.client.e2ee.registerE2EEKeyPair();
+				if (!(await this.client.e2ee.registerE2EEKeyPair()))
+					throw new InternalError("LoginError", "E2EE key registration failed");
 			}
 			throwIfAborted(signal);
-			await this.client.storage.set("refreshToken", tokenInfo[2]);
-			await this.client.storage.set("expire", tokenInfo[3] + tokenInfo[6]);
+			const accessToken = await this.#storeTokenInfo(tokenInfo);
 			throwIfAborted(signal);
-			return tokenInfo[1];
+			return accessToken;
 		}
 		throw new InternalError("TimeoutError", "checkQrCodeVerified timed out");
 	}
@@ -426,9 +557,7 @@ export class Login {
 				);
 			}
 		}
-		this.client.emit("update:authtoken", authToken);
-		this.client.authToken = authToken;
-		await this.client.e2ee.verifyLoginKey();
+		await this.#installAndVerify(authToken);
 	}
 
 	/**
@@ -451,31 +580,20 @@ export class Login {
 		constantPincode: string = "114514",
 		enableE2EE: boolean = true,
 	): Promise<string> {
-		if (constantPincode.length !== 6) {
+		if (!/^\d{6}$/.test(constantPincode)) {
 			throw new InternalError(
 				"Invalid constant pincode",
 				"The constant pincode should be 6 digits",
 			);
 		}
 
-		this.client.log("login", {
-			method: "email_v1",
-			email,
-			password: password.length,
-			enableE2EE,
-			constantPincode,
-		});
+		this.client.log("login", { method: "email", passwordLength: password.length });
 
 		const rsaKey = await this.getRSAKeyInfo();
-		const { keynm, sessionKey } = rsaKey;
+		const keynm = requireString(rsaKey.keynm, "keynm");
+		const sessionKey = requireString(rsaKey.sessionKey, "sessionKey");
 
-		const message =
-			String.fromCharCode(sessionKey.length) +
-			sessionKey +
-			String.fromCharCode(email.length) +
-			email +
-			String.fromCharCode(password.length) +
-			password;
+		const message = credentialMessage(sessionKey, email, password);
 
 		let e2eeData: Uint8Array | undefined,
 			secret: Uint8Array | undefined,
@@ -504,6 +622,7 @@ export class Login {
 		);
 
 		if (!response.authToken) {
+			requireString(response.verifier, "verifier");
 			this.client.emit("pincall", response.pinCode || constantPincode);
 			if (enableE2EE && secret) {
 				const headers = {
@@ -515,15 +634,16 @@ export class Login {
 					"x-lhm": "GET",
 					"accept-encoding": "gzip",
 				};
-				const e2eeInfo = (
-					await this.client
-						.fetch(`https://${this.client.request.endpoint}/LF1`, {
-							headers: headers,
-						})
-						.then((res) => res.json())
-				).result;
-				this.client.log("response", e2eeInfo);
-				await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo.metadata, secret);
+				const e2eeInfo = await this.#fetchLoginJson(
+					`https://${this.client.request.endpoint}/LF1`,
+					headers,
+				);
+				if (!e2eeInfo?.metadata?.publicKey || !e2eeInfo?.metadata?.encryptedKeyChain) {
+					throw new InternalError("LoginError", "E2EE login info missing metadata");
+				}
+				if (!(await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo.metadata, secret))) {
+					throw new InternalError("LoginError", "E2EE keychain could not be decoded");
+				}
 				const deviceSecret = await this.client.e2ee.encryptDeviceSecret(
 					base64ToBytes(e2eeInfo.metadata.publicKey),
 					secret,
@@ -550,28 +670,27 @@ export class Login {
 					"x-lhm": "GET",
 					"accept-encoding": "gzip",
 				};
-				const verifier = await this.client
-					.fetch(`https://${this.client.request.endpoint}/Q`, {
-						headers: headers,
-					})
-					.then((res) => res.json());
-				this.client.log("response", verifier);
+				const qResult = await this.#fetchLoginJson(
+					`https://${this.client.request.endpoint}/Q`,
+					headers,
+				);
 				response = await this.loginV2(
 					keynm,
 					encryptedMessage,
 					this.client.device,
-					verifier.result.verifier,
+					requireString(qResult?.verifier, "verifier"),
 					e2eeData,
 					cert,
 					"loginZ",
 				);
 			}
 		}
+		const authToken = requireString(response.authToken, "authToken");
 		if (response.certificate) {
 			this.client.emit("update:cert", response.certificate);
 			await this.registerCert(response.certificate, email);
 		}
-		return response.authToken;
+		return authToken;
 	}
 
 	public async requestEmailLoginV2(
@@ -579,30 +698,20 @@ export class Login {
 		password: string,
 		constantPincode: string = "114514",
 	): Promise<string> {
-		if (constantPincode.length !== 6) {
+		if (!/^\d{6}$/.test(constantPincode)) {
 			throw new InternalError(
 				"Invalid constant pincode",
 				"The constant pincode should be 6 digits",
 			);
 		}
 
-		this.client.log("login", {
-			method: "email",
-			email,
-			password: password.length,
-			constantPincode,
-		});
+		this.client.log("login", { method: "email", passwordLength: password.length });
 
 		const rsaKey = await this.getRSAKeyInfo();
-		const { keynm, sessionKey } = rsaKey;
+		const keynm = requireString(rsaKey.keynm, "keynm");
+		const sessionKey = requireString(rsaKey.sessionKey, "sessionKey");
 
-		const message =
-			String.fromCharCode(sessionKey.length) +
-			sessionKey +
-			String.fromCharCode(email.length) +
-			email +
-			String.fromCharCode(password.length) +
-			password;
+		const message = credentialMessage(sessionKey, email, password);
 
 		const [secret, secretPK] = await this.client.e2ee.createSqrSecret(true);
 		const e2eeData = await this.client.e2ee.encryptAESECB(
@@ -625,6 +734,7 @@ export class Login {
 		);
 
 		if (!response[9]) {
+			requireString(response[3], "verifier");
 			this.client.emit("pincall", constantPincode);
 			const headers = {
 				accept: "application/x-thrift",
@@ -636,15 +746,16 @@ export class Login {
 				"x-lhm": "GET",
 				"accept-encoding": "gzip",
 			};
-			const e2eeInfo = (
-				await this.client
-					.fetch(`https://${this.client.request.endpoint}/LF1`, {
-						headers: headers,
-					})
-					.then((res) => res.json())
-			).result;
-			this.client.log("response", e2eeInfo);
-			await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo.metadata, secret);
+			const e2eeInfo = await this.#fetchLoginJson(
+				`https://${this.client.request.endpoint}/LF1`,
+				headers,
+			);
+			if (!e2eeInfo?.metadata?.publicKey || !e2eeInfo?.metadata?.encryptedKeyChain) {
+				throw new InternalError("LoginError", "E2EE login info missing metadata");
+			}
+			if (!(await this.client.e2ee.decodeE2EEKeyV1(e2eeInfo.metadata, secret))) {
+				throw new InternalError("LoginError", "E2EE keychain could not be decoded");
+			}
 			const deviceSecret = await this.client.e2ee.encryptDeviceSecret(
 				base64ToBytes(e2eeInfo.metadata.publicKey),
 				secret,
@@ -661,13 +772,12 @@ export class Login {
 				"loginV2",
 			);
 		}
+		this.#validateTokenInfo(response[9]);
 		if (response[2]) {
 			this.client.emit("update:cert", response[2]);
 			await this.registerCert(response[2], email);
 		}
-		await this.client.storage.set("refreshToken", response[9][2]);
-		await this.client.storage.set("expire", response[9][3] + response[9][6]);
-		return response[9][1];
+		return await this.#storeTokenInfo(response[9]);
 	}
 
 	/**
@@ -769,6 +879,16 @@ export class Login {
 		options: QrCodeLoginRequestOptions = {},
 	): Promise<boolean> {
 		const { signal } = options;
+		if (
+			!Number.isInteger(maxCount) ||
+			maxCount < 1 ||
+			maxCount > 100 ||
+			!Number.isFinite(intervalSec) ||
+			intervalSec < 1 ||
+			intervalSec > 300
+		) {
+			throw new InternalError("LoginError", "Invalid long-polling parameters");
+		}
 		const intervalMs = intervalSec * 1000;
 		for (let i = 0; i < maxCount; i++) {
 			throwIfAborted(signal);
@@ -796,7 +916,7 @@ export class Login {
 				const msg = error instanceof Error ? error.message : String(error);
 				// Long-polling: a timed-out poll just means "no user
 				// action yet", keep looping.  Anything else is fatal.
-				if (/Timeout|timed out|status=408|status=410/i.test(msg) && i < maxCount - 1) {
+				if (/\bTimeout\b|\btimed out\b|status=(408|410)(?!\d)/i.test(msg) && i < maxCount - 1) {
 					continue;
 				}
 				throw error;
@@ -856,6 +976,16 @@ export class Login {
 		options: QrCodeLoginRequestOptions = {},
 	): Promise<boolean> {
 		const { signal } = options;
+		if (
+			!Number.isInteger(maxCount) ||
+			maxCount < 1 ||
+			maxCount > 100 ||
+			!Number.isFinite(intervalSec) ||
+			intervalSec < 1 ||
+			intervalSec > 300
+		) {
+			throw new InternalError("LoginError", "Invalid long-polling parameters");
+		}
 		const intervalMs = intervalSec * 1000;
 		for (let i = 0; i < maxCount; i++) {
 			throwIfAborted(signal);
@@ -881,7 +1011,7 @@ export class Login {
 				if (signal?.aborted) throw abortReason(signal);
 				if (isAbortError(error)) throw error;
 				const msg = error instanceof Error ? error.message : String(error);
-				if (/Timeout|timed out|status=408|status=410/i.test(msg) && i < maxCount - 1) {
+				if (/\bTimeout\b|\btimed out\b|status=(408|410)(?!\d)/i.test(msg) && i < maxCount - 1) {
 					continue;
 				}
 				throw error;
@@ -1066,15 +1196,19 @@ export class Login {
 	}): Promise<LooseType> {
 		const { verifier, publicKey, encryptedKeyChain, hashKeyChain } = opts;
 		const errorCode = opts.errorCode ?? 0;
-		const pk = publicKey as unknown as {
-			version?: number;
-			keyId?: number;
-			keyData?: Uint8Array;
-		};
+		const pk = publicKey as unknown as Record<string, LooseType>;
+		const version = pk.version ?? pk[1];
+		const keyId = pk.keyId ?? pk[2];
+		const keyData = pk.keyData ?? pk[4];
+		const createdTime = pk.createdTime ?? pk[5];
+		if (keyData !== undefined && !(keyData instanceof Uint8Array)) {
+			throw new InternalError("LoginError", "publicKey.keyData must be binary");
+		}
 		const pkTuple: import("../thrift/mod.ts").NestedArray = [];
-		if (pk.version !== undefined) pkTuple.push([8, 1, pk.version]);
-		if (pk.keyId !== undefined) pkTuple.push([8, 2, pk.keyId]);
-		if (pk.keyData !== undefined) pkTuple.push([11, 4, pk.keyData]);
+		if (version !== undefined) pkTuple.push([8, 1, version as number]);
+		if (keyId !== undefined) pkTuple.push([8, 2, keyId as number]);
+		if (keyData !== undefined) pkTuple.push([11, 4, keyData]);
+		if (createdTime !== undefined) pkTuple.push([10, 5, createdTime as number]);
 		return await this.client.request.request(
 			[
 				[11, 1, verifier],

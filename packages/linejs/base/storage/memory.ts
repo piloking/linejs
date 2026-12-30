@@ -7,20 +7,38 @@ import { BaseStorage, type Storage } from "./base.ts";
  * cloning them generically (structuredClone) would strip their
  * prototype and private fields.
  */
-function cloneValue<T>(value: T): T {
-	if (Array.isArray(value)) return value.map(cloneValue) as T;
+function cloneValue<T>(value: T, seen = new WeakMap<object, unknown>()): T {
+	if (typeof value === "object" && value !== null) {
+		const hit = seen.get(value);
+		if (hit !== undefined) return hit as T;
+	}
+	if (Array.isArray(value)) {
+		const copy: unknown[] = [];
+		seen.set(value, copy);
+		for (const item of value) copy.push(cloneValue(item, seen));
+		return copy as T;
+	}
 	if (value instanceof Uint8Array) return Uint8Array.from(value) as T;
 	if (value instanceof Map) {
-		return new Map([...value].map(([k, v]) => [cloneValue(k), cloneValue(v)])) as T;
+		const copy = new Map();
+		seen.set(value, copy);
+		for (const [k, v] of value) copy.set(cloneValue(k, seen), cloneValue(v, seen));
+		return copy as T;
 	}
-	if (value instanceof Set) return new Set([...value].map(cloneValue)) as T;
+	if (value instanceof Set) {
+		const copy = new Set();
+		seen.set(value, copy);
+		for (const item of value) copy.add(cloneValue(item, seen));
+		return copy as T;
+	}
 	if (value instanceof Date) return new Date(value.getTime()) as T;
 	if (typeof value === "object" && value !== null) {
 		const proto = Object.getPrototypeOf(value);
 		if (proto === Object.prototype || proto === null) {
-			return Object.fromEntries(
-				Object.entries(value).map(([k, v]) => [k, cloneValue(v)]),
-			) as T;
+			const copy: Record<string, unknown> = {};
+			seen.set(value, copy);
+			for (const [k, v] of Object.entries(value)) copy[k] = cloneValue(v, seen);
+			return copy as T;
 		}
 	}
 	return value;
@@ -39,9 +57,7 @@ export class MemoryStorage extends BaseStorage {
 	constructor(extendData?: Record<Storage["Key"], Storage["Value"]>) {
 		super();
 		if (extendData) {
-			this.data = new Map(
-				Object.entries(extendData).map(([k, v]) => [k, cloneValue(v)]),
-			);
+			this.data = new Map(Object.entries(extendData).map(([k, v]) => [k, cloneValue(v)]));
 		}
 	}
 
@@ -68,7 +84,9 @@ export class MemoryStorage extends BaseStorage {
 	}
 
 	public async migrate(storage: BaseStorage): Promise<void> {
-		for (const [key, value] of Object.entries(this.getAll())) {
+		const kv = this.getAll();
+		await storage.clear();
+		for (const [key, value] of Object.entries(kv)) {
 			await storage.set(key, value);
 		}
 	}

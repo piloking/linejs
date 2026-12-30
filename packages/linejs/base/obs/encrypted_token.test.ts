@@ -111,7 +111,7 @@ test("channel-token OBS requests carry no x-line-access and skip issuance", asyn
 	assert.deepEqual(requests[0].headers.get("x-line-channeltoken"), "channel-token");
 });
 
-test("issuance failure falls through with the original headers", async () => {
+test("issuance failure does not fall back to the normal token", async () => {
 	const { base, requests } = setup(
 		() => new Response("data"),
 		async () => {
@@ -123,8 +123,8 @@ test("issuance failure falls through with the original headers", async () => {
 		oid: "1",
 	});
 	assert.deepEqual(await blob.text(), "data");
-	// getHeader put the normal token there; it is left untouched.
-	assert.deepEqual(requests[0].headers.get("x-line-access"), "normal-token");
+	// The normal token must not be sent to OBS.
+	assert.deepEqual(requests[0].headers.get("x-line-access"), null);
 });
 
 test("message metadata also uses the encrypted token", async () => {
