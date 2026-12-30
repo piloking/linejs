@@ -47549,5 +47549,5 @@ export const Thrift: LooseType = {
 	},
 };
 export function parseEnum(name: string, value: number | string): string | null {
-	return (Thrift as LooseType)[name][value] ?? null;
+	return (Thrift as LooseType)[name]?.[value] ?? null;
 }

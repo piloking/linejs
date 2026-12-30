@@ -37,7 +37,8 @@ Implementation details live in
 Storage helpers are exported from `@evex-dev/linejs/storage`:
 
 ```ts
-import { FileStorage, MemoryStorage } from "@evex-dev/linejs/storage";
+import { MemoryStorage } from "@evex-dev/linejs/storage";
+import { FileStorage } from "@evex-dev/linejs/storage/file";
 
 const storage = new FileStorage("./storage.json");
 ```

@@ -17,7 +17,7 @@ No JavaScript is involved — every step is a static-HTML fetch that we parse
 with regex. Cookies are kept across requests via http.cookiejar.
 
 `.apkm` is a signed zip; we extract base.apk + split_config.*.apk so the rest
-of the tooling (jadx, apktool, decompile.py) operates on real APKs.
+of the tooling (jadx, apktool, decompile.ts) operates on real APKs.
 
 Usage:
     python scripts/fetch_line_apk.py                            # latest, arm64-v8a
