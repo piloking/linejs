@@ -36,7 +36,7 @@ from the beginning.
 You can use `FileStorage` there.
 
 ```ts
-import { FileStorage } from "@evex-dev/linejs/storage";
+import { FileStorage } from "@evex-dev/linejs/storage/file";
 
 const client = await loginWithPassword(
 	{

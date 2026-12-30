@@ -7,6 +7,8 @@
 /** Source identifier for the Agent I invocation.  Matches the
  *  values in LINE Android's `ni4.d$a` enum: each maps to the tab the
  *  user opened Agent I from. */
+import { parseSseBlocks } from "./sse.ts";
+
 export type AgentISource = "chattab_searchbar" | "hometab_searchbar" | "newstab_searchbar";
 
 export type AgentRole = "user" | "assistant";
@@ -134,7 +136,26 @@ export class AgentIClient {
 			contents: [{ type: "text", text: userText }],
 		};
 		this.#history.push(turn);
+		let completed = false;
+		try {
+			yield* this.#chatTurn(turn, extra, () => {
+				completed = true;
+			});
+		} finally {
+			// A failed or abandoned turn must not leave a dangling user
+			// message that the next call would duplicate.
+			if (!completed) {
+				const index = this.#history.indexOf(turn);
+				if (index !== -1) this.#history.splice(index, 1);
+			}
+		}
+	}
 
+	async *#chatTurn(
+		turn: ChatMessage,
+		extra: { logid?: string; qId?: string } | undefined,
+		onComplete: () => void,
+	): AsyncGenerator<AgentIChunk> {
 		const body = {
 			chats: this.#history,
 			context: {
@@ -157,6 +178,9 @@ export class AgentIClient {
 				fetch: this.#opts.fetch,
 				source: this.#opts.source,
 			});
+			if (!this.#opts.cookie) {
+				throw new Error("Agent I: could not mint anonymous Yahoo cookies");
+			}
 		}
 		const res = await this.#opts.fetch(this.#opts.endpoint, {
 			method: "POST",
@@ -187,6 +211,7 @@ export class AgentIClient {
 			if (chunk.text) assistantText.push(chunk.text);
 			yield chunk;
 		}
+		onComplete();
 		if (assistantText.length) {
 			this.#history.push({
 				id: randomId32(),
@@ -208,12 +233,17 @@ export class AgentIClient {
 			source: opts.source ?? "chattab_searchbar",
 		});
 		const res = await f(url, { method: "GET", redirect: "manual" });
-		const setCookie = res.headers.get("set-cookie") ?? "";
-		// Quick parse — each cookie pair before the first `;` per
-		// Set-Cookie line.  We don't care about expiry/path here.
-		return setCookie
-			.split(/,(?=\s*\w+=)/)
-			.map((c) => c.split(";")[0].trim())
+		if (res.status >= 400) {
+			throw new Error(`Agent I: cookie mint failed: ${res.status} ${res.statusText}`);
+		}
+		const headers = res.headers as Headers & { getSetCookie?: () => string[] };
+		const lines =
+			typeof headers.getSetCookie === "function"
+				? headers.getSetCookie()
+				: (res.headers.get("set-cookie") ?? "").split(/,(?=\s*[\w-]+\s*=)/);
+		return lines
+			.flatMap((line) => line.split(/,(?=\s*[\w-]+\s*=)/))
+			.map((c) => c.split(";")[0]!.trim())
 			.filter(Boolean)
 			.join("; ");
 	}
@@ -225,66 +255,25 @@ export class AgentIClient {
 
 	/** Read-only view of the conversation history (latest last). */
 	get history(): readonly ChatMessage[] {
-		return this.#history;
+		return this.#history.map((message) => ({
+			...message,
+			contents: message.contents.map((content) => ({ ...content })),
+		}));
 	}
 }
 
 async function* parseSseStream(stream: ReadableStream<Uint8Array>): AsyncGenerator<AgentIChunk> {
-	const reader = stream
-		.pipeThrough(
-			new TextDecoderStream() as unknown as ReadableWritablePair<
-				string,
-				Uint8Array<ArrayBufferLike>
-			>,
-		)
-		.getReader();
-	let buffer = "";
-	try {
-		while (true) {
-			const { value, done } = await reader.read();
-			if (done) break;
-			buffer += value;
-			let idx: number;
-			// SSE event boundary is a blank line ("\n\n").
-			while ((idx = buffer.indexOf("\n\n")) !== -1) {
-				const raw = buffer.slice(0, idx);
-				buffer = buffer.slice(idx + 2);
-				const event = parseSseEvent(raw);
-				if (event) yield event;
+	for await (const block of parseSseBlocks(stream)) {
+		let data: unknown = block.data;
+		if (block.data.startsWith("{") || block.data.startsWith("[")) {
+			try {
+				data = JSON.parse(block.data);
+			} catch {
+				/* keep raw string */
 			}
 		}
-		if (buffer.trim().length) {
-			const event = parseSseEvent(buffer);
-			if (event) yield event;
-		}
-	} finally {
-		reader.releaseLock();
+		yield { event: block.event, data, text: extractText(data) };
 	}
-}
-
-function parseSseEvent(raw: string): AgentIChunk | null {
-	let eventName: string | undefined;
-	const dataLines: string[] = [];
-	for (const line of raw.split("\n")) {
-		if (line.startsWith(":")) continue; // comment
-		if (line.startsWith("event:")) eventName = line.slice(6).trim();
-		else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-	}
-	if (!dataLines.length) return null;
-	const dataStr = dataLines.join("\n");
-	let data: unknown = dataStr;
-	if (dataStr.startsWith("{") || dataStr.startsWith("[")) {
-		try {
-			data = JSON.parse(dataStr);
-		} catch {
-			/* keep raw string */
-		}
-	}
-	return {
-		event: eventName,
-		data,
-		text: extractText(data),
-	};
 }
 
 function extractText(data: unknown): string | null {

@@ -78,7 +78,7 @@ listener **before login**, since login itself can rotate the token:
 ```ts
 import { Client } from "@evex-dev/linejs";
 import { BaseClient } from "@evex-dev/linejs/base";
-import { FileStorage } from "@evex-dev/linejs/storage";
+import { FileStorage } from "@evex-dev/linejs/storage/file";
 
 const storage = new FileStorage("./session.json");
 const TOKEN_KEY = "userAuthToken";

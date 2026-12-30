@@ -71,3 +71,35 @@ test("newBranch starts with RFC 3261 magic cookie", () => {
 	const b = newBranch();
 	assert.deepEqual(b.startsWith("z9hG4bK"), true);
 });
+
+test("parseSip canonicalizes case, unfolds, combines duplicates, honors Content-Length", () => {
+	const bytes = new TextEncoder().encode(
+		"SIP/2.0 200 OK\r\nvia: SIP/2.0/UDP a\r\nVia: SIP/2.0/UDP b\r\n" +
+		"X-Custom: one\r\n\ttwo\r\ncontent-length: 3\r\n\r\nabcEXTRA",
+	);
+	const parsed = parseSip(bytes);
+	assert.deepEqual(parsed.headers["Via"], "SIP/2.0/UDP a, SIP/2.0/UDP b");
+	assert.deepEqual(parsed.headers["X-Custom"], "one two");
+	assert.deepEqual(parsed.body, "abc");
+});
+
+test("digestResponse supports SHA-256 and picks auth from qop list", async () => {
+	const h = await digestResponse({
+		username: "u", password: "p", realm: "r", nonce: "n",
+		uri: "sip:x", method: "REGISTER",
+		qop: "auth-int,auth", algorithm: "SHA-256",
+	});
+	assert.isOk(h.includes("qop=auth"));
+	assert.isOk(h.includes("algorithm=SHA-256"));
+	await assertRejectsDigest();
+	async function assertRejectsDigest() {
+		let threw = false;
+		try {
+			await digestResponse({
+				username: "u", password: "p", realm: "r", nonce: "n",
+				uri: "sip:x", method: "REGISTER", algorithm: "AKAv1-MD5",
+			});
+		} catch { threw = true; }
+		assert.isOk(threw);
+	}
+});

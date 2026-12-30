@@ -1,5 +1,7 @@
 # linejs をブラウザ標準 API だけで書く研究
 
+> 履歴記録: 本書は作業当時の記録であり、現行手順ではない。現行手順は scripts/apk/README.md 等を参照。
+
 `browser-standard` ブランチでの研究記録。目的は、polyfill ライブラリに
 頼らず、ブラウザ標準 API（`Uint8Array` / `TextEncoder` / `TextDecoder` /
 WebCrypto / `fetch` / IndexedDB 等）と、標準に無いものの内製実装（純

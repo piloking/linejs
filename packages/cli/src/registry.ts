@@ -92,6 +92,3 @@ export function resolveCommandTokens(tokens: readonly string[]): CommandResoluti
 	};
 }
 
-export function findCommandByName(name: string): CommandSpec | undefined {
-	return allCommands.find((command) => command.name === name);
-}

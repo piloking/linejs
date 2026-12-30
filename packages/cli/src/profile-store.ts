@@ -5,7 +5,13 @@ import { CliError } from "./errors.ts";
 import { serialize } from "./output.ts";
 import { linejsHome } from "./paths.ts";
 
-export type StorageValue = string | number | boolean | null | Record<string, unknown>;
+export type StorageValue =
+	| string
+	| number
+	| boolean
+	| null
+	| StorageValue[]
+	| { [key: string]: StorageValue };
 
 export const PROFILE_VERSION = 1;
 
@@ -148,7 +154,11 @@ export class ProfileStore {
 			const temporary = join(directory, `.${this.name}.${process.pid}.${randomUUID()}.tmp`);
 			await writeFile(temporary, `${snapshot}\n`, { encoding: "utf8", mode: 0o600 });
 			await rename(temporary, this.path);
-			await chmod(this.path, 0o600).catch(() => {});
+			// chmod is best-effort on Windows; elsewhere a failure means the
+			// profile (with auth token) may be world-readable, so surface it.
+			await chmod(this.path, 0o600).catch((error) => {
+				if (process.platform !== "win32") throw error;
+			});
 		});
 		this.#chain = run.catch((error) => {
 			this.#lastError = error;

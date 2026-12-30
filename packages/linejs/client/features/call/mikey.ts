@@ -61,6 +61,12 @@ export async function buildMikeyPke(opts: MikeyPkeOpts): Promise<Uint8Array> {
 	if (opts.tgk.length !== 30) {
 		throw new Error("MIKEY-PKE: tgk must be 30 bytes (16-byte key + 14-byte salt)");
 	}
+	if (opts.envelopeKey && opts.envelopeKey.length !== 16) {
+		throw new Error("MIKEY-PKE: envelopeKey must be 16 bytes");
+	}
+	if (opts.rand && (opts.rand.length === 0 || opts.rand.length > 255)) {
+		throw new Error("MIKEY-PKE: rand must be 1-255 bytes");
+	}
 	const envKey = opts.envelopeKey ?? randomBytes(16);
 	const rand = opts.rand ?? randomBytes(16);
 	const csbId = opts.csbId ?? new DataView(randomBytes(4).buffer).getUint32(0);
@@ -234,7 +240,13 @@ async function hmacSha1(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> 
 	return new Uint8Array(h.digest());
 }
 
-/** MIKEY-1 PRF (RFC 3830 §4.1.4). Simplified: HKDF-SHA1-style key derive. */
+/**
+ * Key derivation. NOTE: this is NOT the RFC 3830 MIKEY-1 PRF — it is a
+ * simplified HMAC-SHA1 derive. Whether LINE's peer accepts it (or
+ * requires the real PRF) is unverified against a capture; do not
+ * "fix" to the RFC form without interop evidence, and do not claim
+ * RFC compliance. KEMAC also omits the SP payload.
+ */
 async function deriveMikeyKey(
 	envKey: Uint8Array,
 	csbId: number,
@@ -277,7 +289,8 @@ export function mikeyToBase64(msg: Uint8Array): string {
 }
 
 export function mikeyFromBase64(s: string): Uint8Array {
-	const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+	const normalized = s.replace(/\s/g, "").replace(/-/g, "+").replace(/_/g, "/");
+	const bin = atob(normalized + "=".repeat((4 - (normalized.length % 4)) % 4));
 	const out = new Uint8Array(bin.length);
 	for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
 	return out;
@@ -294,55 +307,79 @@ export interface MikeyParsed {
 	ntpTimestamp?: bigint;
 	pkeBody?: Uint8Array;
 	kemacEncrypted?: Uint8Array;
+	kemacMac?: Uint8Array;
+	/** Message bytes covered by the KEMAC MAC (all but the MAC). */
+	macInput?: Uint8Array;
 }
 
 export function parseMikey(buf: Uint8Array): MikeyParsed {
 	if (buf.length < 10) throw new Error("MIKEY: too short");
+	const need = (off: number, len: number) => {
+		if (off + len > buf.length) throw new Error("MIKEY: truncated payload");
+	};
 	const out: MikeyParsed = {
-		version: buf[0],
-		dataType: buf[1],
+		version: buf[0]!,
+		dataType: buf[1]!,
 		csbId: readU32(buf, 4),
 	};
+	// NOTE: HDR CS_ID_map_info is assumed empty (as our encoder emits).
+	// A peer sending SRTP-ID map entries would misalign this parser;
+	// unverified against a capture.
 	let off = 10;
-	let next = buf[2];
+	let next = buf[2]!;
 	while (off < buf.length && next !== PT_LAST) {
-		const startNext = buf[off]; // first byte of payload = next_payload of THIS one
+		need(off, 1);
+		const startNext = buf[off]!;
 		switch (next) {
 			case PT_T: {
-				const ts = new DataView(buf.buffer, buf.byteOffset + off + 2, 8).getBigUint64(0, false);
-				out.ntpTimestamp = ts;
+				need(off, 10);
+				out.ntpTimestamp = new DataView(
+					buf.buffer,
+					buf.byteOffset + off + 2,
+					8,
+				).getBigUint64(0, false);
 				off += 10;
 				break;
 			}
 			case PT_RAND: {
-				const len = buf[off + 1];
+				need(off, 2);
+				const len = buf[off + 1]!;
+				need(off + 2, len);
 				out.rand = buf.subarray(off + 2, off + 2 + len);
 				off += 2 + len;
 				break;
 			}
 			case PT_PKE: {
+				need(off, 3);
 				const len = readU16(buf, off + 1) & 0x3fff;
+				need(off + 3, len);
 				out.pkeBody = buf.subarray(off + 3, off + 3 + len);
 				off += 3 + len;
 				break;
 			}
 			case PT_KEMAC: {
+				need(off, 4);
 				const encrLen = readU16(buf, off + 2);
+				need(off + 4, encrLen + 1 + 20);
 				out.kemacEncrypted = buf.subarray(off + 4, off + 4 + encrLen);
-				// skip past mac_alg byte and the MAC itself
+				const macAlg = buf[off + 4 + encrLen]!;
+				if (macAlg !== MAC_HMAC_SHA1_160) {
+					throw new Error(`MIKEY: unsupported KEMAC MAC alg ${macAlg}`);
+				}
+				out.kemacMac = buf.subarray(off + 5 + encrLen, off + 5 + encrLen + 20);
+				out.macInput = buf.subarray(0, off + 5 + encrLen);
 				off = buf.length;
 				break;
 			}
 			case PT_ID: {
+				need(off, 4);
 				const idLen = readU16(buf, off + 2);
+				need(off + 4, idLen);
 				off += 4 + idLen;
 				break;
 			}
-			default: {
-				// unknown — bail
-				off = buf.length;
-				break;
-			}
+			default:
+				throw new Error(`MIKEY: unknown payload type ${next}`);
 		}
 		next = startNext;
 	}

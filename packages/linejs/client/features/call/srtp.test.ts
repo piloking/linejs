@@ -130,3 +130,40 @@ test("srtpDecrypt rejects tampered tag", async () => {
 	enc[enc.length - 1] ^= 0xff;
 	await assertRejects(() => srtpDecrypt(ctx, enc), Error, "auth tag mismatch");
 });
+
+test("SRTP ROC survives sequence wrap in both directions, incl. reorder", async () => {
+	const keying = new Uint8Array(SRTP_KEYING_LEN).fill(3);
+	const send = await deriveSrtpContext(keying);
+	const recv = await deriveSrtpContext(keying);
+	const seqs = [0xfffe, 0xffff, 0x0000, 0x0001];
+	const wires: Uint8Array[] = [];
+	for (const seq of seqs) {
+		wires.push(await srtpEncrypt(send, buildRtp({
+			payloadType: 96, seq, timestamp: seq, ssrc: 42,
+			payload: new Uint8Array([seq >> 8, seq & 0xff]),
+		})));
+	}
+	// Establish state pre-wrap, then post-wrap, then a late pre-wrap packet.
+	for (const i of [0, 2, 3, 1]) {
+		const plain = parseRtp(await srtpDecrypt(recv, wires[i]));
+		assert.deepEqual(plain.seq, seqs[i]);
+		assert.deepEqual(Array.from(plain.payload), [seqs[i] >> 8, seqs[i] & 0xff]);
+	}
+	assert.deepEqual(recv.recvStates.get(42)?.roc, 1);
+	assert.deepEqual(send.sendStates.get(42)?.roc, 1);
+});
+
+test("SRTP sender retransmission does not double-advance ROC", async () => {
+	const keying = new Uint8Array(SRTP_KEYING_LEN).fill(4);
+	const send = await deriveSrtpContext(keying);
+	const recv = await deriveSrtpContext(keying);
+	const mk = (seq: number) => buildRtp({
+		payloadType: 96, seq, timestamp: seq, ssrc: 7, payload: new Uint8Array([1]),
+	});
+	await srtpDecrypt(recv, await srtpEncrypt(send, mk(0xffff)));
+	await srtpDecrypt(recv, await srtpEncrypt(send, mk(0x0000)));
+	// Retransmit of the pre-wrap packet must still use ROC 0.
+	const again = await srtpEncrypt(send, mk(0xffff));
+	assert.deepEqual(parseRtp(await srtpDecrypt(recv, again)).seq, 0xffff);
+	assert.deepEqual(send.sendStates.get(7)?.roc, 1);
+});

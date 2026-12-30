@@ -26,6 +26,11 @@ function asString(value: unknown): string | undefined {
 function asTime(value: unknown): string | undefined {
 	if (typeof value === "number" && Number.isFinite(value)) return new Date(value).toISOString();
 	if (typeof value === "string") {
+		// i64 createdTime serializes as a decimal string (epoch ms).
+		if (/^-?\d+$/.test(value)) {
+			const epoch = Number(value);
+			if (Number.isFinite(epoch)) return new Date(epoch).toISOString();
+		}
 		const parsed = new Date(value);
 		if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
 	}

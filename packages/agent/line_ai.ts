@@ -1,3 +1,4 @@
+import { parseSseBlocks } from "./sse.ts";
 // Native LINE AI ("Agent i" home-tab) REST client.
 // All endpoints/methods/bodies pinned from LINE Android 26.6.2 smali
 // (smali_classes8/fk2/*, de8/c). Live-verified against
@@ -182,10 +183,7 @@ export class LineAiClient {
 			headers: this.#headers(extra),
 			body,
 		});
-		return await this.#wrap(res);
-	}
-	async #wrap(res: Response): Promise<LineAiResponse> {
-		return wrapResponse(res);
+		return await wrapResponse(res);
 	}
 }
 
@@ -213,48 +211,15 @@ async function wrapResponse(res: Response): Promise<LineAiResponse> {
 async function* parseSseStream(
 	stream: ReadableStream<Uint8Array>,
 ): AsyncGenerator<LineAiQueryChunk> {
-	const reader = stream
-		.pipeThrough(
-			new TextDecoderStream() as unknown as ReadableWritablePair<
-				string,
-				Uint8Array<ArrayBufferLike>
-			>,
-		)
-		.getReader();
-	let buffer = "";
-	try {
-		while (true) {
-			const { value, done } = await reader.read();
-			if (done) break;
-			buffer += value;
-			let nl: number;
-			while ((nl = buffer.indexOf("\n\n")) !== -1) {
-				const block = buffer.slice(0, nl);
-				buffer = buffer.slice(nl + 2);
-				yield parseSseBlock(block);
+	for await (const block of parseSseBlocks(stream)) {
+		let data: unknown = block.data;
+		if (block.data) {
+			try {
+				data = JSON.parse(block.data);
+			} catch {
+				/* keep raw */
 			}
 		}
-		if (buffer.trim().length) yield parseSseBlock(buffer);
-	} finally {
-		reader.releaseLock();
+		yield { event: block.event, data };
 	}
-}
-
-function parseSseBlock(block: string): LineAiQueryChunk {
-	let event: string | undefined;
-	const dataLines: string[] = [];
-	for (const line of block.split("\n")) {
-		if (line.startsWith("event:")) event = line.slice(6).trim();
-		else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
-	}
-	const raw = dataLines.join("\n");
-	let data: unknown = raw;
-	if (raw) {
-		try {
-			data = JSON.parse(raw);
-		} catch {
-			/* keep raw */
-		}
-	}
-	return { event, data };
 }

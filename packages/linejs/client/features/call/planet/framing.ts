@@ -16,13 +16,14 @@
  * with a fixed mapping derived from the ARM64 instruction sequence.
  *
  * The fixed header packs (type, flags, length, sequence) into 4 wire bytes
- * big-endian, with field masks pulled from .rodata at va 0x2faf70/0x2faf80:
+ * big-endian (see makeFixedHdr for the mask-verified layout):
  *
- *   bits 0..1  : 2-bit type    (mask 0x0c on the BE word after rev)
- *   bit  2     : flag A         (mask 0x10)
- *   bits 3..13 : 11-bit length  (mask 0xffe0, value = (w >> 5) & 0x7ff)
- *   bit  14    : flag B         (mask 0x00010000)
- *   bits 15..31: 17-bit sequence (the 01d5/01d6/... transaction counter)
+ *   bits 28..29: 2-bit type
+ *   bit  27    : flag A
+ *   bits 16..26: 11-bit length
+ *   bit  15    : flag B
+ *   bits 0..14 : 15-bit sequence (the 01d5/01d6/... transaction counter)
+ *   bits 30..31: always zero
  */
 
 /**
@@ -39,7 +40,10 @@
  *   strh w8, [x0]
  */
 export function makeChunkHdr(logical: number): number {
-	const w8 = logical & 0xffff;
+	if (!Number.isInteger(logical) || logical < 0 || logical > 0xffff) {
+		throw new Error(`makeChunkHdr: logical out of range: ${logical}`);
+	}
+	const w8 = logical;
 	const w9a = ((w8 << 7) & 0x800) >>> 0;
 	const w9 = (w9a | ((w8 << 12) >>> 0)) >>> 0;
 	const w8b = (w9 | (w8 >>> 5)) >>> 0;
@@ -68,7 +72,10 @@ export function makeChunkHdr(logical: number): number {
 export function parseChunkHdr(wire: number): number {
 	// w1 = wire (16-bit but in 32-bit register, upper bits zero)
 	// rev reverses 4 bytes; if upper bits are zero we get wire-bytes shifted to top
-	const w1 = wire & 0xffff;
+	if (!Number.isInteger(wire) || wire < 0 || wire > 0xffff) {
+		throw new Error(`parseChunkHdr: wire out of range: ${wire}`);
+	}
+	const w1 = wire;
 	const w8a = (((w1 & 0xff) << 24) | ((w1 & 0xff00) << 8)) >>> 0;
 	let w9 = (w8a >>> 0x17) & 0x10;
 	// bfxil w9, w8, #0x1c, #4 — extract bits 28..31 of w8 into bits 0..3 of w9,
@@ -102,11 +109,20 @@ export interface PlanetFixedHdr {
  * remainder (bits 0-14): sequence high bits + carry
  */
 export function makeFixedHdr(hdr: PlanetFixedHdr): Uint8Array {
-	const t = (hdr.type & 0x3) << 28;
+	for (const [name, value, max] of [
+		["type", hdr.type, 0x3],
+		["length", hdr.length, 0x7ff],
+		["sequence", hdr.sequence, 0x7fff],
+	] as const) {
+		if (!Number.isInteger(value) || value < 0 || value > max) {
+			throw new Error(`makeFixedHdr: ${name} out of range: ${value}`);
+		}
+	}
+	const t = hdr.type << 28;
 	const fa = hdr.flagA ? 0x08000000 : 0;
-	const len = (hdr.length & 0x7ff) << 16;
+	const len = hdr.length << 16;
 	const fb = hdr.flagB ? 0x00008000 : 0;
-	const seq = hdr.sequence & 0x7fff;
+	const seq = hdr.sequence;
 	const word = (t | fa | len | fb | seq) >>> 0;
 	const out = new Uint8Array(4);
 	// store big-endian (rev w8 + str w8 → wire is BE of the value)

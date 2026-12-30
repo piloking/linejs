@@ -28,8 +28,10 @@ export function mimeFromFilename(filename: string): string {
 	return MIME_BY_EXTENSION[extname(filename).toLowerCase()] ?? "application/octet-stream";
 }
 
-export function resolveInputPath(path: string, cwd: string): string {
-	return path === "-" ? "-" : resolve(cwd, path);
+
+export function extensionForMime(type: string): string {
+	const entry = Object.entries(MIME_BY_EXTENSION).find(([, mime]) => mime === type);
+	return entry ? entry[0].slice(1) : "bin";
 }
 
 export async function readTextInput(

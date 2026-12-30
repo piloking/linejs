@@ -81,3 +81,15 @@ test("splits leading global options from the command", () => {
 	assert.deepEqual(rest, ["chats", "list"]);
 	assert.throws(() => splitLeadingGlobalOptions(["--nope", "chats"]), UsageError);
 });
+
+test("applies OptionSpec defaults when the option is absent", () => {
+	const specs: OptionSpec[] = [
+		{ name: "save", type: "boolean", description: "", default: true },
+		{ name: "limit", type: "number", description: "", default: 20 },
+	];
+	assert.deepEqual(parseOptions([], specs).options, { save: true, limit: 20 });
+	assert.deepEqual(parseOptions(["--no-save", "--limit", "5"], specs).options, {
+		save: false,
+		limit: 5,
+	});
+});

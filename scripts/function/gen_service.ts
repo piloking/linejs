@@ -1,113 +1,114 @@
+/**
+ * Generate per-service method snippets (`<Service>.txt`, gitignored)
+ * from a CHRLINE checkout's Python service files.
+ *
+ * Usage: node scripts/function/gen_service.ts [--chrline <path>]
+ * The CHRLINE root defaults to $CHRLINE_ROOT or ../../../_CHRLINE
+ * relative to this script. Output goes next to this script regardless
+ * of cwd. Snippets assume `LINEStruct`, `LINETypes`, and
+ * `this.client` / `this.protocolType` / `this.requestPath` in scope.
+ */
 import { readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Thrift } from "../../packages/types/thrift.ts";
 
-const used: string[] = [];
+const scriptDir = dirname(fileURLToPath(import.meta.url));
 
-function getFunctions(input: string) {
-	const functions: string[] = [];
-	const fReg = /"(?<name>.*?)"/g;
-	const fReg2 = /'(?<name>.*?)'/g;
+/** Strip Python comments and docstrings so quoted names inside them
+ *  are not mistaken for RPC method names. */
+export function stripPythonNoise(input: string): string {
+	return input
+		.replace(/"""[\s\S]*?"""|'''[\s\S]*?'''/g, "")
+		.split("\n")
+		.map((line) => {
+			const hash = line.indexOf("#");
+			return hash === -1 ? line : line.slice(0, hash);
+		})
+		.join("\n");
+}
+
+export function extractMethodNames(input: string): { square: boolean; names: string[] } {
 	const square =
 		input.includes("class SquareLiveTalkService(BaseService):") ||
 		input.includes("class SquareService(BaseService):");
-	while (true) {
-		const result = fReg.exec(input);
-		if (!(result && result.groups)) {
-			break;
-		}
-		const fn = f(result.groups.name, square);
-		if (fn) {
-			used.push((square ? "SquareService_" + result.groups.name : result.groups.name) + "_args");
-			functions.push(fn);
-		}
+	const names: string[] = [];
+	const seen = new Set<string>();
+	// Single scan over both quote styles keeps source order and dedupes.
+	for (const match of stripPythonNoise(input).matchAll(/"([A-Za-z_]\w*)"|'([A-Za-z_]\w*)'/g)) {
+		const name = match[1] ?? match[2]!;
+		const schemaName = square ? `SquareService_${name}` : name;
+		if (!Thrift[`${schemaName}_args`] || seen.has(name)) continue;
+		seen.add(name);
+		names.push(name);
 	}
-	while (true) {
-		const result = fReg2.exec(input);
-		if (!(result && result.groups)) {
-			break;
-		}
-		const fn = f(result.groups.name, square);
-		if (fn) {
-			used.push((square ? "SquareService_" + result.groups.name : result.groups.name) + "_args");
-			functions.push(fn);
-		}
-	}
-	return functions;
+	return { square, names };
 }
 
-function f(name: string, square = false) {
-	const fname = name;
-	if (square) {
-		name = "SquareService_" + name;
-	}
-	if (!Thrift[name + "_args"]) {
-		return;
-	}
-	return `async ${fname}(
-        ...param: Parameters<typeof LINEStruct.${name}_args>
-    ): Promise<${
-			Thrift[name + "_result"] &&
-			(Thrift[name + "_result"] as any[]).find((e) => e.name === "success")
-				? `LINETypes.${name}_result["success"]`
-				: "void"
-		}> {
+function snippet(name: string, square: boolean): string {
+	const schemaName = square ? `SquareService_${name}` : name;
+	const hasSuccess =
+		Array.isArray(Thrift[`${schemaName}_result`]) &&
+		(Thrift[`${schemaName}_result`] as { name: string }[]).some((e) => e.name === "success");
+	return `async ${name}(
+        ...param: Parameters<typeof LINEStruct.${schemaName}_args>
+    ): Promise<${hasSuccess ? `LINETypes.${schemaName}_result["success"]` : "void"}> {
         return await this.client.request.request(
-            LINEStruct.${name}_args(...param),
-            "${fname}",
+            LINEStruct.${schemaName}_args(...param),
+            "${name}",
             this.protocolType,
             true,
             this.requestPath,
         );
     }`;
 }
-const service = [
-	"AccessTokenRefreshService",
-	"AccountAuthFactorEapConnectService",
-	"AuthService",
-	"BotExternalService",
-	"BuddyService",
-	"CallService",
-	"ChannelService",
-	"ChatAppService",
-	"CoinService",
-	"DeviceAttestationService",
-	"E2EEKeyBackupService",
-	"HomeSafetyCheckService",
-	"InterlockService",
-	"LiffService",
-	"LoginService",
-	"MultiProfileService",
-	"OaChatService",
-	"OaMembershipService",
-	"PremiumFontService",
-	"PrimaryAccountInitService",
-	"PrimaryAccountSmartSwitchRestorePreparationService",
-	"PrimaryQrCodeMigrationLongPollingService",
-	"PrimaryQrCodeMigrationPreparationService",
-	"PwlessPrimaryRegistrationService",
-	"RelationService",
-	"SearchService",
-	"SecondaryPwlessLoginPermitNoticeService",
-	"SecondaryPwlessLoginService",
-	"SettingsService",
-	"ShopAuthService",
-	"ShopCollectionService",
-	"ShopService",
-	"SquareBotService",
-	"SquareLiveTalkService",
-	"SquareService",
-	"TalkService",
-];
-for (const s of service) {
-	const functions = getFunctions(
-		await readFile(`../../../_CHRLINE/CHRLINE/services/${s}.py`, "utf8"),
-	);
-	if (functions.length) {
-		await writeFile(`${s}.txt`, functions.join("\n\n"));
+
+const EXTRA_SERVICES = ["InterlockService", "LoginService", "SearchService"];
+
+export async function main(argv: string[]): Promise<void> {
+	let chrline = process.env.CHRLINE_ROOT;
+	for (let i = 0; i < argv.length; i++) {
+		if (argv[i] === "--chrline") {
+			chrline = argv[++i];
+			if (!chrline) throw new Error("--chrline needs a path");
+		} else {
+			throw new Error(`unknown arg: ${argv[i]}`);
+		}
+	}
+	const chrlineRoot = resolve(scriptDir, chrline ?? "../../../_CHRLINE");
+	const manifest = JSON.parse(
+		await readFile(resolve(scriptDir, "../services/endpoints.json"), "utf8"),
+	) as Record<string, unknown>;
+	const services = [...Object.keys(manifest), ...EXTRA_SERVICES];
+
+	// Read everything first: a missing file must not leave a partial
+	// set of .txt outputs behind.
+	const outputs: { file: string; content: string }[] = [];
+	const used = new Set<string>();
+	for (const service of services) {
+		const input = await readFile(
+			resolve(chrlineRoot, "CHRLINE/services", `${service}.py`),
+			"utf8",
+		);
+		const { square, names } = extractMethodNames(input);
+		for (const name of names) used.add(`${square ? "SquareService_" : ""}${name}_args`);
+		if (names.length) {
+			outputs.push({
+				file: resolve(scriptDir, `${service}.txt`),
+				content:
+					"// Generated by scripts/function/gen_service.ts. Assumes LINEStruct,\n" +
+					"// LINETypes, this.client, this.protocolType, this.requestPath in scope.\n\n" +
+					names.map((name) => snippet(name, square)).join("\n\n") +
+					"\n",
+			});
+		}
+	}
+	for (const { file, content } of outputs) await writeFile(file, content);
+	for (const key of Object.keys(Thrift)) {
+		if (key.endsWith("_args") && !used.has(key)) console.log("unused:", key);
 	}
 }
-Object.keys(Thrift).forEach((e) => {
-	if (e.endsWith("_args") && !used.includes(e)) {
-		console.log("unused:", e);
-	}
-});
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	await main(process.argv.slice(2));
+}

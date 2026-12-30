@@ -259,6 +259,8 @@
 			"getCoinUseAndRefundHistory",
 			"getCoinProducts",
 			"getCoinPurchaseHistory",
+			"canCreateCombinationSticker",
+			"isStickerAvailableForCombinationSticker",
 			"createCombinationSticker",
 			"shouldShowWelcomeStickerBanner",
 			"stopBundleSubscription",

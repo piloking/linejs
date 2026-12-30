@@ -1,5 +1,4 @@
-// Run with Node >= 22.18 after `pnpm install`: node scripts/test_node_transport.mts
-import { test } from "node:test";
+import { test } from "vite-plus/test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { once } from "node:events";

@@ -64,13 +64,25 @@ import {
 	createHash,
 	createHmac,
 	randomBytes,
+	timingSafeEqual,
 } from "node:crypto";
+
+function decodeBase64Loose(b64: string, what: string): Uint8Array {
+	if (typeof b64 !== "string" || !/^[A-Za-z0-9+/=_-]+$/.test(b64.trim())) {
+		throw new Error(`${what}: invalid base64`);
+	}
+	let normalized = b64.trim().replace(/-/g, "+").replace(/_/g, "/");
+	while (normalized.length % 4) normalized += "=";
+	try {
+		return new Uint8Array(Buffer.from(normalized, "base64"));
+	} catch {
+		throw new Error(`${what}: invalid base64`);
+	}
+}
 
 /** Decode a base64 mpkey to its 33-byte SEC1 compressed P-256 public key. */
 export function decodeMpKey(b64: string): Uint8Array {
-	const bin = atob(b64);
-	const out = new Uint8Array(bin.length);
-	for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+	const out = decodeBase64Loose(b64, "decodeMpKey");
 	if (out.length !== 33) {
 		throw new Error(`decodeMpKey: expected 33 bytes (P-256 compressed), got ${out.length}`);
 	}
@@ -82,21 +94,64 @@ export function decodeMpKey(b64: string): Uint8Array {
 
 /** Decode route.stnpk to a SEC1 P-256 public key.
  *
- * LINE returns stnpk as a base64 DER SubjectPublicKeyInfo. The useful ECDH
- * point is the trailing uncompressed SEC1 point: 0x04 || X || Y.
+ * Accepts a raw SEC1 point (33B compressed / 65B uncompressed) or a DER
+ * SubjectPublicKeyInfo, which is parsed properly: the algorithm must be
+ * id-ecPublicKey with prime256v1 parameters, and the BIT STRING payload
+ * must be a SEC1 point. (Previously any blob whose trailing 65 bytes
+ * happened to start with 0x04 was accepted, e.g. an RSA SPKI.)
  */
 export function decodeStnpkPublicKey(b64: string): Uint8Array {
-	const bin = atob(b64);
-	const raw = new Uint8Array(bin.length);
-	for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
-	if (raw.length === 33 && (raw[0] === 0x02 || raw[0] === 0x03)) {
-		return raw;
-	}
+	const raw = decodeBase64Loose(b64, "decodeStnpkPublicKey");
+	if (raw.length === 33 && (raw[0] === 0x02 || raw[0] === 0x03)) return raw;
 	if (raw.length === 65 && raw[0] === 0x04) return raw;
-	if (raw.length >= 65 && raw[raw.length - 65] === 0x04) {
-		return raw.subarray(raw.length - 65);
-	}
+	const point = parseEcSpki(raw);
+	if (point) return point;
 	throw new Error(`decodeStnpkPublicKey: unsupported key material length ${raw.length}`);
+}
+
+function readDerLength(buf: Uint8Array, off: number): [number, number] {
+	if (off >= buf.length) throw new Error("DER truncated");
+	const first = buf[off];
+	if (first < 0x80) return [first, off + 1];
+	const count = first & 0x7f;
+	if (count === 0 || count > 2 || off + 1 + count > buf.length) {
+		throw new Error("DER length invalid");
+	}
+	let len = 0;
+	for (let i = 0; i < count; i++) len = (len << 8) | buf[off + 1 + i];
+	return [len, off + 1 + count];
+}
+
+function readDerTlv(buf: Uint8Array, off: number, tag: number): [Uint8Array, number] {
+	if (off >= buf.length || buf[off] !== tag) throw new Error("DER tag mismatch");
+	const [len, start] = readDerLength(buf, off + 1);
+	if (start + len > buf.length) throw new Error("DER value exceeds buffer");
+	return [buf.subarray(start, start + len), start + len];
+}
+
+const OID_EC_PUBLIC_KEY = new Uint8Array([0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01]);
+const OID_PRIME256V1 = new Uint8Array([0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07]);
+
+function parseEcSpki(raw: Uint8Array): Uint8Array | null {
+	try {
+		const [outer, outerEnd] = readDerTlv(raw, 0, 0x30);
+		if (outerEnd !== raw.length) return null;
+		const [alg, afterAlg] = readDerTlv(outer, 0, 0x30);
+		const [oid, afterOid] = readDerTlv(alg, 0, 0x06);
+		if (!tagEquals(oid, OID_EC_PUBLIC_KEY)) return null;
+		const [curve, afterCurve] = readDerTlv(alg, afterOid, 0x06);
+		if (!tagEquals(curve, OID_PRIME256V1) || afterCurve !== alg.length) return null;
+		const [bits, afterBits] = readDerTlv(outer, afterAlg, 0x03);
+		if (afterBits !== outer.length || bits.length < 2 || bits[0] !== 0) return null;
+		const point = bits.subarray(1);
+		if (point.length === 65 && point[0] === 0x04) return new Uint8Array(point);
+		if (point.length === 33 && (point[0] === 0x02 || point[0] === 0x03)) {
+			return new Uint8Array(point);
+		}
+		return null;
+	} catch {
+		return null;
+	}
 }
 
 /** A freshly-generated local ephemeral P-256 keypair, with the public
@@ -270,7 +325,10 @@ export function derivePlanetMediaStreamKeying(
 
 export function buildPlanetMediaKeyInfo(mediaKeyId: number): Uint8Array {
 	const out = new Uint8Array(8);
-	out.set(u32be(mediaKeyId >>> 0), 0);
+	if (!Number.isInteger(mediaKeyId) || mediaKeyId < 0 || mediaKeyId > 0xffffffff) {
+		throw new Error("buildPlanetMediaKeyInfo: mediaKeyId out of range");
+	}
+	out.set(u32be(mediaKeyId), 0);
 	return out;
 }
 
@@ -415,6 +473,9 @@ export function buildPlanetCtrIv(ctrBase: Uint8Array, sequence: number): Uint8Ar
 	if (ctrBase.length !== 16) {
 		throw new Error("buildPlanetCtrIv: ctrBase must be 16 bytes");
 	}
+	if (!Number.isInteger(sequence) || sequence < 0 || sequence > 0xffff) {
+		throw new Error("buildPlanetCtrIv: sequence out of range");
+	}
 	const hi = (sequence >>> 8) & 0xff;
 	const lo = sequence & 0xff;
 	const out = new Uint8Array(16);
@@ -424,7 +485,8 @@ export function buildPlanetCtrIv(ctrBase: Uint8Array, sequence: number): Uint8Ar
 	return out;
 }
 
-/** Build the per-packet CTR IV: ivNonce[0..11] || 4-byte BE counter. */
+/** @deprecated Not used by the PLANET transport; see buildPlanetCtrIv.
+ *  Build the per-packet CTR IV: ivNonce[0..11] || 4-byte BE counter. */
 export function buildCtrIv(ivNonce: Uint8Array, counter: number): Uint8Array {
 	if (ivNonce.length < 12) throw new Error("buildCtrIv: ivNonce < 12 bytes");
 	const iv = new Uint8Array(16);
@@ -436,7 +498,7 @@ export function buildCtrIv(ivNonce: Uint8Array, counter: number): Uint8Array {
 	return iv;
 }
 
-/** AES-256-CTR encrypt. */
+/** AES-CTR encrypt (128- or 256-bit key by length). */
 export function aesCtrEncrypt(key: Uint8Array, iv: Uint8Array, plaintext: Uint8Array): Uint8Array {
 	const c = createCipheriv(aesCtrAlgorithm(key), key, iv);
 	return new Uint8Array(Buffer.concat([c.update(plaintext), c.final()]));
@@ -462,9 +524,7 @@ export function hmacTag(key: Uint8Array, data: Uint8Array): Uint8Array {
 
 export function tagEquals(a: Uint8Array, b: Uint8Array): boolean {
 	if (a.length !== b.length) return false;
-	let diff = 0;
-	for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-	return diff === 0;
+	return timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
 
 export function sha256(data: Uint8Array): Uint8Array {
@@ -479,6 +539,9 @@ export function newSessionId(): Uint8Array {
 /** Build the native 2-byte per-direction label seen in the plaintext
  *  bootstrap prefix and in stage-2 KDF `info`. */
 export function buildDirectionLabel(label16: number): Uint8Array {
+	if (!Number.isInteger(label16) || label16 < 0 || label16 > 0xffff) {
+		throw new Error("buildDirectionLabel: label out of range");
+	}
 	const t = new Uint8Array(2);
 	t[0] = (label16 >>> 8) & 0xff;
 	t[1] = label16 & 0xff;

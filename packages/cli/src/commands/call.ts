@@ -1,4 +1,6 @@
 import type { CommandSpec } from "../command.ts";
+import { YES_OPTION } from "./shared.ts";
+import { requireConfirmation } from "../context.ts";
 import { UsageError } from "../errors.ts";
 import { formatJson } from "../output.ts";
 import { withClient } from "../session.ts";
@@ -168,12 +170,12 @@ const urlDeleteCommand: CommandSpec = {
 	summary: "Delete a group call URL.",
 	category: "Calls",
 	args: [{ name: "urlId", description: "Group call URL id.", required: true }],
-	options: [{ name: "yes", type: "boolean", description: "Confirm deletion." }],
+	options: [YES_OPTION],
 	examples: ["line call url delete ID --yes"],
 	auth: true,
 	async run(context) {
 		const urlId = context.requireArg(0, "urlId");
-		if (!context.getBool("yes")) throw new UsageError("Pass --yes to confirm deletion");
+		requireConfirmation(context, "Pass --yes to confirm deletion");
 		return await withClient(context, async ({ base }) => {
 			return await base.call.deleteGroupCallUrl({ request: { urlId } });
 		});

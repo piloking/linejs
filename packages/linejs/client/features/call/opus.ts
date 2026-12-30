@@ -31,8 +31,17 @@ const OPUS_SIGNAL = {
 
 async function loadOpusScript(): Promise<OpusCtor> {
 	const mod = await import("opusscript");
-	const ctor = (mod as { default?: OpusCtor }).default ?? (mod as unknown as OpusCtor);
-	return ctor;
+	const ctor = (mod as { default?: unknown }).default ?? mod;
+	if (typeof ctor !== "function") {
+		throw new Error("opusscript: constructor export not found");
+	}
+	return ctor as OpusCtor;
+}
+
+const OPUS_RATES = new Set([8000, 12000, 16000, 24000, 48000]);
+function checkOpusFormat(sampleRate: number, channels: number): void {
+	if (!OPUS_RATES.has(sampleRate)) throw new Error(`opus: unsupported sampleRate ${sampleRate}`);
+	if (channels !== 1 && channels !== 2) throw new Error(`opus: unsupported channels ${channels}`);
 }
 
 /** Returns a CodecFactory backed by opusscript (WASM Opus). */
@@ -48,6 +57,7 @@ export async function opusCodecFactory(): Promise<CodecFactory> {
 			signal,
 			vbr,
 		}): AudioEncoder {
+			checkOpusFormat(sampleRate, channels);
 			const enc = new OpusCtor(sampleRate, channels, OPUS_VOIP);
 			if (bitrate !== undefined) enc.setBitrate(bitrate);
 			if (vbr !== undefined) enc.encoderCTL(OPUS_SET_VBR_REQUEST, vbr ? 1 : 0);
@@ -55,11 +65,30 @@ export async function opusCodecFactory(): Promise<CodecFactory> {
 				enc.encoderCTL(OPUS_SET_BANDWIDTH_REQUEST, OPUS_BANDWIDTH[bandwidth]);
 			}
 			if (signal) enc.encoderCTL(OPUS_SET_SIGNAL_REQUEST, OPUS_SIGNAL[signal]);
-			const samplesPerChannel = Math.floor((sampleRate * (frameDurationMs ?? 20)) / 1000);
+			const durationMs = frameDurationMs ?? 20;
+			if (![2.5, 5, 10, 20, 40, 60].includes(durationMs)) {
+				enc.delete();
+				throw new Error(`opus: unsupported frameDurationMs ${durationMs}`);
+			}
+			const samplesPerChannel = Math.floor((sampleRate * durationMs) / 1000);
 			const frameSamples = samplesPerChannel * channels;
+			let closed = false;
 			return {
 				encode(f: PcmFrame): Uint8Array | null {
+					if (closed) throw new Error("opus encoder closed");
+					if (f.sampleRate !== sampleRate || f.channels !== channels) {
+						throw new Error(
+							`opus encode: frame format ${f.sampleRate}Hz/${f.channels}ch != encoder ${sampleRate}Hz/${channels}ch`,
+						);
+					}
+					// Short final frame: dropped (null). Longer input is a
+					// caller bug and must not be silently truncated.
 					if (f.samples.length < frameSamples) return null;
+					if (f.samples.length > frameSamples) {
+						throw new Error(
+							`opus encode: frame has ${f.samples.length} samples, expected ${frameSamples}`,
+						);
+					}
 					const buf = Buffer.from(
 						f.samples.buffer,
 						f.samples.byteOffset,
@@ -68,14 +97,20 @@ export async function opusCodecFactory(): Promise<CodecFactory> {
 					return new Uint8Array(enc.encode(buf, samplesPerChannel));
 				},
 				close() {
-					enc.delete();
+					if (!closed) {
+						closed = true;
+						enc.delete();
+					}
 				},
 			};
 		},
 		newDecoder({ sampleRate, channels }): AudioDecoder {
+			checkOpusFormat(sampleRate, channels);
 			const dec = new OpusCtor(sampleRate, channels, OPUS_VOIP);
+			let closed = false;
 			return {
 				decode(packet: Uint8Array): PcmFrame {
+					if (closed) throw new Error("opus decoder closed");
 					const buf = dec.decode(Buffer.from(packet));
 					const samples = new Int16Array(
 						buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength),
@@ -83,7 +118,10 @@ export async function opusCodecFactory(): Promise<CodecFactory> {
 					return { samples, sampleRate, channels };
 				},
 				close() {
-					dec.delete();
+					if (!closed) {
+						closed = true;
+						dec.delete();
+					}
 				},
 			};
 		},

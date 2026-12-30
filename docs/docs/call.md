@@ -98,7 +98,7 @@ and real-time pacing.
 | Opus encode/decode hooks         | `opusCodecFactory()`                                    |
 | WAV/PCM helpers                  | `decodeWavSync()`, `resampleLinear()`, `bufferSource()` |
 | Incoming call notifications      | `call:incoming`, `call:cancel`                          |
-| Incoming call answering          | Not wrapped as a high-level public flow yet             |
+| Incoming call answering          | `client.call.answerIncoming()` — see [INCOMING_AUDIO.md](../../INCOMING_AUDIO.md) |
 | Group-call URL/control APIs      | Wrapped under `client.call.*`                           |
 | Group-call PLANET join           | `PlanetTransport.joinGroupDetailed()`                   |
 | Group-call audio send            | Supported with native group Opus packetization          |
