@@ -48,7 +48,9 @@ JSON.stringify(back); // lossless envelope { $thrift: 1, struct, fields }
   `$clone` starts clean. `$freeze` freezes the struct and children
   recursively (mutators throw).
 - Read: schema-guided decode keeping ttype/order/unknowns, with a
-  nesting depth limit and trailing-byte checks. Unknown ttype with
+  nesting depth limit; trailing padding after a bare struct is
+  tolerated by default (E2EE keychain CBC padding) and rejected
+  with `strictTrailing: true`. Unknown ttype with
   known length (UUID=16) keeps raw bytes; VOID is captured as empty
   bytes (binary re-encodes, compact encoding throws — compact has
   no VOID id); unknowable-length unknown ttypes throw instead of

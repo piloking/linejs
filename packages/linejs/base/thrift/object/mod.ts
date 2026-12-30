@@ -1814,25 +1814,38 @@ function readRawStruct(
 	return new cls(fields, structName);
 }
 
+export interface DecodeStructOptions {
+	/**
+	 * Reject bytes after the struct STOP. Off by default: real
+	 * payloads carry trailing padding (the E2EE login keychain is
+	 * CBC-decrypted without unpadding, leaving pad bytes after the
+	 * struct), so strictness is opt-in (audit A-14).
+	 */
+	strictTrailing?: boolean;
+}
+
 /** Decode bare struct bytes (no message header) into a ThriftStruct. */
 export function decodeStruct<N extends keyof ThriftStructRegistry>(
 	data: Uint8Array,
 	structName: N,
 	Protocol?: ProtocolClass,
+	options?: DecodeStructOptions,
 ): ThriftStruct & StructOf<N>;
 export function decodeStruct(
 	data: Uint8Array,
 	structName?: string,
 	Protocol?: ProtocolClass,
+	options?: DecodeStructOptions,
 ): ThriftStruct;
 export function decodeStruct(
 	data: Uint8Array,
 	structName?: string,
 	Protocol: ProtocolClass = TCompactProtocol,
+	options: DecodeStructOptions = {},
 ): ThriftStruct {
 	const proto = new Protocol(data);
 	const result = readRawStruct(proto, structName);
-	if (proto.remaining !== 0) {
+	if (options.strictTrailing && proto.remaining !== 0) {
 		throw new Error(`thrift-object: ${proto.remaining} trailing bytes after struct`);
 	}
 	return result;

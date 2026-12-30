@@ -20,6 +20,7 @@ export {
 	reinterpretStruct,
 	structClass,
 	type DecodedMessage,
+	type DecodeStructOptions,
 	type ProtocolClass,
 	type RawField,
 	type StructInit,

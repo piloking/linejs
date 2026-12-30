@@ -95,7 +95,7 @@ test("$markClean recurses through nested containers", () => {
 		],
 		undefined,
 	);
-	inner.latitude = 9;
+	inner.$set("latitude", 9);
 	assert.isTrue(inner.$dirty);
 	msg.$markClean();
 	assert.isFalse(inner.$dirty);
@@ -169,7 +169,14 @@ test("decode rejects deep nesting and trailing bytes", () => {
 
 	const msg = createStruct("Message", { text: "hi" });
 	const bytes = encodeStruct(msg, Protocols[4]);
-	assert.throws(() => decodeStruct(Uint8Array.from([...bytes, 0x15, 0x01]), "Message", Protocols[4]));
+	// Trailing padding is tolerated by default (E2EE keychain);
+	// strictTrailing rejects it.
+	assert.isOk(decodeStruct(Uint8Array.from([...bytes, 0x15, 0x01]), "Message", Protocols[4]));
+	assert.throws(() =>
+		decodeStruct(Uint8Array.from([...bytes, 0x15, 0x01]), "Message", Protocols[4], {
+			strictTrailing: true,
+		}),
+	);
 	const cyclic = createStruct("Message", {});
 	cyclic.$set(999, cyclic, { ttype: 12 });
 	assert.throws(() => cyclic.$serialize(), /too deep/);
