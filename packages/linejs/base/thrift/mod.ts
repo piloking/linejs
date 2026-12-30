@@ -18,7 +18,6 @@ export {
 	isEnumSchema,
 	isStructSchema,
 	reinterpretStruct,
-	Struct,
 	structClass,
 	type DecodedMessage,
 	type ProtocolClass,
@@ -32,13 +31,21 @@ export {
 	ThriftStruct,
 	type ThriftListLike,
 	type ThriftMapLike,
-	type ThriftStructBase,
 	type ThriftStructLike,
 	type ThriftStructRegistry,
 	thriftEnumName,
 	thriftEnumValue,
 } from "./object/mod.ts";
-import { createStruct, decodeMessage, decodeStruct, encodeStruct } from "./object/mod.ts";
+import {
+	createStruct,
+	decodeMessage,
+	decodeStruct,
+	decodeTmcStruct,
+	encodeMessage,
+	encodeStruct,
+	fromEnvelope,
+	fromPlain,
+} from "./object/mod.ts";
 import { writeThrift } from "./readwrite/write.ts";
 
 /**
@@ -67,5 +74,23 @@ export class Thrift {
 
 	encodeStruct(...params: Parameters<typeof encodeStruct>): ReturnType<typeof encodeStruct> {
 		return encodeStruct(...params);
+	}
+
+	encodeMessage(...params: Parameters<typeof encodeMessage>): ReturnType<typeof encodeMessage> {
+		return encodeMessage(...params);
+	}
+
+	decodeTmcStruct(
+		...params: Parameters<typeof decodeTmcStruct>
+	): ReturnType<typeof decodeTmcStruct> {
+		return decodeTmcStruct(...params);
+	}
+
+	fromPlain(...params: Parameters<typeof fromPlain>): ReturnType<typeof fromPlain> {
+		return fromPlain(...params);
+	}
+
+	fromEnvelope(...params: Parameters<typeof fromEnvelope>): ReturnType<typeof fromEnvelope> {
+		return fromEnvelope(...params);
 	}
 }

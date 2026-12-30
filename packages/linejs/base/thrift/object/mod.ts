@@ -184,7 +184,8 @@ export interface ThriftFieldInfo {
 	value: unknown;
 	/** True when the wire ttype differs from the schema ttype. */
 	schemaMismatch: boolean;
-	/** Decode a ttype-11 Uint8Array value as UTF-8 text. */
+	/** Decode a ttype-11 Uint8Array value as UTF-8 text (lossy:
+	 * invalid sequences become U+FFFD; the raw bytes stay in `value`). */
 	asString(): string;
 }
 
@@ -208,7 +209,17 @@ function fieldInfo(structName: string | undefined, field: RawField): ThriftField
 	};
 }
 
-/** list/set value: Array subclass carrying kind and element type. */
+/**
+ * list/set value: Array subclass carrying kind and element type.
+ *
+ * Mutation notification: push/pop/shift/unshift/splice/sort/reverse/
+ * fill/copyWithin notify the owning struct(s). Direct index
+ * assignment (`list[i] = x`), `list.length = n` and `delete list[i]`
+ * cannot be intercepted on an Array subclass and do NOT mark the
+ * parent dirty; call `$markDirty()` after such edits (audit A-3).
+ * `map`/`slice`/`filter` etc. return plain Arrays (Symbol.species),
+ * without $kind/$etype (audit A-25).
+ */
 export class ThriftList<T = unknown> extends Array<T> {
 	static override get [Symbol.species](): ArrayConstructor {
 		return Array;
@@ -216,7 +227,8 @@ export class ThriftList<T = unknown> extends Array<T> {
 	readonly $kind: "list" | "set";
 	readonly $etype: number;
 	readonly $spec?: ValueSpec;
-	#notify: (() => void) | undefined;
+	#notify = new Set<() => void>();
+	#frozen = false;
 
 	constructor(kind: "list" | "set", etype: number, spec?: ValueSpec, items: T[] = []) {
 		super();
@@ -226,59 +238,101 @@ export class ThriftList<T = unknown> extends Array<T> {
 		super.push(...items);
 	}
 
-	/** @internal Wire mutation notification to the owning struct. */
-	$attachDirty(notify: () => void): void {
-		this.#notify = notify;
-		for (const item of this) attachDirty(item, notify);
+	get $frozen(): boolean {
+		return this.#frozen;
+	}
+
+	/** @internal Wire mutation notification to owning struct(s). A
+	 * child shared by several parents notifies all of them. */
+	$attachDirty(notify: () => void, seen = new WeakSet<object>()): void {
+		this.#notify.add(notify);
+		for (const item of this) attachDirty(item, notify, seen);
+	}
+
+	/** @internal Stop notifying `notify` (child removed from parent). */
+	$detachDirty(notify: () => void, seen = new WeakSet<object>()): void {
+		this.#notify.delete(notify);
+		for (const item of this) detachDirty(item, notify, seen);
+	}
+
+	/** Mark owning struct(s) dirty after an uninterceptable edit. */
+	$markDirty(): void {
+		for (const notify of this.#notify) notify();
+	}
+
+	/** Freeze this list and its children; mutators throw afterwards. */
+	$freeze(): this {
+		this.#frozen = true;
+		for (const item of this) freezeValue(item);
+		Object.freeze(this);
+		return this;
+	}
+
+	#assertMutable(): void {
+		if (this.#frozen) throw new TypeError("thrift-object: ThriftList is frozen");
 	}
 
 	override push(...items: T[]): number {
+		this.#assertMutable();
 		const result = super.push(...items);
-		for (const item of items) attachDirty(item, this.#notify);
-		this.#notify?.();
+		for (const item of items) for (const notify of this.#notify) attachDirty(item, notify);
+		this.$markDirty();
 		return result;
 	}
 	override pop(): T | undefined {
+		this.#assertMutable();
 		const result = super.pop();
-		this.#notify?.();
+		for (const notify of this.#notify) detachDirty(result, notify);
+		this.$markDirty();
 		return result;
 	}
 	override shift(): T | undefined {
+		this.#assertMutable();
 		const result = super.shift();
-		this.#notify?.();
+		for (const notify of this.#notify) detachDirty(result, notify);
+		this.$markDirty();
 		return result;
 	}
 	override unshift(...items: T[]): number {
+		this.#assertMutable();
 		const result = super.unshift(...items);
-		for (const item of items) attachDirty(item, this.#notify);
-		this.#notify?.();
+		for (const item of items) for (const notify of this.#notify) attachDirty(item, notify);
+		this.$markDirty();
 		return result;
 	}
 	override splice(start: number, deleteCount?: number, ...items: T[]): T[] {
+		this.#assertMutable();
 		const result =
 			deleteCount === undefined ? super.splice(start) : super.splice(start, deleteCount, ...items);
-		for (const item of items) attachDirty(item, this.#notify);
-		this.#notify?.();
+		for (const item of result) for (const notify of this.#notify) detachDirty(item, notify);
+		for (const item of items) for (const notify of this.#notify) attachDirty(item, notify);
+		this.$markDirty();
 		return result;
 	}
 	override sort(compareFn?: (a: T, b: T) => number): this {
+		this.#assertMutable();
 		super.sort(compareFn);
-		this.#notify?.();
+		this.$markDirty();
 		return this;
 	}
 	override reverse(): this {
+		this.#assertMutable();
 		super.reverse();
-		this.#notify?.();
+		this.$markDirty();
 		return this;
 	}
 	override fill(value: T, start?: number, end?: number): this {
+		this.#assertMutable();
 		super.fill(value, start, end);
-		this.#notify?.();
+		for (const notify of this.#notify) attachDirty(value, notify);
+		this.$markDirty();
 		return this;
 	}
 	override copyWithin(target: number, start: number, end?: number): this {
+		this.#assertMutable();
 		super.copyWithin(target, start, end);
-		this.#notify?.();
+		for (const item of this) for (const notify of this.#notify) attachDirty(item, notify);
+		this.$markDirty();
 		return this;
 	}
 }
@@ -288,7 +342,8 @@ export class ThriftMap<K = unknown, V = unknown> extends Map<K, V> {
 	readonly $ktype: number;
 	readonly $vtype: number;
 	readonly $spec?: ValueSpec;
-	#notify: (() => void) | undefined;
+	#notify = new Set<() => void>();
+	#frozen = false;
 
 	constructor(
 		ktype: number,
@@ -305,49 +360,269 @@ export class ThriftMap<K = unknown, V = unknown> extends Map<K, V> {
 		this.$spec = spec;
 	}
 
-	/** @internal Wire mutation notification to the owning struct. */
-	$attachDirty(notify: () => void): void {
-		this.#notify = notify;
-		for (const value of this.values()) attachDirty(value, notify);
+	get $frozen(): boolean {
+		return this.#frozen;
+	}
+
+	/** @internal Wire mutation notification to owning struct(s). */
+	$attachDirty(notify: () => void, seen = new WeakSet<object>()): void {
+		this.#notify.add(notify);
+		for (const [key, value] of this) {
+			attachDirty(key, notify, seen);
+			attachDirty(value, notify, seen);
+		}
+	}
+
+	/** @internal Stop notifying `notify` (child removed from parent). */
+	$detachDirty(notify: () => void, seen = new WeakSet<object>()): void {
+		this.#notify.delete(notify);
+		for (const [key, value] of this) {
+			detachDirty(key, notify, seen);
+			detachDirty(value, notify, seen);
+		}
+	}
+
+	/** Mark owning struct(s) dirty after an uninterceptable edit. */
+	$markDirty(): void {
+		for (const notify of this.#notify) notify();
+	}
+
+	/** Freeze this map and its keys/values; mutators throw afterwards. */
+	$freeze(): this {
+		this.#frozen = true;
+		for (const [key, value] of this) {
+			freezeValue(key);
+			freezeValue(value);
+		}
+		return this;
+	}
+
+	#assertMutable(): void {
+		if (this.#frozen) throw new TypeError("thrift-object: ThriftMap is frozen");
 	}
 
 	override set(key: K, value: V): this {
+		this.#assertMutable();
+		const previous = super.get(key);
 		super.set(key, value);
-		attachDirty(value, this.#notify);
-		this.#notify?.();
+		if (previous !== undefined && previous !== value) {
+			for (const notify of this.#notify) detachDirty(previous, notify);
+		}
+		for (const notify of this.#notify) {
+			attachDirty(key, notify);
+			attachDirty(value, notify);
+		}
+		this.$markDirty();
 		return this;
 	}
 	override delete(key: K): boolean {
+		this.#assertMutable();
+		const previous = super.get(key);
 		const result = super.delete(key);
-		if (result) this.#notify?.();
+		if (result) {
+			for (const notify of this.#notify) {
+				detachDirty(key, notify);
+				detachDirty(previous, notify);
+			}
+			this.$markDirty();
+		}
 		return result;
 	}
 	override clear(): void {
+		this.#assertMutable();
+		const entries = [...this];
 		super.clear();
-		this.#notify?.();
+		for (const [key, value] of entries) {
+			for (const notify of this.#notify) {
+				detachDirty(key, notify);
+				detachDirty(value, notify);
+			}
+		}
+		this.$markDirty();
 	}
 }
 
-function attachDirty(value: unknown, notify: (() => void) | undefined): void {
+function attachDirty(
+	value: unknown,
+	notify: (() => void) | undefined,
+	seen = new WeakSet<object>(),
+): void {
 	if (!notify) return;
-	if (value instanceof ThriftStruct || value instanceof ThriftList || value instanceof ThriftMap) {
+	if (value instanceof ThriftList || value instanceof ThriftMap) {
+		if (seen.has(value)) return;
+		seen.add(value);
+		value.$attachDirty(notify, seen);
+	} else if (value instanceof ThriftStruct) {
 		value.$attachDirty(notify);
 	}
 }
 
-/** Convert a plain/init value to the raw in-memory form for `spec`. */
-function plainToRaw(spec: ValueSpec | FieldSpec | undefined, value: unknown): unknown {
-	if (value === undefined || value === null) return value;
+function detachDirty(
+	value: unknown,
+	notify: (() => void) | undefined,
+	seen = new WeakSet<object>(),
+): void {
+	if (!notify) return;
+	if (value instanceof ThriftList || value instanceof ThriftMap) {
+		if (seen.has(value)) return;
+		seen.add(value);
+		value.$detachDirty(notify, seen);
+	} else if (value instanceof ThriftStruct) {
+		value.$detachDirty(notify);
+	}
+}
+
+function freezeValue(value: unknown): void {
 	if (value instanceof ThriftStruct || value instanceof ThriftList || value instanceof ThriftMap) {
+		if (!value.$frozen) value.$freeze();
+	}
+}
+
+function markCleanValue(value: unknown, seen = new WeakSet<object>()): void {
+	if (value instanceof ThriftStruct) {
+		if (seen.has(value)) return;
+		seen.add(value);
+		value.$markClean(true, seen);
+	} else if (value instanceof ThriftList) {
+		if (seen.has(value)) return;
+		seen.add(value);
+		for (const item of value) markCleanValue(item, seen);
+	} else if (value instanceof ThriftMap) {
+		if (seen.has(value)) return;
+		seen.add(value);
+		for (const [key, entryValue] of value) {
+			markCleanValue(key, seen);
+			markCleanValue(entryValue, seen);
+		}
+	}
+}
+
+function typeError(what: string, value: unknown): TypeError {
+	const got = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+	return new TypeError(`thrift-object: expected ${what}, got ${got}`);
+}
+
+function checkIntRange(value: unknown, min: number, max: number, what: string): number {
+	if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+		throw typeError(`${what} in [${min}, ${max}]`, value);
+	}
+	return value;
+}
+
+function checkI64Value(value: unknown): bigint {
+	if (typeof value === "bigint") {
+		if (value < -(2n ** 63n) || value > 2n ** 63n - 1n) {
+			throw new RangeError(`thrift-object: i64 out of range: ${value}`);
+		}
+		return value;
+	}
+	if (typeof value === "number" && Number.isSafeInteger(value)) return BigInt(value);
+	throw typeError("i64 (bigint or safe-integer number)", value);
+}
+
+/** Validate a scalar against its wire type; returns the raw form. */
+function plainScalar(ttype: number, value: unknown, spec?: ValueSpec | FieldSpec): unknown {
+	switch (ttype) {
+		case ThriftType.BOOL:
+			if (typeof value === "boolean") return value;
+			if (value === 0 || value === 1) return value === 1;
+			throw typeError("boolean", value);
+		case ThriftType.BYTE:
+			// 128..255 accepted for unsigned-byte callers (writer parity).
+			return checkIntRange(value, -128, 255, "byte");
+		case ThriftType.I16:
+			return checkIntRange(value, -32768, 32767, "i16");
+		case ThriftType.I32:
+			if (spec?.struct !== undefined && isEnumSchema(spec.struct)) {
+				if (typeof value === "string") {
+					enumValue(spec.struct, value); // throws on unknown name
+					return value;
+				}
+				return checkIntRange(value, -2147483648, 2147483647, "enum");
+			}
+			return checkIntRange(value, -2147483648, 2147483647, "i32");
+		case ThriftType.I64:
+			return checkI64Value(value);
+		case ThriftType.DOUBLE:
+			if (typeof value !== "number") throw typeError("double", value);
+			return value;
+		case ThriftType.STRING:
+			if (value instanceof Uint8Array) return value;
+			if (typeof value === "string") {
+				// Binary fields are Uint8Array in raw form; a string
+				// init is UTF-8 encoded so $get matches the type.
+				return spec?.binary ? new TextEncoder().encode(value) : value;
+			}
+			throw typeError(spec?.binary ? "binary (Uint8Array)" : "string", value);
+		case ThriftType.UUID:
+			if (value instanceof Uint8Array && value.length === 16) return value;
+			throw typeError("UUID (16 bytes)", value);
+		default:
+			if (value instanceof Uint8Array) return value;
+			throw new TypeError(`thrift-object: cannot set unknown ttype ${ttype} from plain value`);
+	}
+}
+
+/**
+ * Convert a plain/init value to the raw in-memory form for `spec`
+ * (or for an explicit `ttype` when the schema does not know the
+ * field). Types are validated here so a wrong-typed init fails at
+ * the call site instead of producing a typed lie or a late encode
+ * error (audit A-8). null/undefined elements throw (A-1); field
+ * level null is handled by $set/fromPlain as deletion (A-9).
+ */
+function plainToRaw(
+	spec: ValueSpec | FieldSpec | undefined,
+	value: unknown,
+	ttype?: number,
+	depth = 0,
+): unknown {
+	if (depth > 256) throw new Error("thrift-object: nesting too deep (cyclic init?)");
+	if (value === undefined || value === null) {
+		throw new TypeError("thrift-object: null/undefined is not a thrift value");
+	}
+	const expected = specTtype(spec) ?? ttype;
+	if (value instanceof ThriftStruct) {
+		if (expected !== undefined && expected !== ThriftType.STRUCT) {
+			throw typeError(`ttype ${expected}`, value);
+		}
+		if (
+			spec?.struct !== undefined &&
+			isStructSchema(spec.struct) &&
+			value.$structName !== undefined &&
+			value.$structName !== spec.struct
+		) {
+			throw new TypeError(
+				`thrift-object: expected ${spec.struct}, got ${value.$structName}`,
+			);
+		}
+		return value;
+	}
+	if (value instanceof ThriftList) {
+		if (expected !== undefined && expected !== ThriftType.LIST && expected !== ThriftType.SET) {
+			throw typeError(`ttype ${expected}`, value);
+		}
+		const kind = spec?.list !== undefined ? "list" : spec?.set !== undefined ? "set" : undefined;
+		if (kind !== undefined && value.$kind !== kind) {
+			throw new TypeError(`thrift-object: expected ${kind}, got ${value.$kind}`);
+		}
+		return value;
+	}
+	if (value instanceof ThriftMap) {
+		if (expected !== undefined && expected !== ThriftType.MAP) {
+			throw typeError(`ttype ${expected}`, value);
+		}
 		return value;
 	}
 	if (spec?.struct !== undefined) {
-		if (isEnumSchema(spec.struct)) return value; // name string or number
-		if (typeof value === "object") return fromPlain(spec.struct, value as Record<string, unknown>);
-		return value;
+		if (isEnumSchema(spec.struct)) return plainScalar(ThriftType.I32, value, spec);
+		if (typeof value !== "object" || Array.isArray(value) || value instanceof Uint8Array) {
+			throw typeError(`${spec.struct} init object`, value);
+		}
+		return fromPlain(spec.struct, value as Record<string, unknown>);
 	}
 	if (spec?.list !== undefined || spec?.set !== undefined) {
-		if (!Array.isArray(value)) throw new TypeError("thrift-object: expected an array value");
+		if (!Array.isArray(value)) throw typeError("array", value);
 		const kind = spec.list !== undefined ? "list" : "set";
 		const eSpec = elemSpec(spec);
 		const etype = specTtype(eSpec) ?? ThriftType.STRUCT;
@@ -355,10 +630,13 @@ function plainToRaw(spec: ValueSpec | FieldSpec | undefined, value: unknown): un
 			kind,
 			etype,
 			spec,
-			value.map((item) => plainToRaw(eSpec, item)),
+			value.map((item) => plainToRaw(eSpec, item, etype, depth + 1)),
 		);
 	}
 	if (spec?.map !== undefined) {
+		if (!(value instanceof Map) && (typeof value !== "object" || Array.isArray(value))) {
+			throw typeError("map (Map or plain record)", value);
+		}
 		const ktype = spec.key ?? ThriftType.STRING;
 		const vSpec = mapValueSpec(spec);
 		const vtype = specTtype(vSpec) ?? ThriftType.STRUCT;
@@ -366,39 +644,93 @@ function plainToRaw(spec: ValueSpec | FieldSpec | undefined, value: unknown): un
 		const source =
 			value instanceof Map ? value.entries() : Object.entries(value as Record<string, unknown>);
 		for (const [key, entryValue] of source) {
-			entries.push([plainMapKey(ktype, key), plainToRaw(vSpec, entryValue)]);
+			entries.push([
+				plainMapKey(ktype, key),
+				plainToRaw(vSpec, entryValue, vtype, depth + 1),
+			]);
 		}
 		return new ThriftMap(ktype, vtype, spec, entries);
 	}
-	if (spec?.type === ThriftType.I64) return BigInt(value as number | bigint);
-	return value;
+	if (expected === undefined) {
+		throw new Error("thrift-object: plain value without schema spec or ttype");
+	}
+	if (expected === ThriftType.STRUCT || expected === ThriftType.LIST ||
+		expected === ThriftType.SET || expected === ThriftType.MAP) {
+		// No element/key/value types are known, so a plain container
+		// cannot be typed without guessing (audit A-10).
+		throw new TypeError(
+			`thrift-object: ttype ${expected} needs a ThriftStruct/ThriftList/ThriftMap instance`,
+		);
+	}
+	return plainScalar(expected, value, spec);
+}
+
+function numericMapKey(key: unknown): unknown {
+	if (typeof key === "string") {
+		if (key.trim() === "") throw typeError("numeric map key", key);
+		return Number(key);
+	}
+	return key;
 }
 
 function plainMapKey(ktype: number, key: unknown): unknown {
 	switch (ktype) {
 		case ThriftType.I64:
-			return BigInt(key as number | bigint | string);
+			if (typeof key === "string" && /^-?\d+$/.test(key)) return checkI64Value(BigInt(key));
+			return checkI64Value(key);
 		case ThriftType.BYTE:
+			return checkIntRange(numericMapKey(key), -128, 255, "byte map key");
 		case ThriftType.I16:
+			return checkIntRange(
+				numericMapKey(key),
+				-32768,
+				32767,
+				"i16 map key",
+			);
 		case ThriftType.I32:
-		case ThriftType.DOUBLE:
-			return Number(key);
+			// Enum map keys have no schema name table (spec carries
+			// only the key ttype), so they stay numeric (audit A-18).
+			return checkIntRange(
+				numericMapKey(key),
+				-2147483648,
+				2147483647,
+				"i32 map key",
+			);
+		case ThriftType.DOUBLE: {
+			const num = numericMapKey(key);
+			if (typeof num !== "number" || (typeof key === "string" && key.trim() === "")) {
+				throw typeError("double map key", key);
+			}
+			return num;
+		}
 		case ThriftType.BOOL:
-			return key === true || key === "true" || key === 1;
+			if (typeof key === "boolean") return key;
+			if (key === "true" || key === 1) return true;
+			if (key === "false" || key === 0) return false;
+			throw typeError("bool map key", key);
+		case ThriftType.STRING:
+			if (typeof key === "string" || key instanceof Uint8Array) return key;
+			throw typeError("string map key", key);
 		default:
 			return key;
 	}
 }
 
 /** Convert a raw value back to the NestedArray element form for the writer. */
-function rawToNestedValue(ttype: number, value: unknown, spec?: ValueSpec | FieldSpec): unknown {
+function rawToNestedValue(
+	ttype: number,
+	value: unknown,
+	spec?: ValueSpec | FieldSpec,
+	depth = 0,
+): unknown {
+	if (depth > 256) throw new Error("thrift-object: nesting too deep (cyclic value?)");
 	if (value === undefined || value === null) return value;
 	switch (ttype) {
 		case ThriftType.STRUCT: {
 			if (!(value instanceof ThriftStruct)) {
 				throw new TypeError("thrift-object: struct field value is not a ThriftStruct");
 			}
-			const nested = value.$toNestedArray();
+			const nested = value.$toNestedArray(depth + 1);
 			// [null] sentinel: an empty struct must still emit its STOP.
 			return nested.length ? nested : [null];
 		}
@@ -406,14 +738,17 @@ function rawToNestedValue(ttype: number, value: unknown, spec?: ValueSpec | Fiel
 		case ThriftType.SET: {
 			const list = value as ThriftList;
 			const eSpec = elemSpec(spec) ?? list.$spec;
-			return [list.$etype, Array.from(list, (item) => rawToNestedValue(list.$etype, item, eSpec))];
+			return [
+				list.$etype,
+				Array.from(list, (item) => rawToNestedValue(list.$etype, item, eSpec, depth + 1)),
+			];
 		}
 		case ThriftType.MAP: {
 			const map = value as ThriftMap;
 			const vSpec = mapValueSpec(spec) ?? map.$spec;
 			const entries = new Map<unknown, unknown>();
 			for (const [key, entryValue] of map) {
-				entries.set(key, rawToNestedValue(map.$vtype, entryValue, vSpec));
+				entries.set(key, rawToNestedValue(map.$vtype, entryValue, vSpec, depth + 1));
 			}
 			return [map.$ktype, map.$vtype, entries];
 		}
@@ -429,15 +764,26 @@ function rawToNestedValue(ttype: number, value: unknown, spec?: ValueSpec | Fiel
 	}
 }
 
-function rawToPlainValue(value: unknown): unknown {
-	if (value instanceof ThriftStruct) return value.$toPlain();
-	if (value instanceof ThriftList) return Array.from(value, rawToPlainValue);
+function rawToPlainValue(value: unknown, depth = 0): unknown {
+	if (depth > 256) throw new Error("thrift-object: nesting too deep (cyclic value?)");
+	if (value instanceof ThriftStruct) return value.$toPlain(depth + 1);
+	if (value instanceof ThriftList) {
+		return Array.from(value, (item) => rawToPlainValue(item, depth + 1));
+	}
 	if (value instanceof ThriftMap) {
 		const out: Record<string, unknown> = {};
-		for (const [key, entryValue] of value) out[String(key)] = rawToPlainValue(entryValue);
+		for (const [key, entryValue] of value) {
+			out[plainKeyString(key)] = rawToPlainValue(entryValue, depth + 1);
+		}
 		return out;
 	}
 	return value;
+}
+
+function plainKeyString(key: unknown): string {
+	if (key instanceof Uint8Array) return bytesToBase64(key);
+	if (key instanceof ThriftStruct) return JSON.stringify(key.$serialize());
+	return String(key);
 }
 
 const RESERVED_NAMES = new Set(["then", "toJSON", "constructor", "prototype", "__proto__"]);
@@ -504,12 +850,38 @@ export class ThriftStruct {
 	#fields: RawField[];
 	#structName: string | undefined;
 	#dirty = false;
-	#notify: (() => void) | undefined;
+	#notify = new Set<() => void>();
+	#frozen = false;
+	// Stable identity so detach can remove exactly this parent.
+	#childNotify = (): void => this.#markDirty();
 
 	constructor(fields: RawField[] = [], structName?: string) {
 		this.#fields = fields;
 		this.#structName = structName;
-		for (const field of fields) attachDirty(field.value, () => this.#markDirty());
+		for (const field of fields) attachDirty(field.value, this.#childNotify);
+	}
+
+	get $frozen(): boolean {
+		return this.#frozen;
+	}
+
+	#assertMutable(): void {
+		if (this.#frozen) {
+			throw new TypeError(
+				`thrift-object: ${this.#structName ?? "ThriftStruct"} is frozen`,
+			);
+		}
+	}
+
+	/**
+	 * Freeze this struct and all children (audit A-34): $set/$delete,
+	 * accessors and container mutators throw afterwards. In-place
+	 * Uint8Array edits remain possible and undetectable.
+	 */
+	$freeze(): this {
+		this.#frozen = true;
+		for (const field of this.#fields) freezeValue(field.value);
+		return this;
 	}
 
 	get $structName(): string | undefined {
@@ -521,32 +893,66 @@ export class ThriftStruct {
 		return this.#dirty;
 	}
 
+	#propagating = false;
+
 	#markDirty(): void {
 		this.#dirty = true;
-		this.#notify?.();
-	}
-
-	/** @internal Wire mutation notification to the owning struct. */
-	$attachDirty(notify: () => void): void {
-		this.#notify = notify;
-	}
-
-	$markClean(): void {
-		this.#dirty = false;
-		for (const field of this.#fields) {
-			const value = field.value;
-			if (value instanceof ThriftStruct) value.$markClean();
-			if (value instanceof ThriftList || value instanceof ThriftMap) {
-				for (const item of value.values()) {
-					if (item instanceof ThriftStruct) item.$markClean();
-				}
-			}
+		if (this.#propagating) return;
+		this.#propagating = true;
+		try {
+			for (const notify of this.#notify) notify();
+		} finally {
+			this.#propagating = false;
 		}
 	}
 
+	/** Mark dirty manually (e.g. after index assignment into a
+	 * ThriftList or in-place Uint8Array edits, which cannot be
+	 * intercepted; audit A-3). */
+	$markDirty(): void {
+		this.#assertMutable();
+		this.#markDirty();
+	}
+
+	/** @internal Wire mutation notification to owning struct(s); a
+	 * child shared by several parents notifies all of them. */
+	$attachDirty(notify: () => void): void {
+		this.#notify.add(notify);
+	}
+
+	/** @internal Stop notifying `notify` (child removed from parent). */
+	$detachDirty(notify: () => void): void {
+		this.#notify.delete(notify);
+	}
+
+	/**
+	 * Clear $dirty on this struct and, recursively, every nested
+	 * struct/container child (audit A-4). `recursive: false` clears
+	 * only this struct, leaving pre-existing children untouched.
+	 */
+	$markClean(recursive = true, seen = new WeakSet<object>()): void {
+		this.#dirty = false;
+		if (!recursive || seen.has(this)) return;
+		seen.add(this);
+		for (const field of this.#fields) markCleanValue(field.value, seen);
+	}
+
 	#resolveFid(key: number | string): number {
-		if (typeof key === "number") return key;
-		if (/^-?\d+$/.test(key)) return Number(key);
+		if (typeof key === "number") {
+			if (!Number.isInteger(key) || key < -32768 || key > 32767) {
+				throw new RangeError(`thrift-object: fid out of range: ${key}`);
+			}
+			return key;
+		}
+		// Only canonical decimal strings are fid keys ("01" is a
+		// field name, matching property access; audit A-11).
+		if (/^-?(0|[1-9]\d*)$/.test(key)) {
+			const fid = Number(key);
+			if (fid < -32768 || fid > 32767) {
+				throw new RangeError(`thrift-object: fid out of range: ${key}`);
+			}
+			return fid;
+		}
 		const spec = specByName(this.#structName, key);
 		if (!spec) {
 			throw new Error(
@@ -592,31 +998,49 @@ export class ThriftStruct {
 	}
 
 	/**
-	 * Write a field by fid or fname. `undefined` deletes the field.
-	 * Duplicate fids collapse to one field at the first position.
-	 * Unknown fids require an explicit `ttype`; no JS-type inference.
+	 * Write a field by fid or fname. `undefined` and `null` delete
+	 * the field (audit A-9). Duplicate fids collapse to one field at
+	 * the first position. Unknown fids require an explicit `ttype`;
+	 * no JS-type inference, and container/struct ttypes require a
+	 * ThriftList/ThriftMap/ThriftStruct instance (audit A-10). A
+	 * `ttype` that disagrees with the schema is rejected.
 	 */
 	$set(key: number | string, value: unknown, options: SetOptions = {}): this {
+		this.#assertMutable();
 		const fid = this.#resolveFid(key);
 		const firstIndex = this.#fields.findIndex((f) => f.fid === fid);
-		if (value === undefined) {
+		if (value === undefined || value === null) {
 			if (firstIndex !== -1) {
+				for (const field of this.#fields) {
+					if (field.fid === fid) detachDirty(field.value, this.#childNotify);
+				}
 				this.#fields = this.#fields.filter((f) => f.fid !== fid);
 				this.#markDirty();
 			}
 			return this;
 		}
 		const spec = specByFid(this.#structName, fid);
+		const specType = specTtype(spec);
+		if (options.ttype !== undefined && specType !== undefined && options.ttype !== specType) {
+			throw new TypeError(
+				`thrift-object: $set(${fid}) ttype ${options.ttype} disagrees with schema ttype ${specType}`,
+			);
+		}
 		const existing = firstIndex === -1 ? undefined : this.#fields[firstIndex];
-		const ttype = options.ttype ?? specTtype(spec) ?? existing?.ttype;
+		const ttype = options.ttype ?? specType ?? existing?.ttype;
 		if (ttype === undefined) {
 			throw new Error(
 				`thrift-object: $set(${fid}) on ${this.#structName ?? "<unknown struct>"} needs an explicit ttype`,
 			);
 		}
-		const raw = plainToRaw(spec, value);
+		const raw = plainToRaw(spec, value, ttype);
 		const field: RawField = { ttype, fid, value: raw, spec };
-		attachDirty(raw, () => this.#markDirty());
+		if (firstIndex !== -1) {
+			for (const old of this.#fields) {
+				if (old.fid === fid && old.value !== raw) detachDirty(old.value, this.#childNotify);
+			}
+		}
+		attachDirty(raw, this.#childNotify);
 		if (firstIndex === -1) {
 			this.#fields.push(field);
 		} else {
@@ -628,8 +1052,12 @@ export class ThriftStruct {
 	}
 
 	$delete(key: number | string): boolean {
+		this.#assertMutable();
 		const fid = this.#resolveFid(key);
 		const before = this.#fields.length;
+		for (const field of this.#fields) {
+			if (field.fid === fid) detachDirty(field.value, this.#childNotify);
+		}
 		this.#fields = this.#fields.filter((f) => f.fid !== fid);
 		if (this.#fields.length !== before) this.#markDirty();
 		return this.#fields.length !== before;
@@ -642,29 +1070,44 @@ export class ThriftStruct {
 	 * Decoded structs are never reordered implicitly.
 	 */
 	$sortFieldsByFid(): this {
-		this.#fields = [...this.#fields].sort((a, b) => a.fid - b.fid);
+		this.#assertMutable();
+		const sorted = [...this.#fields].sort((a, b) => a.fid - b.fid);
+		if (sorted.some((field, i) => field !== this.#fields[i])) {
+			this.#fields = sorted;
+			this.#markDirty();
+		}
 		return this;
 	}
 
 	/** NestedArray form for the existing writer (`writeStruct` etc.). */
-	$toNestedArray(): NestedArray {
+	$toNestedArray(depth = 0): NestedArray {
+		if (depth > 256) throw new Error("thrift-object: nesting too deep (cyclic value?)");
 		return this.#fields.map((field) => [
 			field.ttype,
 			field.fid,
-			rawToNestedValue(field.ttype, field.value, field.spec),
+			rawToNestedValue(field.ttype, field.value, field.spec, depth),
 		]) as NestedArray;
 	}
 
-	/** Name-keyed plain object (lossy: ttype/order/unknown detail drops). */
-	$toPlain(): Record<string, unknown> {
+	/**
+	 * Name-keyed plain object (lossy: ttype/order/unknown detail
+	 * drops). A duplicated fid with two schema names (MentionableBot
+	 * fid 3) is emitted under both names (audit A-19).
+	 */
+	$toPlain(depth = 0): Record<string, unknown> {
 		const out: Record<string, unknown> = {};
 		for (const field of this.#fields) {
-			const spec = field.spec ?? specByFid(this.#structName, field.fid);
-			out[spec?.name ?? String(field.fid)] = rawToPlainValue(field.value);
+			const names = fieldSpecs(this.#structName)
+				.filter((spec) => spec.fid === field.fid)
+				.map((spec) => spec.name);
+			const plain = rawToPlainValue(field.value, depth);
+			if (names.length === 0) out[String(field.fid)] = plain;
+			else for (const name of names) out[name] = plain;
 		}
 		return out;
 	}
 
+	/** Deep copy via the envelope; the clone starts clean ($dirty false). */
 	$clone(): this {
 		return fromEnvelope(this.$serialize()) as this;
 	}
@@ -674,15 +1117,20 @@ export class ThriftStruct {
 		return canonicalEnvelope(this.$serialize()) === canonicalEnvelope(other.$serialize());
 	}
 
-	/** Lossless envelope form (see `fromEnvelope`). JSON-safe. */
-	$serialize(): ThriftEnvelope {
+	/**
+	 * Lossless envelope form (see `fromEnvelope`). JSON-safe.
+	 * Spec-dependent: enum/binary interpretation is re-derived from
+	 * the schema on decode, so a schema change can reinterpret it.
+	 */
+	$serialize(depth = 0): ThriftEnvelope {
+		if (depth > 256) throw new Error("thrift-object: nesting too deep (cyclic value?)");
 		return {
 			$thrift: 1,
 			struct: this.#structName ?? null,
 			fields: this.#fields.map((field) => [
 				field.ttype,
 				field.fid,
-				encodeEnvelopeValue(field.ttype, field.value, field.spec),
+				encodeEnvelopeValue(field.ttype, field.value, field.spec, depth),
 			]),
 		};
 	}
@@ -692,14 +1140,29 @@ export class ThriftStruct {
 	}
 
 	[Symbol.for("nodejs.util.inspect.custom")](): string {
-		const plain = this.$toPlain();
-		return `${this.#structName ?? "ThriftStruct"} ${JSON.stringify(plain, (_k, v) =>
-			typeof v === "bigint" ? `${v}n` : v instanceof Uint8Array ? `<${v.length} bytes>` : v,
-		)}`;
+		// Field list, not $toPlain: duplicate fids and unknown-fid
+		// bytes must stay visible (audit A-35).
+		const parts = this.#fields.map((field) => {
+			const spec = field.spec ?? specByFid(this.#structName, field.fid);
+			const label = spec ? `${spec.name}(${field.fid})` : String(field.fid);
+			const value = field.value;
+			const shown =
+				typeof value === "bigint"
+					? `${value}n`
+					: value instanceof Uint8Array
+						? `<${value.length} bytes>`
+						: value instanceof ThriftStruct
+							? (value.$structName ?? "ThriftStruct")
+							: value instanceof ThriftList
+								? `[${value.length} items]`
+								: value instanceof ThriftMap
+									? `{${value.size} entries}`
+									: JSON.stringify(value);
+			return `${label}: ${shown}`;
+		});
+		return `${this.#structName ?? "ThriftStruct"} { ${parts.join(", ")} }`;
 	}
 }
-
-export type ThriftStructBase = ThriftStruct;
 
 /**
  * Canonical envelope form for storage/JSON:
@@ -731,18 +1194,24 @@ function base64ToBytes(text: string): Uint8Array {
 	return out;
 }
 
-function encodeEnvelopeValue(ttype: number, value: unknown, spec?: ValueSpec | FieldSpec): unknown {
+function encodeEnvelopeValue(
+	ttype: number,
+	value: unknown,
+	spec?: ValueSpec | FieldSpec,
+	depth = 0,
+): unknown {
+	if (depth > 256) throw new Error("thrift-object: nesting too deep (cyclic value?)");
 	if (value === undefined || value === null) return value;
 	switch (ttype) {
 		case ThriftType.STRUCT:
-			return (value as ThriftStruct).$serialize();
+			return (value as ThriftStruct).$serialize(depth + 1);
 		case ThriftType.LIST:
 		case ThriftType.SET: {
 			const list = value as ThriftList;
 			const eSpec = elemSpec(spec) ?? list.$spec;
 			return [
 				list.$etype,
-				Array.from(list, (item) => encodeEnvelopeValue(list.$etype, item, eSpec)),
+				Array.from(list, (item) => encodeEnvelopeValue(list.$etype, item, eSpec, depth + 1)),
 			];
 		}
 		case ThriftType.MAP: {
@@ -752,16 +1221,19 @@ function encodeEnvelopeValue(ttype: number, value: unknown, spec?: ValueSpec | F
 				map.$ktype,
 				map.$vtype,
 				Array.from(map, ([key, entryValue]) => [
-					encodeEnvelopeKey(map.$ktype, key),
-					encodeEnvelopeValue(map.$vtype, entryValue, vSpec),
+					// Keys go through the same encoding as values so
+					// double NaN/Inf/-0, binary and struct keys keep
+					// their type through JSON (audit A-5).
+					encodeEnvelopeValue(map.$ktype, key, undefined, depth + 1),
+					encodeEnvelopeValue(map.$vtype, entryValue, vSpec, depth + 1),
 				]),
 			];
 		}
 		case ThriftType.I64:
 			return String(value);
 		case ThriftType.DOUBLE:
-			return typeof value === "number" && !Number.isFinite(value)
-				? { $double: String(value) }
+			return typeof value === "number" && (!Number.isFinite(value) || Object.is(value, -0))
+				? { $double: Object.is(value, -0) ? "-0" : String(value) }
 				: value;
 		case ThriftType.STRING:
 			return value instanceof Uint8Array ? { $binary: bytesToBase64(value) } : value;
@@ -771,57 +1243,124 @@ function encodeEnvelopeValue(ttype: number, value: unknown, spec?: ValueSpec | F
 	}
 }
 
-function encodeEnvelopeKey(ktype: number, key: unknown): unknown {
-	return ktype === ThriftType.I64 ? String(key) : key;
+function envelopeError(why: string): TypeError {
+	return new TypeError(`thrift-object: invalid envelope: ${why}`);
 }
 
-function decodeEnvelopeValue(ttype: number, value: unknown, spec?: ValueSpec | FieldSpec): unknown {
-	if (value === undefined || value === null) return value;
+function checkEnvelopeInt(value: unknown, min: number, max: number, what: string): number {
+	if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+		throw envelopeError(`${what} must be an integer in [${min}, ${max}]`);
+	}
+	return value;
+}
+
+function decodeEnvelopeValue(
+	ttype: number,
+	value: unknown,
+	spec?: ValueSpec | FieldSpec,
+	depth = 0,
+): unknown {
+	if (depth > 256) throw envelopeError("nesting too deep");
+	if (value === undefined || value === null) {
+		throw envelopeError(`null/undefined value for ttype ${ttype}`);
+	}
 	switch (ttype) {
 		case ThriftType.STRUCT:
-			return fromEnvelope(value as ThriftEnvelope);
+			return fromEnvelopeInternal(value as ThriftEnvelope, depth + 1);
 		case ThriftType.LIST:
 		case ThriftType.SET: {
-			const [etype, items] = value as [number, unknown[]];
+			if (!Array.isArray(value) || value.length !== 2 || !Array.isArray(value[1])) {
+				throw envelopeError("list/set value must be [etype, items]");
+			}
+			const etype = checkEnvelopeInt(value[0], 0, 255, "etype");
 			const eSpec = elemSpec(spec);
 			return new ThriftList(
 				ttype === ThriftType.LIST ? "list" : "set",
 				etype,
 				spec,
-				items.map((item) => decodeEnvelopeValue(etype, item, eSpec)),
+				(value[1] as unknown[]).map((item) => decodeEnvelopeValue(etype, item, eSpec, depth + 1)),
 			);
 		}
 		case ThriftType.MAP: {
-			const [ktype, vtype, entries] = value as [number, number, [unknown, unknown][]];
+			if (!Array.isArray(value) || value.length !== 3 || !Array.isArray(value[2])) {
+				throw envelopeError("map value must be [ktype, vtype, entries]");
+			}
+			const ktype = checkEnvelopeInt(value[0], 0, 255, "ktype");
+			const vtype = checkEnvelopeInt(value[1], 0, 255, "vtype");
 			const vSpec = mapValueSpec(spec);
-			return new ThriftMap(
-				ktype,
-				vtype,
-				spec,
-				entries.map(
-					([key, entryValue]) =>
-						[plainMapKey(ktype, key), decodeEnvelopeValue(vtype, entryValue, vSpec)] as [
-							unknown,
-							unknown,
-						],
-				),
-			);
+			const entries = (value[2] as unknown[]).map((entry) => {
+				if (!Array.isArray(entry) || entry.length !== 2) {
+					throw envelopeError("map entry must be [key, value]");
+				}
+				return [
+					decodeEnvelopeKey(ktype, entry[0], depth + 1),
+					decodeEnvelopeValue(vtype, entry[1], vSpec, depth + 1),
+				] as [unknown, unknown];
+			});
+			return new ThriftMap(ktype, vtype, spec, entries);
 		}
 		case ThriftType.I64:
-			return BigInt(value as string | number | bigint);
+			if (typeof value === "string" && /^-?\d+$/.test(value)) return checkI64Value(BigInt(value));
+			if (typeof value === "number" || typeof value === "bigint") return checkI64Value(value);
+			throw envelopeError("i64 value must be a decimal string");
 		case ThriftType.DOUBLE:
-			return typeof value === "object" && value !== null && "$double" in value
-				? Number((value as { $double: string }).$double)
-				: value;
+			if (typeof value === "number") return value;
+			if (typeof value === "object" && "$double" in value) {
+				const text = (value as { $double: unknown }).$double;
+				if (text === "-0") return -0;
+				if (typeof text === "string" && ["NaN", "Infinity", "-Infinity"].includes(text)) {
+					return Number(text);
+				}
+			}
+			throw envelopeError("double value must be a number or { $double }");
+		case ThriftType.BOOL:
+			if (typeof value !== "boolean") throw envelopeError("bool value must be boolean");
+			return value;
+		case ThriftType.BYTE:
+			return checkEnvelopeInt(value, -128, 255, "byte");
+		case ThriftType.I16:
+			return checkEnvelopeInt(value, -32768, 32767, "i16");
+		case ThriftType.I32:
+			// Enum fields may carry the name string.
+			if (typeof value === "string" && spec?.struct !== undefined && isEnumSchema(spec.struct)) {
+				enumValue(spec.struct, value);
+				return value;
+			}
+			return checkEnvelopeInt(value, -2147483648, 2147483647, "i32");
 		case ThriftType.STRING:
-			return typeof value === "object" && value !== null && "$binary" in value
-				? base64ToBytes((value as { $binary: string }).$binary)
-				: value;
+			if (typeof value === "string") return value;
+			if (typeof value === "object" && "$binary" in value) {
+				return decodeEnvelopeBinary(value);
+			}
+			throw envelopeError("string value must be a string or { $binary }");
 		default:
-			return typeof value === "object" && value !== null && "$binary" in value
-				? base64ToBytes((value as { $binary: string }).$binary)
-				: value;
+			if (typeof value === "object" && "$binary" in value) {
+				return decodeEnvelopeBinary(value);
+			}
+			throw envelopeError(`value for ttype ${ttype} must be { $binary }`);
 	}
+}
+
+function decodeEnvelopeBinary(value: object): Uint8Array {
+	const text = (value as { $binary: unknown }).$binary;
+	if (typeof text !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) {
+		throw envelopeError("$binary must be base64");
+	}
+	try {
+		return base64ToBytes(text);
+	} catch {
+		throw envelopeError("$binary must be base64");
+	}
+}
+
+function decodeEnvelopeKey(ktype: number, key: unknown, depth: number): unknown {
+	// Encoded keys (objects) decode as values; plain keys also accept
+	// the legacy forms (i64 decimal string, numeric string) through
+	// plainMapKey validation.
+	if (typeof key === "object" && key !== null) {
+		return decodeEnvelopeValue(ktype, key, undefined, depth);
+	}
+	return plainMapKey(ktype, key);
 }
 
 export function fromEnvelope<N extends keyof ThriftStructRegistry>(
@@ -829,23 +1368,111 @@ export function fromEnvelope<N extends keyof ThriftStructRegistry>(
 ): ThriftStruct & StructOf<N>;
 export function fromEnvelope(envelope: ThriftEnvelope): ThriftStruct;
 export function fromEnvelope(envelope: ThriftEnvelope): ThriftStruct {
-	if (!envelope || envelope.$thrift !== 1 || !Array.isArray(envelope.fields)) {
+	return fromEnvelopeInternal(envelope, 0);
+}
+
+function fromEnvelopeInternal(envelope: ThriftEnvelope, depth: number): ThriftStruct {
+	if (depth > 256) throw envelopeError("nesting too deep");
+	if (!envelope || typeof envelope !== "object" || envelope.$thrift !== 1) {
 		throw new TypeError("thrift-object: not a $thrift:1 envelope");
 	}
+	if (envelope.struct !== null && typeof envelope.struct !== "string") {
+		throw envelopeError("struct must be a string or null");
+	}
+	if (!Array.isArray(envelope.fields)) {
+		throw envelopeError("fields must be an array");
+	}
 	const structName = envelope.struct ?? undefined;
-	const fields: RawField[] = envelope.fields.map(([ttype, fid, value]) => {
+	const fields: RawField[] = [];
+	for (const entry of envelope.fields) {
+		if (!Array.isArray(entry) || entry.length !== 3) {
+			throw envelopeError("field must be [ttype, fid, value]");
+		}
+		const ttype = checkEnvelopeInt(entry[0], 0, 255, "ttype");
+		const fid = checkEnvelopeInt(entry[1], -32768, 32767, "fid");
+		// Legacy envelopes could carry null for an omitted field;
+		// it means "absent" (audit A-9).
+		if (entry[2] === null || entry[2] === undefined) continue;
 		const spec = specByFid(structName, fid);
-		return { ttype, fid, value: decodeEnvelopeValue(ttype, value, spec), spec };
-	});
+		fields.push({ ttype, fid, value: decodeEnvelopeValue(ttype, entry[2], spec, depth), spec });
+	}
 	const cls = structClass(structName);
 	return new cls(fields, structName);
 }
 
+/**
+ * Canonical form for $equals: fields sorted by (fid, ttype, value)
+ * recursively, map entries sorted, enum names normalized to numbers
+ * (audit A-6). List/set order and duplicate fids are preserved.
+ */
 function canonicalEnvelope(envelope: ThriftEnvelope): string {
-	const fields = [...envelope.fields].sort(
-		(a, b) => a[1] - b[1] || a[0] - b[0] || String(a[2]).localeCompare(String(b[2])),
-	);
-	return JSON.stringify({ ...envelope, fields });
+	return canonicalValue(ThriftType.STRUCT, envelope, envelope.struct ?? undefined);
+}
+
+function canonicalValue(
+	ttype: number,
+	value: unknown,
+	specOrStruct: ValueSpec | FieldSpec | string | undefined,
+): string {
+	switch (ttype) {
+		case ThriftType.STRUCT: {
+			const envelope = value as ThriftEnvelope;
+			const structName =
+				typeof specOrStruct === "string"
+					? specOrStruct
+					: (envelope.struct ?? undefined);
+			const fields = envelope.fields.map(([ftype, fid, fieldValue]) => {
+				const spec = specByFid(structName, fid);
+				return {
+					fid,
+					ftype,
+					canonical: canonicalValue(ftype, fieldValue, spec),
+				};
+			});
+			fields.sort(
+				(a, b) =>
+					a.fid - b.fid || a.ftype - b.ftype || a.canonical.localeCompare(b.canonical),
+			);
+			return JSON.stringify([
+				envelope.struct,
+				fields.map((f) => [f.ftype, f.fid, f.canonical]),
+			]);
+		}
+		case ThriftType.LIST:
+		case ThriftType.SET: {
+			const [etype, items] = value as [number, unknown[]];
+			const spec = typeof specOrStruct === "object" ? specOrStruct : undefined;
+			const eSpec = elemSpec(spec);
+			return JSON.stringify([
+				ttype,
+				etype,
+				items.map((item) => canonicalValue(etype, item, eSpec)),
+			]);
+		}
+		case ThriftType.MAP: {
+			const [ktype, vtype, entries] = value as [number, number, [unknown, unknown][]];
+			const spec = typeof specOrStruct === "object" ? specOrStruct : undefined;
+			const vSpec = mapValueSpec(spec);
+			const canonical = entries.map(
+				([key, entryValue]) =>
+					[
+						canonicalValue(ktype, key, undefined),
+						canonicalValue(vtype, entryValue, vSpec),
+					] as const,
+			);
+			canonical.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+			return JSON.stringify([ktype, vtype, canonical]);
+		}
+		case ThriftType.I32: {
+			const spec = typeof specOrStruct === "object" ? specOrStruct : undefined;
+			if (spec?.struct !== undefined && isEnumSchema(spec.struct)) {
+				return JSON.stringify(enumValue(spec.struct, value as string | number));
+			}
+			return JSON.stringify(value);
+		}
+		default:
+			return JSON.stringify(value);
+	}
 }
 
 /**
@@ -908,6 +1535,11 @@ export function fromPlain(
 	structName: string,
 	init: Record<string, unknown> | ThriftStructLike = {},
 ): ThriftStruct {
+	// Generation-side names are validated (audit A-21); decoding an
+	// unknown result struct stays permissive in decodeStruct.
+	if (!isStructSchema(structName)) {
+		throw new Error(`thrift-object: unknown struct "${structName}"`);
+	}
 	if (init instanceof ThriftStruct) return init.$clone();
 	// A structural ThriftStructLike that is not a real instance (the
 	// widened init type admits it): rebuild through its envelope so
@@ -919,11 +1551,14 @@ export function fromPlain(
 	const cls = structClass(structName);
 	const instance = new cls([], structName);
 	for (const [key, value] of Object.entries(init)) {
-		if (value === undefined) continue;
+		// null/undefined init fields are absent fields (audit A-9).
+		if (value === undefined || value === null) continue;
 		instance.$set(key, value);
 	}
 	instance.$sortFieldsByFid();
-	instance.$markClean();
+	// Only this instance: pre-existing child instances passed in
+	// keep their own dirty state (audit A-4).
+	instance.$markClean(false);
 	return instance;
 }
 
@@ -955,7 +1590,12 @@ export function reinterpretStruct<N extends keyof ThriftStructRegistry>(
 ): ThriftStruct & StructOf<N>;
 export function reinterpretStruct(value: ThriftStructLike, structName: string): ThriftStruct;
 export function reinterpretStruct(value: ThriftStructLike, structName: string): ThriftStruct {
-	if (value.$structName === structName) return value as ThriftStruct;
+	// Always a fresh instance: returning the input would alias the
+	// caller's struct, and a structural Like is not a real instance
+	// (audit A-22).
+	if (value instanceof ThriftStruct && value.$structName === structName) {
+		return value.$clone();
+	}
 	return decodeStruct(encodeStruct(value), structName);
 }
 
@@ -1071,26 +1711,18 @@ export function decodeTmcStruct(data: Uint8Array, structName?: string): ThriftSt
 	return tmcFieldsToStruct(TMoreCompactProtocol.decode(data), structName);
 }
 
-/** Namespace mirroring the design's `Struct.create(...)` surface. */
-export const Struct = {
-	create: createStruct,
-	fromPlain,
-	fromEnvelope,
-	decodeTmc: decodeTmcStruct,
-	decode: decodeStruct,
-	encode: encodeStruct,
-};
-
 function readRawValue(
 	proto: TProtocol,
 	ftype: number,
 	spec: ValueSpec | FieldSpec | undefined,
+	depth = 0,
 ): unknown {
+	if (depth > 256) throw new Error("thrift-object: nesting too deep");
 	switch (ftype) {
 		case ThriftType.STRUCT: {
 			const childName =
 				spec?.struct !== undefined && isStructSchema(spec.struct) ? spec.struct : undefined;
-			return readRawStruct(proto, childName);
+			return readRawStruct(proto, childName, depth + 1);
 		}
 		case ThriftType.LIST:
 		case ThriftType.SET: {
@@ -1098,7 +1730,7 @@ function readRawValue(
 				ftype === ThriftType.LIST ? proto.readListBegin() : proto.readSetBegin();
 			const eSpec = elemSpec(spec);
 			const items: unknown[] = [];
-			for (let i = 0; i < size; i++) items.push(readRawValue(proto, etype, eSpec));
+			for (let i = 0; i < size; i++) items.push(readRawValue(proto, etype, eSpec, depth + 1));
 			if (ftype === ThriftType.LIST) proto.readListEnd();
 			else proto.readSetEnd();
 			return new ThriftList(ftype === ThriftType.LIST ? "list" : "set", etype, spec, items);
@@ -1108,8 +1740,8 @@ function readRawValue(
 			const vSpec = mapValueSpec(spec);
 			const entries: [unknown, unknown][] = [];
 			for (let i = 0; i < size; i++) {
-				const key = readRawValue(proto, ktype, { type: ktype });
-				const entryValue = readRawValue(proto, vtype, vSpec);
+				const key = readRawValue(proto, ktype, { type: ktype }, depth + 1);
+				const entryValue = readRawValue(proto, vtype, vSpec, depth + 1);
 				entries.push([key, entryValue]);
 			}
 			proto.readMapEnd();
@@ -1156,6 +1788,8 @@ function readRawValue(
 			// raw bytes so re-encoding is byte-identical.
 			return proto.readRawBytes(16);
 		case ThriftType.VOID:
+			// Captured as empty bytes: binary re-encodes it, compact
+			// has no VOID type id and encoding throws (audit A-17).
 			return new Uint8Array(0);
 		default:
 			// A ttype whose encoded length is unknowable cannot be
@@ -1164,14 +1798,19 @@ function readRawValue(
 	}
 }
 
-function readRawStruct(proto: TProtocol, structName: string | undefined): ThriftStruct {
+function readRawStruct(
+	proto: TProtocol,
+	structName: string | undefined,
+	depth = 0,
+): ThriftStruct {
+	if (depth > 256) throw new Error("thrift-object: nesting too deep");
 	const fields: RawField[] = [];
 	proto.readStructBegin();
 	while (true) {
 		const { ftype, fid } = proto.readFieldBegin();
 		if (ftype === ThriftType.STOP) break;
 		const spec = specByFid(structName, fid);
-		const value = readRawValue(proto, ftype, spec);
+		const value = readRawValue(proto, ftype, spec, depth);
 		proto.readFieldEnd();
 		fields.push({ ttype: ftype, fid, value, spec });
 	}
@@ -1196,7 +1835,12 @@ export function decodeStruct(
 	structName?: string,
 	Protocol: ProtocolClass = TCompactProtocol,
 ): ThriftStruct {
-	return readRawStruct(new Protocol(data), structName);
+	const proto = new Protocol(data);
+	const result = readRawStruct(proto, structName);
+	if (proto.remaining !== 0) {
+		throw new Error(`thrift-object: ${proto.remaining} trailing bytes after struct`);
+	}
+	return result;
 }
 
 export interface DecodedMessage<N extends keyof ThriftStructRegistry = never> {
@@ -1224,6 +1868,11 @@ export function decodeMessage(
 	const info = proto.readMessageBegin();
 	const result = readRawStruct(proto, structName);
 	proto.readMessageEnd();
+	// writeThrift appends a trailing STOP byte (see write.ts);
+	// tolerate trailing zero padding, reject anything else (A-14).
+	for (let i = data.length - proto.remaining; i < data.length; i++) {
+		if (data[i] !== 0) throw new Error("thrift-object: trailing bytes after message");
+	}
 	return { data: result, _info: info };
 }
 
