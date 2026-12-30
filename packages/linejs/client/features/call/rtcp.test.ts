@@ -83,19 +83,33 @@ test("parseRtcp rejects garbage past last valid packet", () => {
 test("RTCP cumulativeLost sign-extends and builders validate bounds", () => {
 	const out = buildRtcpCompound({
 		senderSsrc: 1,
-		reports: [{
-			ssrc: 2, fractionLost: 0, cumulativeLost: -3, highestSeq: 10,
-			jitter: 0, lastSr: 0, delaySinceLastSr: 0,
-		}],
+		reports: [
+			{
+				ssrc: 2,
+				fractionLost: 0,
+				cumulativeLost: -3,
+				highestSeq: 10,
+				jitter: 0,
+				lastSr: 0,
+				delaySinceLastSr: 0,
+			},
+		],
 		cname: "x",
 	});
 	assert.deepEqual(parseRtcp(out)[0].reports[0].cumulativeLost, -3);
-	assert.throws(() => buildRtcpCompound({
-		senderSsrc: 1,
-		reports: Array.from({ length: 32 }, () => ({
-			ssrc: 2, fractionLost: 0, cumulativeLost: 0, highestSeq: 0,
-			jitter: 0, lastSr: 0, delaySinceLastSr: 0,
-		})),
-	}));
+	assert.throws(() =>
+		buildRtcpCompound({
+			senderSsrc: 1,
+			reports: Array.from({ length: 32 }, () => ({
+				ssrc: 2,
+				fractionLost: 0,
+				cumulativeLost: 0,
+				highestSeq: 0,
+				jitter: 0,
+				lastSr: 0,
+				delaySinceLastSr: 0,
+			})),
+		}),
+	);
 	assert.throws(() => buildRtcpBye(1, "x".repeat(256)));
 });

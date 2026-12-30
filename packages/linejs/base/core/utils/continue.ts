@@ -54,9 +54,9 @@ export async function continueRequest<
 		if (!response || typeof response !== "object") {
 			throw new TypeError("continueRequest handler must return an object");
 		}
-		responseSum = (responseSum === undefined
-			? mergeValue({}, response)
-			: mergeValue(responseSum, response)) as R;
+		responseSum = (
+			responseSum === undefined ? mergeValue({}, response) : mergeValue(responseSum, response)
+		) as R;
 		const next = response.continuationToken;
 		if (!next) {
 			delete responseSum.continuationToken;

@@ -76,10 +76,7 @@ async function roundTrip(
 test("LEGY header codec rejects truncated and oversized headers", () => {
 	assert.throws(() => decodeLegyHeaders(Uint8Array.of(0)), /truncated/);
 	assert.throws(() => decodeLegyHeaders(Uint8Array.of(0, 10, 0, 0)), /exceeds/);
-	assert.throws(
-		() => encodeLegyHeaders({ "x-lt": "a".repeat(70_000) }),
-		/does not fit in u16/,
-	);
+	assert.throws(() => encodeLegyHeaders({ "x-lt": "a".repeat(70_000) }), /does not fit in u16/);
 	const decoded = decodeLegyHeaders(encodeLegyHeaders({ ["__proto__"]: "kept" }));
 	assert.deepEqual(decoded.headers["__proto__"], "kept");
 });

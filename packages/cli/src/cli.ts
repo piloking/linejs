@@ -286,8 +286,7 @@ export async function runCli(
 		const parsed = parseOptions([...leading, ...resolution.remaining], specs);
 		json = Boolean(parsed.options.json);
 		verbose = Boolean(parsed.options.verbose);
-		const effectiveColor =
-			typeof parsed.options.color === "boolean" ? parsed.options.color : color;
+		const effectiveColor = typeof parsed.options.color === "boolean" ? parsed.options.color : color;
 		output = new Output({ stdout, stderr }, { json, color: effectiveColor });
 
 		if (parsed.options.version) {

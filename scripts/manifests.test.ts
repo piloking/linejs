@@ -21,10 +21,7 @@ for (const name of packages) {
 		for (const [subpath, target] of Object.entries(exportsMap)) {
 			const file = typeof target === "string" ? target : (target as any)?.import;
 			if (typeof file === "string" && !file.includes("*")) {
-				assert.isOk(
-					existsSync(join(dir, file)),
-					`${name} exports[${subpath}] -> ${file} missing`,
-				);
+				assert.isOk(existsSync(join(dir, file)), `${name} exports[${subpath}] -> ${file} missing`);
 			}
 		}
 		// publishConfig exports must cover the same subpaths.
@@ -57,9 +54,7 @@ for (const name of packages) {
 			const entryBlock = vite.match(/entry:\s*\{([\s\S]*?)\n\t\t\}/)?.[1] ?? "";
 			const entries = [...entryBlock.matchAll(/:\s*"([^"]+\.ts)"/g)].map((m) => `./${m[1]}`);
 			const targets = new Set(
-				Object.values(exportsMap).map((t) =>
-					typeof t === "string" ? t : (t as any)?.import,
-				),
+				Object.values(exportsMap).map((t) => (typeof t === "string" ? t : (t as any)?.import)),
 			);
 			for (const entry of entries) {
 				assert.isOk(

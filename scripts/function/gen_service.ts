@@ -86,10 +86,7 @@ export async function main(argv: string[]): Promise<void> {
 	const outputs: { file: string; content: string }[] = [];
 	const used = new Set<string>();
 	for (const service of services) {
-		const input = await readFile(
-			resolve(chrlineRoot, "CHRLINE/services", `${service}.py`),
-			"utf8",
-		);
+		const input = await readFile(resolve(chrlineRoot, "CHRLINE/services", `${service}.py`), "utf8");
 		const { square, names } = extractMethodNames(input);
 		for (const name of names) used.add(`${square ? "SquareService_" : ""}${name}_args`);
 		if (names.length) {

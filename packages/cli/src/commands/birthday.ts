@@ -218,9 +218,7 @@ function simpleCommand(options: {
 		summary: options.summary,
 		category: "Birthday Board",
 		args: options.args,
-		options: options.needsYes
-			? [YES_OPTION]
-			: [],
+		options: options.needsYes ? [YES_OPTION] : [],
 		examples: [`line ${options.name} BOARD`],
 		auth: true,
 		async run(context) {

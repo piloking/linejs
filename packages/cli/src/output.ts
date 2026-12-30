@@ -36,7 +36,8 @@ export function serialize(value: unknown, options: SerializeOptions = {}): unkno
 		// ThriftStruct (v4): fields live behind prototype accessors, so
 		// Object.entries would yield {}. $toPlain is the JSON contract.
 		if (
-			typeof input === "object" && input !== null &&
+			typeof input === "object" &&
+			input !== null &&
 			typeof (input as { $toPlain?: unknown }).$toPlain === "function"
 		) {
 			return walk((input as { $toPlain(): unknown }).$toPlain());
@@ -51,9 +52,7 @@ export function serialize(value: unknown, options: SerializeOptions = {}): unkno
 				...("details" in input && input.details !== undefined
 					? { details: walk(input.details) }
 					: {}),
-				...("data" in input && input.data !== undefined
-					? { data: walk(input.data) }
-					: {}),
+				...("data" in input && input.data !== undefined ? { data: walk(input.data) } : {}),
 				...(options.includeStack && input.stack ? { stack: input.stack } : {}),
 			};
 		}
@@ -244,4 +243,3 @@ export class Output {
 		}
 	}
 }
-

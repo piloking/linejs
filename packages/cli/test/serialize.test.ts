@@ -40,8 +40,12 @@ test("serializes Blob metadata without bytes", () => {
 test("serializes ThriftStruct-like values via $toPlain, and Error data", () => {
 	class FakeStruct {
 		#fields = { mid: "u1", createdTime: 1700000000000n };
-		get mid() { return this.#fields.mid; }
-		$toPlain() { return { ...this.#fields }; }
+		get mid() {
+			return this.#fields.mid;
+		}
+		$toPlain() {
+			return { ...this.#fields };
+		}
 	}
 	assert.deepEqual(serialize({ profile: new FakeStruct() }), {
 		profile: { mid: "u1", createdTime: "1700000000000" },

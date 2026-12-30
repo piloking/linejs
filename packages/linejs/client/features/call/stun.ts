@@ -52,7 +52,11 @@ export function buildBindingRequest(opts: {
 }): Uint8Array {
 	const txId = opts.transactionId ?? new Uint8Array(nodeRandomBytes(12));
 	if (txId.length !== 12) throw new Error("STUN transactionId must be 12 bytes");
-	if (opts.priority !== undefined && (!Number.isInteger(opts.priority) || opts.priority < 0 || opts.priority > 0xffffffff)) throw new Error("STUN priority out of range");
+	if (
+		opts.priority !== undefined &&
+		(!Number.isInteger(opts.priority) || opts.priority < 0 || opts.priority > 0xffffffff)
+	)
+		throw new Error("STUN priority out of range");
 	const attrs: { type: number; data: Uint8Array }[] = [];
 	if (opts.username) {
 		attrs.push({ type: ATTR_USERNAME, data: new TextEncoder().encode(opts.username) });
@@ -241,4 +245,12 @@ function bigU64(v: bigint): Uint8Array {
 	return out;
 }
 
-export { ATTR_USE_CANDIDATE, ATTR_USERNAME, ATTR_XOR_MAPPED_ADDR, CLASS_ERROR, CLASS_INDICATION, CLASS_REQUEST, CLASS_SUCCESS };
+export {
+	ATTR_USE_CANDIDATE,
+	ATTR_USERNAME,
+	ATTR_XOR_MAPPED_ADDR,
+	CLASS_ERROR,
+	CLASS_INDICATION,
+	CLASS_REQUEST,
+	CLASS_SUCCESS,
+};

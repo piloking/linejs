@@ -13,7 +13,16 @@ test("ReactionType writes paidReactionType at fid 2", () => {
 		}),
 		[
 			[8, 1, undefined],
-			[12, 2, [[11, 1, "123"], [11, 2, "456"], [8, 3, 1], [10, 4, 1n]]],
+			[
+				12,
+				2,
+				[
+					[11, 1, "123"],
+					[11, 2, "456"],
+					[8, 3, 1],
+					[10, 4, 1n],
+				],
+			],
 		],
 	);
 });
@@ -21,6 +30,11 @@ test("ReactionType writes paidReactionType at fid 2", () => {
 test("PaidReactionType maps ANIMATION resourceType", () => {
 	assert.deepEqual(
 		PaidReactionType({ productId: "1", emojiId: "2", resourceType: "ANIMATION", version: 2n }),
-		[[11, 1, "1"], [11, 2, "2"], [8, 3, 2], [10, 4, 2n]],
+		[
+			[11, 1, "1"],
+			[11, 2, "2"],
+			[8, 3, 2],
+			[10, 4, 2n],
+		],
 	);
 });

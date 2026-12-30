@@ -109,18 +109,12 @@ test("writeStruct accepts numeric BOOL fields and elements", () => {
 // the wire: omitting it leaves an empty union the server rejects
 // with TApplicationException PROTOCOL_ERROR "Unrecognized type 0".
 test("writeStruct emits empty-struct union slot with [null] sentinel", () => {
-	const bytes = writeStruct(
-		[[12, 2, [[12, 1, [null]]]]] as NestedArray,
-		Protocols[4],
-	);
+	const bytes = writeStruct([[12, 2, [[12, 1, [null]]]]] as NestedArray, Protocols[4]);
 	// fid2 struct header, fid1 struct header (0x1c), inner STOP,
 	// union STOP, outer STOP.
 	assert.include(hex(bytes), "1c00");
 	const parsed = readThriftStruct(bytes, Protocols[4]);
 	assert.deepEqual(parsed[2], { 1: {} });
-	const empty = writeStruct(
-		[[12, 2, [[12, 1, []]]]] as NestedArray,
-		Protocols[4],
-	);
+	const empty = writeStruct([[12, 2, [[12, 1, []]]]] as NestedArray, Protocols[4]);
 	assert.notInclude(hex(empty), "1c");
 });

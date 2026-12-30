@@ -16,8 +16,7 @@ export function parseAuthTokenInput(input: AuthTokenInput): AuthTokenCredential 
 		}
 		return {
 			accessToken: input.accessToken.trim(),
-			refreshToken:
-				typeof input.refreshToken === "string" ? input.refreshToken.trim() : undefined,
+			refreshToken: typeof input.refreshToken === "string" ? input.refreshToken.trim() : undefined,
 			expire: numberField(input.expire),
 		};
 	}

@@ -4,10 +4,7 @@ import { allCommands } from "./registry.ts";
 import { VERSION } from "./version.ts";
 
 export function describeOption(spec: OptionSpec): string {
-	const value =
-		spec.type === "boolean"
-			? ""
-			: ` <${spec.valueName ?? "value"}>`;
+	const value = spec.type === "boolean" ? "" : ` <${spec.valueName ?? "value"}>`;
 	const choices = spec.choices?.length ? ` (${spec.choices.join("|")})` : "";
 	const short = spec.short ? `-${spec.short}, ` : "    ";
 	const fallback = spec.default !== undefined ? ` (default: ${spec.default})` : "";

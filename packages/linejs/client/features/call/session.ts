@@ -157,7 +157,8 @@ export class CallSession extends TypedEventEmitter<CallSessionEvents> {
 				this.#setState("ringing");
 				const answer = await this.#transport.waitForAnswer({ to: this.#opts.to });
 				if (
-					answer && typeof answer === "object" &&
+					answer &&
+					typeof answer === "object" &&
 					(answer as { mediaReady?: boolean }).mediaReady === false
 				) {
 					throw new Error("call media not ready");

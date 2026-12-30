@@ -88,20 +88,20 @@ and real-time pacing.
 
 ## Implementation Status
 
-| Area                             | Status                                                  |
-| -------------------------------- | ------------------------------------------------------- |
-| 1:1 call route acquisition       | `client.call.acquireRoute()`                            |
-| Outgoing Android 1:1 audio calls | `PlanetTransport`                                       |
-| PLANET SETUP/INVITE signaling    | `inviteDetailed()`                                      |
-| Peer answer handshake            | `waitForAnswerDetailed()` and automatic `conn_rsp`      |
-| SRTP media send/receive          | `AES_CM_128_HMAC_SHA1_80`                               |
-| Opus encode/decode hooks         | `opusCodecFactory()`                                    |
-| WAV/PCM helpers                  | `decodeWavSync()`, `resampleLinear()`, `bufferSource()` |
-| Incoming call notifications      | `call:incoming`, `call:cancel`                          |
+| Area                             | Status                                                                            |
+| -------------------------------- | --------------------------------------------------------------------------------- |
+| 1:1 call route acquisition       | `client.call.acquireRoute()`                                                      |
+| Outgoing Android 1:1 audio calls | `PlanetTransport`                                                                 |
+| PLANET SETUP/INVITE signaling    | `inviteDetailed()`                                                                |
+| Peer answer handshake            | `waitForAnswerDetailed()` and automatic `conn_rsp`                                |
+| SRTP media send/receive          | `AES_CM_128_HMAC_SHA1_80`                                                         |
+| Opus encode/decode hooks         | `opusCodecFactory()`                                                              |
+| WAV/PCM helpers                  | `decodeWavSync()`, `resampleLinear()`, `bufferSource()`                           |
+| Incoming call notifications      | `call:incoming`, `call:cancel`                                                    |
 | Incoming call answering          | `client.call.answerIncoming()` — see [INCOMING_AUDIO.md](../../INCOMING_AUDIO.md) |
-| Group-call URL/control APIs      | Wrapped under `client.call.*`                           |
-| Group-call PLANET join           | `PlanetTransport.joinGroupDetailed()`                   |
-| Group-call audio send            | Supported with native group Opus packetization          |
+| Group-call URL/control APIs      | Wrapped under `client.call.*`                                                     |
+| Group-call PLANET join           | `PlanetTransport.joinGroupDetailed()`                                             |
+| Group-call audio send            | Supported with native group Opus packetization                                    |
 
 The older `AndromedaTransport` and SIP/MIKEY helpers are still exported for
 experiments and compatibility, but the working modern Android 1:1 audio flow is

@@ -17,7 +17,6 @@ export async function promptLine(question: string, context: CommandContext): Pro
 	}
 }
 
-
 /** Read a password without echoing it when stdin is a TTY. */
 export async function promptSecret(question: string, context: CommandContext): Promise<string> {
 	if (!context.interactive) {

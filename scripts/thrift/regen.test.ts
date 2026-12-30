@@ -35,14 +35,10 @@ const linejsRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 async function vpFmt(paths: string[]): Promise<void> {
 	// Prefer the workspace-local vp binary; pnpm may not be on PATH.
 	const localVp = join(linejsRoot, "node_modules/.bin/vp");
-	const result = spawnSync(
-		localVp,
-		["fmt", ...paths, "--write"],
-		{
-			cwd: resolve(linejsRoot, "packages/linejs"),
-			encoding: "utf8",
-		},
-	);
+	const result = spawnSync(localVp, ["fmt", ...paths, "--write"], {
+		cwd: resolve(linejsRoot, "packages/linejs"),
+		encoding: "utf8",
+	});
 	if (result.error) throw result.error;
 	if (result.status !== 0) {
 		throw new Error(`vp fmt failed: ${result.stdout ?? ""}\n${result.stderr ?? ""}`);

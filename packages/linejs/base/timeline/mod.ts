@@ -1672,10 +1672,13 @@ export class Timeline {
 		for (const [key, value] of Object.entries(query)) {
 			if (value !== undefined) params.set(key, value);
 		}
-		const response = await this.client.fetch(`https://${this.client.request.endpoint}/hm${path}?${params}`, {
-			method: "GET",
-			headers: this.#timelineHeaderSet(channelToken),
-		});
+		const response = await this.client.fetch(
+			`https://${this.client.request.endpoint}/hm${path}?${params}`,
+			{
+				method: "GET",
+				headers: this.#timelineHeaderSet(channelToken),
+			},
+		);
 		const text = await response.text();
 		let body: unknown = null;
 		if (text) {

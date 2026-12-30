@@ -44,22 +44,25 @@ test("parseCandidate accepts the full 'a=candidate:' prefix", () => {
 	assert.deepEqual(c?.type, "host");
 });
 
-test.skipIf(!process.env.LINEJS_LIVE_TESTS)("gatherIceCandidates: live host + srflx via Google STUN", async () => {
-	const { socket, candidates } = await gatherIceCandidates({
-		stunHost: "stun.l.google.com",
-		stunPort: 19302,
-	});
-	socket.close();
-	assert.isOk(candidates.length >= 1, "expected at least a host candidate");
-	const host = candidates.find((c) => c.type === "host");
-	assert.isOk(host, "no host candidate");
-	assert.isOk(host!.port > 0);
-	// srflx might fail in CI sandboxes — accept either way
-	const srflx = candidates.find((c) => c.type === "srflx");
-	if (srflx) {
-		assert.deepEqual(srflx.relatedPort, host!.port);
-	}
-});
+test.skipIf(!process.env.LINEJS_LIVE_TESTS)(
+	"gatherIceCandidates: live host + srflx via Google STUN",
+	async () => {
+		const { socket, candidates } = await gatherIceCandidates({
+			stunHost: "stun.l.google.com",
+			stunPort: 19302,
+		});
+		socket.close();
+		assert.isOk(candidates.length >= 1, "expected at least a host candidate");
+		const host = candidates.find((c) => c.type === "host");
+		assert.isOk(host, "no host candidate");
+		assert.isOk(host!.port > 0);
+		// srflx might fail in CI sandboxes — accept either way
+		const srflx = candidates.find((c) => c.type === "srflx");
+		if (srflx) {
+			assert.deepEqual(srflx.relatedPort, host!.port);
+		}
+	},
+);
 
 test("parseCandidate validates transport and numeric fields", () => {
 	assert.deepEqual(parseCandidate("candidate:1 1 tcp 100 192.0.2.1 9 typ host")?.transport, "tcp");

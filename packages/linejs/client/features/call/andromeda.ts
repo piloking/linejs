@@ -135,7 +135,8 @@ export class AndromedaTransport implements CallTransport {
 				// SIP text vs RTP (version 2). Anything else is dropped,
 				// never fed to a SIP waiter.
 				const text = new TextDecoder().decode(u8.subarray(0, Math.min(u8.length, 16)));
-				const isSip = /^(SIP\/2\.0|[A-Z]+ [^ ]+ SIP\/2\.0)/.test(text) ||
+				const isSip =
+					/^(SIP\/2\.0|[A-Z]+ [^ ]+ SIP\/2\.0)/.test(text) ||
 					/^(INVITE|ACK|BYE|CANCEL|OPTIONS|REGISTER) /.test(text);
 				if (isSip) {
 					if (rinfo.port !== ep.port) return;
@@ -143,8 +144,11 @@ export class AndromedaTransport implements CallTransport {
 					if (w) w.resolve(u8);
 					else if (this.#sipQueue.length < 16) this.#sipQueue.push(u8);
 				} else if (
-					this.#rtp && rinfo.port === this.#rtp.port && rinfo.address === this.#rtp.host &&
-					u8.length >= 12 && (u8[0]! >> 6) === 2
+					this.#rtp &&
+					rinfo.port === this.#rtp.port &&
+					rinfo.address === this.#rtp.host &&
+					u8.length >= 12 &&
+					u8[0]! >> 6 === 2
 				) {
 					this.#enqueueRtp(u8);
 				}

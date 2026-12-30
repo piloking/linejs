@@ -303,7 +303,11 @@ function parseCommParam(commParam: string | undefined): { mpkey?: string } {
 	}
 }
 
-function checkRouteFields(host: string | undefined, port: number | undefined, token: string | undefined) {
+function checkRouteFields(
+	host: string | undefined,
+	port: number | undefined,
+	token: string | undefined,
+) {
 	if (!host?.split(",")[0]?.trim()) throw new Error("CallRoute.voipAddress missing");
 	if (!port || !Number.isInteger(port) || port < 1 || port > 65535) {
 		throw new Error("CallRoute.voipUdpPort invalid");
@@ -871,7 +875,9 @@ export class PlanetTransport implements CallTransport {
 		index: number;
 	};
 	#rtpQueue: Array<{ wire: Uint8Array; source?: { host: string; port: number } }> = [];
-	#rtpWaiters: Array<(entry: { wire: Uint8Array; source?: { host: string; port: number } } | null) => void> = [];
+	#rtpWaiters: Array<
+		(entry: { wire: Uint8Array; source?: { host: string; port: number } } | null) => void
+	> = [];
 	#keepaliveTimer?: ReturnType<typeof setTimeout>;
 	#srcChanId = 1n;
 	#setupSent = false;
@@ -1284,7 +1290,11 @@ export class PlanetTransport implements CallTransport {
 					this.#rmtNonce = msg.hdr.locNonce;
 					this.#nonceLearned = true;
 				}
-				if (msg.cc?.bodyTag === CC_MSG.INFO_REQ && msg.cc.bodyBytes && this.#autoReplyOnce("info", msg)) {
+				if (
+					msg.cc?.bodyTag === CC_MSG.INFO_REQ &&
+					msg.cc.bodyBytes &&
+					this.#autoReplyOnce("info", msg)
+				) {
 					void this.#sendInfoRsp(
 						incoming as PlanetIncomingMessage & {
 							message: ReturnType<typeof decodePlanetMsg>;
@@ -1605,7 +1615,9 @@ export class PlanetTransport implements CallTransport {
 			throw new Error("not connected");
 		}
 		if (plaintext.length > 2047) {
-			throw new Error(`PLANET plaintext too long: ${plaintext.length} > 2047 (11-bit length field)`);
+			throw new Error(
+				`PLANET plaintext too long: ${plaintext.length} > 2047 (11-bit length field)`,
+			);
 		}
 		if (++this.#sendCount > 60_000) {
 			throw new Error("PLANET frame sequence would wrap; close and reconnect");
@@ -1821,7 +1833,10 @@ export class PlanetTransport implements CallTransport {
 			!this.#route ||
 			call.route.voipAddress.split(",")[0]?.trim() !== this.#route.cscfHost ||
 			call.route.voipUdpPort !== this.#route.cscfPort ||
-			!tagEquals(decodeMpKey(JSON.parse(call.route.commParam || "{}").mpkey ?? ""), this.#route.peerPub) ||
+			!tagEquals(
+				decodeMpKey(JSON.parse(call.route.commParam || "{}").mpkey ?? ""),
+				this.#route.peerPub,
+			) ||
 			call.localMid !== this.#opts.localMid ||
 			call.callerMid !== this.#route.toMid ||
 			call.route.fromToken !== this.#route.fromToken ||
@@ -2010,10 +2025,7 @@ export class PlanetTransport implements CallTransport {
 		let reply: PlanetIncomingMessage & { message: ReturnType<typeof decodePlanetMsg> };
 		let setupRsp: ReturnType<typeof decodeCcSetupRsp>;
 		while (true) {
-			reply = await this.#waitForCc(
-				CC_MSG.SETUP_RSP,
-				Math.max(1, deadline - Date.now()),
-			);
+			reply = await this.#waitForCc(CC_MSG.SETUP_RSP, Math.max(1, deadline - Date.now()));
 			const setupBytes = reply.message.cc?.bodyBytes;
 			if (!setupBytes) throw new Error("PLANET setup_rsp missing body");
 			setupRsp = decodeCcSetupRsp(setupBytes);

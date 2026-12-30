@@ -400,7 +400,10 @@ test("request — abort during the encrypted-404 direct retry rejects with the r
 // liffException/talkException).
 test("request — EXCEPTION mtype surfaces as TApplicationException", async () => {
 	const body = writeThrift(
-		[[11, 1, "Unrecognized type 0"], [8, 2, 7]] as NestedArray,
+		[
+			[11, 1, "Unrecognized type 0"],
+			[8, 2, 7],
+		] as NestedArray,
 		"issueLiffView",
 		Protocols[4],
 	);
@@ -410,7 +413,7 @@ test("request — EXCEPTION mtype surfaces as TApplicationException", async () =
 		fetch: () => Promise.resolve(new Response(new Uint8Array(body))),
 	});
 	const error = await assertRejects(() =>
-		base.request.request([], "issueLiffView", 4, true, "/LIFF1")
+		base.request.request([], "issueLiffView", 4, true, "/LIFF1"),
 	);
 	assert.include(error.message, "TApplicationException");
 	assert.include(error.message, "Unrecognized type 0");

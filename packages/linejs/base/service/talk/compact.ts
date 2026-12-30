@@ -192,8 +192,7 @@ function normalizeE2EEChunks(chunks: readonly Uint8Array[]): Uint8Array[] {
 	if (chunks.length !== 5) {
 		throw new CompactMessageProtocolError("compact E2EE message requires exactly 5 chunks");
 	}
-	return chunks
-		.map((chunk) => (chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk)));
+	return chunks.map((chunk) => (chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk)));
 }
 
 function readSignedI32(bytes: Uint8Array): number {

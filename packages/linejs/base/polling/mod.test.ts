@@ -454,9 +454,7 @@ test("fallback polling runs only while push is down", async () => {
 			opStream: { renew() {}, stream: new ReadableStream(), enqueue() {} },
 			sqStream: { renew() {}, stream: new ReadableStream(), enqueue() {} },
 			initializeConn() {
-				return pushDown
-					? Promise.reject(new Error("push down"))
-					: Promise.resolve();
+				return pushDown ? Promise.reject(new Error("push down")) : Promise.resolve();
 			},
 			InitAndRead() {
 				return new Promise<void>((resolve) => {
