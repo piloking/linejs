@@ -36,7 +36,7 @@ export default defineConfig({
 					{ text: "Next Steps", link: "/docs/start-2" },
 					{ text: "Message Event", link: "/docs/message-event" },
 					{ text: "Client Options", link: "/docs/client-options" },
-					// { text: "Utils", link: "/docs/utils" },
+					{ text: "Utils", link: "/docs/utils" },
 					{ text: "Client Methods", link: "/docs/methods" },
 					{ text: "CLI & MCP", link: "/docs/cli" },
 					{ text: "Calls", link: "/docs/call" },

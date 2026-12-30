@@ -27,7 +27,10 @@
  *   --skip-decompile    Reuse an existing smali tree at --out (saves the
  *                       expensive apktool run when re-iterating).
  *   --dry-run           Report what would change without modifying
- *                       packages/types/.
+ *                       packages/types/. Decompile and report files
+ *                       under --out are still written.
+ *   --allow-dirty       Apply even when packages/types/thrift.ts has
+ *                       uncommitted changes.
  *
  * Idempotence: re-running with the same APK produces zero diff (modulo any
  * Jaccard-only mismatches that were filtered out).
@@ -45,18 +48,28 @@ interface Args {
 	out: string;
 	skipDecompile: boolean;
 	dryRun: boolean;
+	allowDirty: boolean;
 }
 
-function parseArgs(argv: string[]): Args {
-	const out: Args = { apk: "", out: "", skipDecompile: false, dryRun: false };
+export function parseArgs(argv: string[]): Args {
+	const out: Args = { apk: "", out: "", skipDecompile: false, dryRun: false, allowDirty: false };
 	for (let i = 0; i < argv.length; i++) {
 		const a = argv[i];
 		switch (a) {
-			case "--apk":
-				out.apk = argv[++i];
+			case "--apk": {
+				const value = argv[++i];
+				if (!value || value.startsWith("--")) throw new Error("--apk needs a path");
+				out.apk = value;
 				break;
-			case "--out":
-				out.out = argv[++i];
+			}
+			case "--out": {
+				const value = argv[++i];
+				if (!value || value.startsWith("--")) throw new Error("--out needs a path");
+				out.out = value;
+				break;
+			}
+			case "--allow-dirty":
+				out.allowDirty = true;
 				break;
 			case "--skip-decompile":
 				out.skipDecompile = true;
@@ -150,6 +163,19 @@ if (import.meta.main) {
 		"--report",
 		`${decompileOut}/extract_report.json`,
 	];
+	if (!args.dryRun && !args.allowDirty) {
+		const dirty = spawnSync(
+			"git",
+			["status", "--porcelain", "--", "packages/types/thrift.ts"],
+			{ cwd: linejsRoot, encoding: "utf8" },
+		);
+		if (dirty.status === 0 && dirty.stdout.trim()) {
+			throw new Error(
+				"packages/types/thrift.ts has uncommitted changes; commit/stash first or pass --allow-dirty",
+			);
+		}
+	}
+
 	if (args.dryRun) {
 		await runStep("extract Thrift diff (dry-run)", node, [
 			pathResolve(linejsRoot, "scripts/apk/extract_thrift.ts"),
@@ -172,10 +198,12 @@ if (import.meta.main) {
 			const applyProc = spawnSync(node, applyArgs, {
 				cwd: linejsRoot,
 				encoding: "utf8",
+				maxBuffer: 64 * 1024 * 1024,
 			});
 			if (applyProc.error) throw applyProc.error;
 			const applyOut = `${applyProc.stdout ?? ""}${applyProc.stderr ?? ""}`;
-			console.log(applyOut.split("\n").slice(-20).join("\n"));
+			if (applyProc.status !== 0) console.log(applyOut);
+			else console.log(applyOut.split("\n").slice(-20).join("\n"));
 			if (applyProc.status !== 0) {
 				throw new Error(`extract_thrift failed (exit ${applyProc.status})`);
 			}
@@ -191,7 +219,11 @@ if (import.meta.main) {
 				console.log(`\nschema converged after pass ${pass}`);
 				break;
 			}
-			if (pass === 5) console.warn(`\nschema did not converge in 5 passes`);
+			if (pass === 5) {
+				throw new Error(
+					"schema did not converge in 5 passes (or convergence markers not found in extract_thrift output); not regenerating",
+				);
+			}
 		}
 	}
 
