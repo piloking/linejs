@@ -2,10 +2,13 @@ import type { LooseType } from "../types.ts";
 
 export interface Storage {
 	Key: string;
-	// Values are stored as-is (structured clone in IndexedDB, JSON in
-	// file/localStorage backends): callers must not JSON-stringify
-	// objects before set(), and get() returns the object itself.
-	// Arrays are included for list-shaped values (e.g. sync state).
+	// Plain JSON-shaped values only. Backends differ beyond that:
+	// FileStorage persists JSON and rejects non-plain values
+	// (bigint/Uint8Array/Map/class instances) instead of degrading
+	// them to `{}`; MemoryStorage deep-copies plain data on set/get
+	// so references are not shared. Callers must not JSON-stringify
+	// objects before set(). Arrays are included for list-shaped
+	// values (e.g. sync state).
 	Value:
 		| string
 		| number
