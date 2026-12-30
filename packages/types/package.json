@@ -22,7 +22,8 @@
 	"types": "./line_types.ts",
 	"exports": {
 		".": "./line_types.ts",
-		"./thrift": "./thrift.ts"
+		"./thrift": "./thrift.ts",
+		"./struct_types": "./struct_types.ts"
 	},
 	"publishConfig": {
 		"main": "./dist/line_types.mjs",
@@ -36,6 +37,10 @@
 			"./thrift": {
 				"types": "./dist/thrift.d.mts",
 				"import": "./dist/thrift.mjs"
+			},
+			"./struct_types": {
+				"types": "./dist/struct_types.d.mts",
+				"import": "./dist/struct_types.mjs"
 			}
 		},
 		"access": "public"

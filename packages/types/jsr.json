@@ -3,7 +3,8 @@
 	"version": "3.6.14",
 	"exports": {
 		".": "./line_types.ts",
-		"./thrift": "./thrift.ts"
+		"./thrift": "./thrift.ts",
+		"./struct_types": "./struct_types.ts"
 	},
 	"publish": {
 		"exclude": ["vite.config.ts", "tsconfig.json"]

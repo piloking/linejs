@@ -10,6 +10,7 @@ export default defineConfig({
 		entry: {
 			line_types: "line_types.ts",
 			thrift: "thrift.ts",
+			struct_types: "struct_types.ts",
 		},
 		dts: true,
 		format: ["esm"],

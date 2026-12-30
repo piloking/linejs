@@ -1,5 +1,6 @@
 /**
- * @description Guard that `packages/types/line_types.ts` and
+ * @description Guard that `packages/types/line_types.ts`,
+ *              `packages/types/struct_types.ts`, and
  *              `packages/linejs/base/thrift/readwrite/struct.ts` are exactly
  *              what the generators produce from `packages/types/thrift.ts`.
  *
@@ -21,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { assert, test } from "vite-plus/test";
 import { main as genTypedef } from "./gen_typedef.ts";
 import { main as genStruct } from "./gen_struct.ts";
+import { generateStructTypes, main as genStructTypes } from "./gen_struct_types.ts";
 import { Thrift } from "../../packages/types/thrift.ts";
 import { ThriftRenameParser } from "../../packages/linejs/base/thrift/rename/parser.ts";
 
@@ -51,14 +53,17 @@ test("regenerating the Thrift artefacts on a clean tree is a no-op", async () =>
 	const tmp = await mkdtemp(join(linejsRoot, ".regen-"));
 	try {
 		const genTypes = join(tmp, "line_types.ts");
+		const genStructTypeFile = join(tmp, "struct_types.ts");
 		const genWriters = join(tmp, "struct.ts");
 
 		genTypedef(Thrift as Parameters<typeof genTypedef>[0], genTypes);
+		genStructTypes(Thrift as Parameters<typeof genStructTypes>[0], genStructTypeFile);
 		genStruct(Thrift as Parameters<typeof genStruct>[0], genWriters);
-		await vpFmt([genTypes, genWriters]);
+		await vpFmt([genTypes, genStructTypeFile, genWriters]);
 
 		for (const [generated, committed] of [
 			[genTypes, join(linejsRoot, "packages/types/line_types.ts")],
+			[genStructTypeFile, join(linejsRoot, "packages/types/struct_types.ts")],
 			[genWriters, join(linejsRoot, "packages/linejs/base/thrift/readwrite/struct.ts")],
 		]) {
 			const normalizeNewlines = (text: string) => text.replaceAll("\r\n", "\n");
@@ -67,6 +72,7 @@ test("regenerating the Thrift artefacts on a clean tree is a no-op", async () =>
 				normalizeNewlines(await readFile(committed, "utf8")),
 				`${committed} differs from what the generators produce — re-run\n` +
 					`  node scripts/thrift/gen_typedef.ts\n` +
+					`  node scripts/thrift/gen_struct_types.ts\n` +
 					`  node scripts/thrift/gen_struct.ts\n` +
 					`then \`pnpm exec vp fmt\`, or teach the generator to emit the hand edit.`,
 			);
@@ -90,6 +96,13 @@ test("thrift.ts binary markers survive into both generated artefacts", async () 
 
 	const types = await readFile(join(linejsRoot, "packages/types/line_types.ts"), "utf8");
 	assert.isOk(types.includes("keyData: string | Uint8Array;"));
+
+	// The v4 surface is stricter: binary is bytes only, under both the
+	// field name and the fid key, and binary containers are lists of
+	// bytes.
+	const structTypes = await readFile(join(linejsRoot, "packages/types/struct_types.ts"), "utf8");
+	assert.isOk(structTypes.includes("keyData?: Uint8Array;"));
+	assert.isOk(structTypes.includes("chunks?: ThriftListLike<Uint8Array>;"));
 
 	const writers = await readFile(
 		join(linejsRoot, "packages/linejs/base/thrift/readwrite/struct.ts"),
@@ -165,5 +178,55 @@ test("nested container specs generate recursive writers and rename", async () =>
 			4: [[{ 1: "AND" }]],
 		}).actionConditions.length,
 		1,
+	);
+});
+
+test("struct_types generator maps scalars, containers, enums, and unknown refs", () => {
+	const generated = generateStructTypes({
+		Kind: { "0": "ALPHA", "1": "BETA" },
+		Inner: [{ fid: 1, name: "v", type: 11 }],
+		Outer_args: [
+			{ fid: 1, name: "kind", struct: "Kind" },
+			{ fid: 2, name: "when", type: 10 },
+			{ fid: 3, name: "blob", type: 11, binary: true },
+			{ fid: 4, name: "items", list: "Inner" },
+			{ fid: 5, name: "grid", list: 15, elem: { list: "Inner" } },
+			{ fid: 6, name: "byId", map: "Inner", key: 10 },
+			{ fid: 7, name: "tiers", map: 13, key: 11, value: { map: "Inner", key: 11 } },
+			{ fid: 8, name: "mystery", struct: "NotInSchema" },
+			{ fid: 9, name: "toJSON", type: 11 },
+			{ fid: 10, name: "first", type: 11 },
+			{ fid: 10, name: "second", type: 8 },
+		],
+		Empty: [],
+	} as Parameters<typeof generateStructTypes>[0]);
+
+	assert.include(generated, 'export type Kind = "ALPHA" | "BETA";');
+	assert.include(generated, "export interface Outer_argsStruct extends ThriftStructLike {");
+	assert.include(generated, "kind?: Kind;");
+	assert.include(generated, "1?: Kind;");
+	assert.include(generated, "when?: bigint;");
+	assert.include(generated, "blob?: Uint8Array;");
+	assert.include(generated, "items?: ThriftListLike<InnerStruct>;");
+	assert.include(generated, "grid?: ThriftListLike<ThriftListLike<InnerStruct>>;");
+	assert.include(generated, "byId?: ThriftMapLike<bigint, InnerStruct>;");
+	assert.include(generated, "tiers?: ThriftMapLike<string, ThriftMapLike<string, InnerStruct>>;");
+	// Dangling type references degrade to unknown instead of breaking
+	// generation.
+	assert.include(generated, "mystery?: unknown;");
+	// Reserved field names get no fname key (the runtime defines no
+	// accessor for them, and toJSON would clash with the base), but
+	// the fid key remains.
+	assert.notInclude(generated, "toJSON?: string;");
+	assert.include(generated, "9?: string;");
+	// Duplicate fids collapse to one key with the union of types.
+	assert.include(generated, "first?: string;");
+	assert.include(generated, "second?: number;");
+	assert.include(generated, "10?: string | number;");
+	assert.include(generated, "export interface EmptyStruct extends ThriftStructLike {}");
+	assert.include(generated, "Outer_args: Outer_argsStruct;");
+	assert.include(
+		generated,
+		"export type StructOf<N extends StructName> = ThriftStructRegistry[N];",
 	);
 });
