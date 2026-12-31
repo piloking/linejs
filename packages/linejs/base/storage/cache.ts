@@ -69,10 +69,13 @@ export abstract class CacheBaseStorage extends BaseStorage {
 }
 
 // ---------------------------------------------------------------------------
-// Shared scan semantics (Memory backend and option validation)
+// Shared scan semantics (Memory/File backends and option validation).
+// The helpers below are exported for the node-only File backend
+// (storage/file.ts); they are internal, not public API.
 // ---------------------------------------------------------------------------
 
-interface NormalizedScan {
+/** @internal */
+export interface NormalizedScan {
 	index?: string;
 	lower?: ScanIndexValue;
 	lowerOpen: boolean;
@@ -88,7 +91,8 @@ function assertIndexValue(value: unknown, name: string): ScanIndexValue {
 	throw new TypeError(`scan range ${name} must be a string or a non-NaN number`);
 }
 
-function normalizeScanOptions(opts: ScanOptions = {}): NormalizedScan {
+/** @internal */
+export function normalizeScanOptions(opts: ScanOptions = {}): NormalizedScan {
 	const { index, range, limit, order = "asc" } = opts;
 	if (index !== undefined && (typeof index !== "string" || index === "")) {
 		throw new TypeError("scan index must be a non-empty string");
@@ -150,7 +154,8 @@ function inRange(value: ScanIndexValue, scan: NormalizedScan): boolean {
 	return true;
 }
 
-function scanRecords(records: Iterable<CacheRecord>, scan: NormalizedScan): CacheRecord[] {
+/** @internal */
+export function scanRecords(records: Iterable<CacheRecord>, scan: NormalizedScan): CacheRecord[] {
 	const field = scan.index ?? "key";
 	const matched: { value: ScanIndexValue; record: CacheRecord }[] = [];
 	for (const record of records) {
@@ -169,7 +174,8 @@ function scanRecords(records: Iterable<CacheRecord>, scan: NormalizedScan): Cach
 	return limited.map(({ record }) => record);
 }
 
-function assertRecord(record: CacheRecord): void {
+/** @internal */
+export function assertRecord(record: CacheRecord): void {
 	if (
 		record === null ||
 		typeof record !== "object" ||
@@ -191,7 +197,8 @@ function assertRecord(record: CacheRecord): void {
 		}
 	}
 }
-function assertStore(store: string): void {
+/** @internal */
+export function assertStore(store: string): void {
 	if (typeof store !== "string" || store === "")
 		throw new TypeError("cache store name must be a non-empty string");
 }
@@ -206,7 +213,8 @@ async function collectRecords(records: AsyncIterable<CacheRecord>): Promise<Cach
  * Shared migrate(): KV always moves; cache stores move too when the
  * target is itself a CacheBaseStorage.
  */
-async function migrateCacheStorage(
+/** @internal */
+export async function migrateCacheStorage(
 	source: CacheBaseStorage,
 	target: BaseStorage,
 	kv: Iterable<readonly [Storage["Key"], Storage["Value"]]>,

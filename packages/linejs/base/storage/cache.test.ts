@@ -1,3 +1,6 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { assert, describe, test } from "vite-plus/test";
 import { BaseStorage } from "./base.ts";
 import {
@@ -7,6 +10,7 @@ import {
 	MemoryCacheStorage,
 	type ScanOptions,
 } from "./cache.ts";
+import { FileCacheStorage } from "./file.ts";
 import { MemoryStorage } from "./memory.ts";
 
 async function collect(records: AsyncIterable<CacheRecord>): Promise<CacheRecord[]> {
@@ -239,6 +243,11 @@ function cacheStorageSuite(name: string, make: () => CacheBaseStorage): void {
 }
 
 cacheStorageSuite("MemoryCacheStorage", () => new MemoryCacheStorage());
+
+cacheStorageSuite(
+	"FileCacheStorage",
+	() => new FileCacheStorage(fs.mkdtempSync(path.join(os.tmpdir(), "linejs-file-cache-"))),
+);
 
 test("MemoryCacheStorage clones records on write and read", async () => {
 	const storage = new MemoryCacheStorage();
