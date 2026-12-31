@@ -21,6 +21,8 @@
  * class satisfies this interface.
  */
 export interface ThriftStructLike {
+	/** Free fid access for 0..255; absent or unknown fid reads undefined. */
+	[fid: number]: unknown;
 	readonly $structName: string | undefined;
 	readonly $dirty: boolean;
 	$get(key: number | string): unknown;

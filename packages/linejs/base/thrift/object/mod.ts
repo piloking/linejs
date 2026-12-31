@@ -780,9 +780,11 @@ const RESERVED_NAMES = new Set(["then", "toJSON", "constructor", "prototype", "_
 const structClassCache = new Map<string, typeof ThriftStruct>();
 
 /**
- * Runtime-generated subclass for a schema struct: fname and fid
- * accessors live on the prototype, generated lazily on first use.
- * Unknown structs use the base class directly.
+ * Runtime-generated subclass for a schema struct: fname accessors
+ * live on the prototype, generated lazily on first use. Fid
+ * accessors for 0..255 live on the base prototype (see below);
+ * schema fids above that get their own accessor here. Unknown
+ * structs use the base class directly.
  */
 export function structClass(structName: string | undefined): typeof ThriftStruct {
 	if (!isStructSchema(structName)) return ThriftStruct;
@@ -794,7 +796,7 @@ export function structClass(structName: string | undefined): typeof ThriftStruct
 	const definedFids = new Set<number>();
 	for (const spec of fieldSpecs(structName)) {
 		const fid = spec.fid;
-		if (!definedFids.has(fid)) {
+		if (fid > 255 && !definedFids.has(fid)) {
 			definedFids.add(fid);
 			Object.defineProperty(proto, String(fid), {
 				configurable: true,
@@ -836,6 +838,15 @@ export interface SetOptions {
  * order, and duplicate fids survive a read → write round trip.
  */
 export class ThriftStruct {
+	/**
+	 * Free fid access for 0..255, Array-style: `obj[fid]` reads like
+	 * `$get(fid)` (absent fid is `undefined`, unknown fids included)
+	 * and writes like `$set(fid, value)` (unknown fid still needs an
+	 * explicit ttype via `$set`, so the setter throws for it).
+	 * Accessors are installed on the prototype below the class.
+	 */
+	[fid: number]: unknown;
+
 	#fields: RawField[];
 	#structName: string | undefined;
 	#dirty = false;
@@ -1149,6 +1160,24 @@ export class ThriftStruct {
 		});
 		return `${this.#structName ?? "ThriftStruct"} { ${parts.join(", ")} }`;
 	}
+}
+
+// Free fid accessors for 0..255 on the base prototype, inherited by
+// every generated subclass. Non-enumerable, so keys/spread/JSON are
+// unaffected; `fid in obj` is true for the whole range. Schema fids
+// above 255 get an accessor from structClass; anything else needs
+// $get/$set.
+for (let fid = 0; fid <= 255; fid++) {
+	Object.defineProperty(ThriftStruct.prototype, String(fid), {
+		configurable: true,
+		enumerable: false,
+		get(this: ThriftStruct) {
+			return this.$get(fid);
+		},
+		set(this: ThriftStruct, value: unknown) {
+			this.$set(fid, value);
+		},
+	});
 }
 
 /**
@@ -1466,12 +1495,16 @@ function canonicalValue(
  */
 export type StructInit<T, D extends unknown[] = []> = {
 	[
+		// The generic number index (free fid access) is not an init
+		// field; literal fid keys from the generated types stay.
 		K in keyof T as K extends `$${string}`
 			? never
-			: // oxlint-disable-next-line no-explicit-any
-				T[K] extends (...args: any[]) => any
+			: number extends K
 				? never
-				: K
+				: // oxlint-disable-next-line no-explicit-any
+					T[K] extends (...args: any[]) => any
+					? never
+					: K
 	]?: InitField<NonNullable<T[K]>, D>;
 };
 

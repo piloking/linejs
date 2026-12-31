@@ -75,6 +75,29 @@ test("thrift-object — fname and fid access read and write the same field", () 
 	assert.strictEqual(msg.$has(10), false);
 });
 
+test("thrift-object — free fid access for 0..255, unknown fids included", () => {
+	const msg = decodeStruct(messageBytes(Protocols[4]), "Message", Protocols[4]);
+	// Absent fids read undefined, Array-hole style.
+	assert.strictEqual(msg[0], undefined);
+	assert.strictEqual(msg[201], undefined);
+	assert.strictEqual(201 in msg, true);
+	assert.deepEqual(Object.keys(msg), []);
+	// Unknown fid inside the range is readable by index once present.
+	msg.$set(200, "x", { ttype: 11 });
+	assert.strictEqual(msg[200], "x");
+	// Writing an unknown fid by index still needs an explicit ttype.
+	assert.throws(() => {
+		msg[202] = "y";
+	});
+	// Known fid writes through the index setter.
+	msg[10] = "via-index";
+	assert.strictEqual(msg.$get("text"), "via-index");
+	// Above 255 there is no accessor; $get is the way in.
+	msg.$set(256, "z", { ttype: 11 });
+	assert.strictEqual(msg[256], undefined);
+	assert.strictEqual(msg.$get(256), "z");
+});
+
 test("thrift-object — unknown fid/ttype are retained and visible", () => {
 	const msg = decodeStruct(messageBytes(Protocols[4]), "Message", Protocols[4]);
 	const unknown = msg.$field(999);
